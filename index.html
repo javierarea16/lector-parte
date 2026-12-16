@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8b1d1d">
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAACy0lEQVR4nO3csU0jQRiA0eNESERul4VEDaRE1wL0gURZLoAaLrjAwfFJyNgzs/i9Ajyj1ce/3pHZm5fd7hd85vfsDbAucZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRyk24lrPx8OE1ffkNf9fsq6N1P+HVIWJxifyITbijJOM/66jY5DGd8x+OoNjUMZ3zfyGo6LQxnnMuxKepQlDYrD2DivMdfT5CCJgyQOkjhI4iCJgyQOkjhI4iCJgyQOkjhI4iCJgzTz1+efent7m72FmR4fH2dv4cjkIImDJA6SOEjiIImDJA6SOEjLHYItdQp05UwOkjhI4iCJgyQOkjhI4iCJg7TcIdjDw8PsLcz0/v4+ewtHJgdJHCRxkMRBEgdJHCRxkMRBWu4QbKlToCtncpDEQRIHSRwkcZDEQRIHSRyk5Q7BvBNs9haOTA6SOEjiIImDJA6SOEjiIImDtNwh2FKnQFfO5CCJgyQOkjhI4iCJgyQOkjhIyx2CeSfY7C0cmRwkcZDEQRIHSRwkcZDEQRIHablDsKVOga7ccnFs1/39/ayl/9zdXeJj3VZI4iCJgyQOkjhInlYu6OPj4xIfO+yxyOQgLTc5rvydYEsxOUjiIImDtNx3jp/thAeNCz3yfIXJQRIHSRwkcZCW+0K63XeCPT09zd7CmZkcJHGQxEESB0kcJHGQxEESB2m5Q7ArfyfYUkwOkjhIy91WfraJv9w5gclBEgdJHCRxkMRBWu5pZbvvBPv/3w4mvgjqLAZNjtf9fsxCnJHbCmlcHIbH5gydHPrYltG3FX1syM3Lbjd+1efDYfyiWzf+72pOHP9I5ItmjduZcbA4j7IkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIH6S+kw04AQyn2BAAAAABJRU5ErkJggg==">
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAACy0lEQVR4nO3csU0jQRiA0eNESERul4VEDaRE1wL0gURZLoAaLrjAwfFJyNgzs/i9Ajyj1ce/3pHZm5fd7hd85vfsDbAucZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRyk24lrPx8OE1ffkNf9fsq6N1P+HVIWJxifyITbijJOM/66jY5DGd8x+OoNjUMZ3zfyGo6LQxnnMuxKepQlDYrD2DivMdfT5CCJgyQOkjhI4iCJgyQOkjhI4iCJgyQOkjhI4iCJgzTz1+efent7m72FmR4fH2dv4cjkIImDJA6SOEjiIImDJA6SOEjLHYItdQp05UwOkjhI4iCJgyQOkjhI4iCJg7TcIdjDw8PsLcz0/v4+ewtHJgdJHCRxkMRBEgdJHCRxkMRBWu4QbKlToCtncpDEQRIHSRwkcZDEQRIHSRyk5Q7BvBNs9haOTA6SOEjiIImDJA6SOEjiIImDtNwh2FKnQFfO5CCJgyQOkjhI4iCJgyQOkjhIyx2CeSfY7C0cmRwkcZDEQRIHSRwkcZDEQRIHablDsKVOga7ccnFs1/39/ayl/9zdXeJj3VZI4iCJgyQOkjhInlYu6OPj4xIfO+yxyOQgLTc5rvydYEsxOUjiIImDtNx3jp/thAeNCz3yfIXJQRIHSRwkcZCW+0K63XeCPT09zd7CmZkcJHGQxEESB0kcJHGQxEESB2m5Q7ArfyfYUkwOkjhIy91WfraJv9w5gclBEgdJHCRxkMRBWu5pZbvvBPv/3w4mvgjqLAZNjtf9fsxCnJHbCmlcHIbH5gydHPrYltG3FX1syM3Lbjd+1efDYfyiWzf+72pOHP9I5ItmjduZcbA4j7IkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIHSRwkcZDEQRIH6S+kw04AQyn2BAAAAABJRU5ErkJggg==">
-<title>Lector de parte semanal</title>
+<title>Lector de parte e inventario</title>
 <style>
 body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#f2f2f2;color:#111}
 #ui{padding:16px;max-width:640px;margin:auto}
@@ -128,14 +128,50 @@ function dibujar(p){
   return out;
 }
 
+/* ---------- inventario (QR de la página Inventario del programa) ---------- */
+function parsearInv(t){
+  const L=t.replace(/\r/g,"").split("\n").map(x=>x.trim()).filter(Boolean);
+  const p={titulo:L[0],fecha:"",total:"",inv:true,deps:[]};let dep=null;
+  for(const l of L.slice(1)){
+    let m;
+    if(m=l.match(/^FECHA:\s*(.*)$/)){p.fecha=m[1];continue}
+    if(m=l.match(/^TOTAL:\s*(.*)$/)){p.total=m[1];continue}
+    if(m=l.match(/^==\s*(.+?)\s*==$/)){dep={nombre:m[1],items:[]};p.deps.push(dep);continue}
+    if(m=l.match(/^-\s*(.*)$/)){const x=m[1].split("|").map(s=>s.trim());
+      if(!dep){dep={nombre:"",items:[]};p.deps.push(dep)}
+      dep.items.push({tipo:x[0]||"",nombre:x[1]||"",codigo:lim(x[2]),estado:x[3]||""});}
+  }
+  return p;
+}
+function dibujarInv(p){
+  const cv=document.createElement("canvas"),cx=cv.getContext("2d");
+  let n=0;p.deps.forEach(d=>n+=d.items.length+1);
+  cv.width=W;cv.height=Math.max(1754,300+n*60);cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+  const U=W-2*M,an=[U*.18,U*.37,U*.17,U*.28];
+  cx.fillStyle="#000";cx.font="bold 30px "+F;cx.textAlign="center";cx.textBaseline="middle";
+  cx.fillText(p.titulo,W/2,M+20);
+  cx.font="17px "+F;cx.fillText((p.fecha?"A fecha "+p.fecha:"")+(p.total?"   ·   TOTAL: "+p.total.replace("|","·"):""),W/2,M+52);
+  const filas=[{c:[{t:"TIPO",b:1,g:1,al:"center"},{t:"MATERIAL",b:1,g:1,al:"center"},{t:"CÓDIGO",b:1,g:1,al:"center"},{t:"ASIGNADO A",b:1,g:1,al:"center"}]}];
+  for(const d of p.deps){
+    if(d.nombre)filas.push({h:36,c:[{cs:4,t:d.nombre,b:1,g:1,al:"center",fs:21}]});
+    for(const i of d.items)filas.push({c:[{t:i.tipo},{t:i.nombre,b:1},{t:i.codigo,al:"center"},{t:i.estado,al:"center",b:i.estado!=="DISPONIBLE"}]});
+    if(!d.items.length)filas.push({c:[{cs:4,t:"(sin material)",al:"center"}]});
+  }
+  const y=tabla(cx,M,M+80,an,filas);
+  const alto=Math.max(1754,y+M),out=document.createElement("canvas");out.width=W;out.height=alto;
+  const o=out.getContext("2d");o.fillStyle="#fff";o.fillRect(0,0,W,alto);o.drawImage(cv,0,0);
+  return out;
+}
+
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 function usarTexto(t){
   let p;
-  try{p=parsear(t)}catch(e){$("msg").textContent=typeof e==="string"?e:"No se ha podido leer el parte.";return}
+  if(/^\s*INVENTARIO/i.test(t)){p=parsearInv(t)}
+  else{try{p=parsear(t)}catch(e){$("msg").textContent=typeof e==="string"?"Este QR no es un parte semanal ni un inventario.":"No se ha podido leer el QR.";return}}
   $("msg").textContent="Generando imagen…";
-  $("info").textContent=p.titulo+(p.adj?" · CON adjuntos":" · SIN adjuntos");
+  $("info").textContent=p.titulo+(p.inv?"":(p.adj?" · CON adjuntos":" · SIN adjuntos"));
   try{
-    const cv=dibujar(p);
+    const cv=p.inv?dibujarInv(p):dibujar(p);
     nombre=p.titulo.replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ ]/g,"").replace(/\s+/g,"_")+(p.adj?"_con_adjuntos":"")+".png";
     const listo=(url,b)=>{
       blob=b;$("prev").src=url;$("prev").style.display="block";$("msg").textContent="";
