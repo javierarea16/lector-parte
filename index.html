@@ -163,15 +163,53 @@ function dibujarInv(p){
   return out;
 }
 
+/* ---------- informes genéricos (vehículos…): líneas COLS:, == sección ==, - a | b, TOTAL:, NOTA: ---------- */
+function parsearTabla(t){
+  const L=t.replace(/\r/g,"").split("\n").map(x=>x.trim()).filter(Boolean);
+  const p={titulo:L[0],sub:"",cols:[],secs:[],tot:[],notas:[],tab:true};let sec=null;
+  for(const l of L.slice(1)){
+    let m;
+    if(m=l.match(/^SUB:\s*(.*)$/)){p.sub=m[1];continue}
+    if(m=l.match(/^COLS:\s*(.*)$/)){p.cols=m[1].split("|").map(s=>s.trim());continue}
+    if(m=l.match(/^==\s*(.+?)\s*==$/)){sec={n:m[1],f:[]};p.secs.push(sec);continue}
+    if(m=l.match(/^TOTAL:\s*(.*)$/)){p.tot.push(m[1]);continue}
+    if(m=l.match(/^NOTA:\s*(.*)$/)){p.notas.push(m[1]);continue}
+    if(m=l.match(/^-\s*(.*)$/)){if(!sec){sec={n:"",f:[]};p.secs.push(sec)}sec.f.push(m[1].split("|").map(s=>lim(s)));}
+  }
+  return p;
+}
+function dibujarTabla(p){
+  const nc=Math.max(1,p.cols.length),cv=document.createElement("canvas"),cx=cv.getContext("2d");
+  let n=0;p.secs.forEach(s=>n+=s.f.length+1);
+  cv.width=W;cv.height=Math.max(1754,400+n*70+p.notas.length*60);cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+  const U=W-2*M,pes=p.cols.map((c,i)=>{let mx=c.length;p.secs.forEach(s=>s.f.forEach(f=>mx=Math.max(mx,(f[i]||"").length)));return Math.min(Math.max(mx,5),30)});
+  const sum=pes.reduce((a,b)=>a+b,0),an=pes.map(x=>U*x/sum);
+  cx.fillStyle="#000";cx.font="bold 28px "+F;cx.textAlign="center";cx.textBaseline="middle";
+  cx.fillText(p.titulo,W/2,M+20);cx.font="17px "+F;cx.fillText(p.sub,W/2,M+52);
+  const fs=nc>6?14:16;
+  const filas=[{c:p.cols.map(c=>({t:c,b:1,g:1,al:"center",fs}))}];
+  for(const s of p.secs){
+    if(s.n)filas.push({h:34,c:[{cs:nc,t:s.n,b:1,g:1,al:"center",fs:19}]});
+    for(const f of s.f)filas.push({c:p.cols.map((_c,i)=>({t:f[i]||"",b:i===0,al:i===0?"left":"center",fs}))});
+  }
+  let y=tabla(cx,M,M+80,an,filas)+16;
+  for(const t of p.tot)y=tabla(cx,M,y,[U],[{c:[{t,b:1,fs:18}]}]);
+  if(p.notas.length){y+=14;y=tabla(cx,M,y,[U],[{c:[{t:"OBSERVACIONES",b:1,g:1,al:"center"}]}].concat(p.notas.map(t=>({c:[{t,fs:15}]}))));}
+  const alto=Math.max(1754,y+M),out=document.createElement("canvas");out.width=W;out.height=alto;
+  const o=out.getContext("2d");o.fillStyle="#fff";o.fillRect(0,0,W,alto);o.drawImage(cv,0,0);
+  return out;
+}
+
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 function usarTexto(t){
   let p;
   if(/^\s*INVENTARIO/i.test(t)){p=parsearInv(t)}
+  else if(/\nCOLS:/.test(t)){p=parsearTabla(t)}
   else{try{p=parsear(t)}catch(e){$("msg").textContent=typeof e==="string"?"Este QR no es un parte semanal ni un inventario.":"No se ha podido leer el QR.";return}}
   $("msg").textContent="Generando imagen…";
-  $("info").textContent=p.titulo+(p.inv?"":(p.adj?" · CON adjuntos":" · SIN adjuntos"));
+  $("info").textContent=p.titulo+(p.inv||p.tab?"":(p.adj?" · CON adjuntos":" · SIN adjuntos"));
   try{
-    const cv=p.inv?dibujarInv(p):dibujar(p);
+    const cv=p.inv?dibujarInv(p):(p.tab?dibujarTabla(p):dibujar(p));
     nombre=p.titulo.replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ ]/g,"").replace(/\s+/g,"_")+(p.adj?"_con_adjuntos":"")+".png";
     const listo=(url,b)=>{
       blob=b;$("prev").src=url;$("prev").style.display="block";$("msg").textContent="";
