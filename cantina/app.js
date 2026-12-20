@@ -3,8 +3,27 @@
 'use strict';
 
 const API = new URLSearchParams(location.search).get('api') || window.CANTINA_API || '';
-const S = { token: localStorage.getItem('cantina_token') || '', d: null, pest: 'barra', sub: 'cobro', destino: 'cuenta', cat: 'Todo', ocupado: 0 };
+const S = { fotos: cargarFotos(), token: localStorage.getItem('cantina_token') || '', d: null, pest: 'barra', sub: 'cobro', destino: 'cuenta', cat: 'Todo', ocupado: 0 };
 const raiz = document.getElementById('raiz');
+const LOGO = '<img class="logo" src="logo.webp" alt="Cantinilla">';
+function cargarFotos() { try { return JSON.parse(localStorage.getItem('cantina_fotos')) || { v: {}, f: {} }; } catch (e) { return { v: {}, f: {} }; } }
+function guardarFotos() { try { localStorage.setItem('cantina_fotos', JSON.stringify(S.fotos)); } catch (e) {} }
+/** Descarga las fotos solo si alguna ha cambiado desde la última vez. */
+async function asegurarFotos() {
+  if (!S.d) return;
+  const faltan = S.d.productos.some(p => (p.fotoV || '') !== (S.fotos.v[p.id] || ''));
+  if (!faltan) return;
+  try {
+    const r = await api('fotos', {}, true);
+    S.fotos = { v: {}, f: r.fotos || {} };
+    S.d.productos.forEach(p => { S.fotos.v[p.id] = p.fotoV || ''; if (!p.fotoV) delete S.fotos.f[p.id]; });
+    guardarFotos(); pintar();
+  } catch (e) {}
+}
+function icono(p) {
+  const f = p && S.fotos.f[p.id];
+  return f ? '<img src="' + f + '" alt="">' : h(p ? p.icono : '🛒');
+}
 
 /* ---------------- utilidades ---------------- */
 const h = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,7 +82,7 @@ function guardarCopia() { try { localStorage.setItem('cantina_copia', JSON.strin
 function cerrarSesionLocal() { S.token = ''; S.d = null; localStorage.removeItem('cantina_token'); localStorage.removeItem('cantina_copia'); pintar(); }
 
 async function cargar(silencioso) {
-  try { S.d = await api('datos', {}, silencioso); guardarCopia(); pintar(); } catch (e) { if (!S.d) pintar(); }
+  try { S.d = await api('datos', {}, silencioso); guardarCopia(); pintar(); asegurarFotos(); } catch (e) { if (!S.d) pintar(); }
 }
 
 /* ---------------- avisos flotantes ---------------- */
@@ -108,12 +127,12 @@ function valores(form) {
 function pintar() {
   if (!API) return pintarSinConfig();
   if (!S.token) return pintarEntrada();
-  if (!S.d) { raiz.innerHTML = '<div class="entrada"><div class="caja"><div class="sello">C</div><p class="lema">Abriendo la cantina…</p></div></div>'; return; }
+  if (!S.d) { raiz.innerHTML = '<div class="entrada"><div class="caja">' + LOGO + '<p class="lema">Abriendo la cantinilla…</p></div></div>'; return; }
   const d = S.d;
   const pend = d.invitaciones.recibidas.length;
   const pest = [['barra', 'Barra'], ['cuenta', 'Mi cuenta'], ['listas', 'Listas'], ['invitar', 'Invitar'], esAdmin() ? ['admin', 'Admin'] : ['mas', 'Más']];
   raiz.innerHTML =
-    '<div id="app"><header class="cab"><div class="marca"><div class="sello">C</div><h1>' + marcaNombre(d.ajustes.nombre) + '</h1></div>' +
+    '<div id="app"><header class="cab"><div class="marca"><img src="logo-mini.webp" alt=""><h1>' + h(d.ajustes.nombre || 'Cantinilla') + '<small>★ Cantina interna ★</small></h1></div>' +
     '<div class="der"><div class="saludo">Hola, <b>' + h(d.yo.nombre.split(' ')[0]) + '</b><br>' + h(diaLargo(d.hoy)) + '</div>' +
     '<button class="iconbtn" data-recargar title="Actualizar">' + ICON.recarga + '</button>' +
     (esAdmin() ? '<button class="iconbtn" data-mas title="Más">' + ICON.mas + '</button>' : '') + '</div></header>' +
@@ -126,21 +145,16 @@ function pintar() {
   const v = $('#vista');
   ({ barra: vBarra, cuenta: vCuenta, listas: vListas, invitar: vInvitar, mas: vMas, admin: vAdmin }[S.pest] || vBarra)(v, d);
 }
-function marcaNombre(n) {
-  const p = String(n || 'La Cantina').split(' ');
-  if (p.length < 2) return '<em>' + h(n) + '</em>';
-  return h(p.slice(0, -1).join(' ')) + ' <em>' + h(p[p.length - 1]) + '</em>';
-}
 
 function pintarSinConfig() {
-  raiz.innerHTML = '<div class="entrada"><div class="caja"><div class="sello">C</div><h1>La <em>Cantina</em></h1>' +
+  raiz.innerHTML = '<div class="entrada"><div class="caja">' + LOGO +
     '<p class="lema">Falta conectar la página con su hoja de Google.</p>' +
     '<p class="peq">El administrador tiene que pegar la dirección del Apps Script (acaba en <span class="num">/exec</span>) en <span class="num">config.js</span>.</p></div></div>';
 }
 
 /* ---------------- entrada ---------------- */
 async function pintarEntrada() {
-  raiz.innerHTML = '<div class="entrada"><div class="caja"><div class="sello">C</div><h1>La <em>Cantina</em></h1><p class="lema">Coge, apunta y a final de semana, cuentas claras.</p><div id="form"></div></div></div>';
+  raiz.innerHTML = '<div class="entrada"><div class="caja">' + LOGO + '<p class="lema">Coge, apunta y el viernes, cuentas claras.</p><div id="form"></div></div></div>';
   let hola = { hayUsuarios: true };
   try { hola = await api('hola', {}, true); } catch (e) { $('#form').innerHTML = '<p class="aviso">No se puede conectar con la cantina. Revisa la conexión.</p>'; return; }
   const primero = !hola.hayUsuarios;
@@ -175,11 +189,18 @@ function vBarra(v, d) {
     html += '<div class="aviso oro">🎂 Hoy cumple ' + h(d.cumplesHoy.join(' y ')) + '.' + (hayLista ? ' Ya hay lista abierta.' : ' <a href="#" data-cumple>Abrir lista de cumpleaños</a>') + '</div>';
   }
   d.invitaciones.recibidas.forEach(i => {
-    html += '<div class="invita"><div class="ico">' + h(i.icono || '🎁') + '</div><div class="crece"><b>' + h(i.de) + '</b> te invita a ' +
+    html += '<div class="invita"><div class="foto" style="width:54px;height:54px;font-size:28px">' + (i.productoId ? icono(S.d.productos.find(p => p.id === i.productoId)) : '🎁') + '</div><div class="crece"><b>' + h(i.de) + '</b> te invita a ' +
       (i.producto ? h(i.producto) : 'algo de ' + eur(i.importe)) + (i.mensaje ? '<div class="peq">«' + h(i.mensaje) + '»</div>' : '') +
       '<div class="peq">Vale para cualquier producto de hasta ' + eur(i.importe) + ' · caduca el ' + fecha(i.caduca) + '</div></div>' +
       '<button class="btn oro mini" data-canjear="' + i.id + '">Canjear</button></div>';
   });
+  const ph = d.pedidoHoy || [];
+  if (ph.length) {
+    const res = {};
+    ph.forEach(x => { res[x.productoId] = res[x.productoId] || { n: 0, producto: x.producto }; res[x.productoId].n += x.cantidad; });
+    html += '<h3>Hoy en la cantinilla · ' + ph.reduce((s, x) => s + x.cantidad, 0) + ' pedidos</h3><div class="hoy-res">' +
+      Object.keys(res).sort((a, b) => res[b].n - res[a].n).map(id => '<span class="it"><span class="foto">' + icono(d.productos.find(p => p.id === id) || { id, icono: '🛒' }) + '</span>' + h(res[id].producto) + ' <b>×' + res[id].n + '</b></span>').join('') + '</div>';
+  }
   html += '<h2 class="titulo">¿Qué <em>coges</em>?</h2><p class="sub">Toca un producto para apuntarlo' + (lDest ? ' en la lista <b>' + h(lDest.nombre) + '</b>' : ' a tu cuenta') + '.</p>';
   html += '<div class="destino"><div class="chips"><button class="chip ' + (S.destino === 'cuenta' ? 'si' : '') + '" data-dest="cuenta">A mi cuenta</button>' +
     abiertas.map(l => '<button class="chip ' + (S.destino === l.id ? 'si' : '') + '" data-dest="' + l.id + '">' + (MOTIVOS[l.motivo] || '✨') + ' ' + h(l.nombre) + '</button>').join('') + '</div></div>';
@@ -188,8 +209,10 @@ function vBarra(v, d) {
   html += '<div class="productos">' + prods.map(p => {
     const poco = p.stock <= 2;
     return '<div class="prod ' + (p.stock <= 0 ? 'agotado' : '') + '" data-prod="' + p.id + '"><div class="stk ' + (poco ? 'poco' : '') + '">' + (p.stock <= 0 ? 'agotado' : 'quedan ' + p.stock) + '</div>' +
-      '<div class="ico">' + h(p.icono) + '</div><div class="nom">' + h(p.nombre) + '</div><div class="pre">' + eur(p.precio) + '</div></div>';
+      '<div class="ico">' + icono(p) + '</div><div class="nom">' + h(p.nombre) + '</div><div class="pre">' + eur(p.precio) + '</div></div>';
   }).join('') + '</div>';
+  html += '<h3>Lo pedido hoy</h3><div class="tarjeta">' + (ph.length ? ph.map(x => '<div class="hoy-lin"><span class="hora">' + h(x.hora) + '</span><span class="foto">' + icono(d.productos.find(p => p.id === x.productoId) || { id: x.productoId, icono: '🛒' }) + '</span><span class="crece"><b>' + h(x.quien) + '</b> · ' + h(x.producto) + (x.cantidad > 1 ? ' ×' + x.cantidad : '') +
+    (x.lista ? ' <span class="etq oro">' + h(x.lista) + '</span>' : '') + (x.invita ? ' <span class="etq verde">invita ' + h(x.invita) + '</span>' : '') + '</span></div>').join('') : '<div class="vacio">Hoy todavía no ha pedido nadie.</div>') + '</div>';
   if (d.top.length) html += '<h3>Lo más pedido este mes</h3><div class="tarjeta barras">' + barras(d.top.map(t => [t.producto, t.unidades, t.unidades + ' ud.'])) + '</div>';
   v.innerHTML = html;
   v.querySelectorAll('[data-dest]').forEach(b => b.onclick = () => { S.destino = b.dataset.dest; pintar(); });
@@ -367,7 +390,7 @@ function vMas(v, d) {
     '<form data-clave><div class="rejilla r2"><label class="campo"><span>Contraseña actual</span><input class="e" type="password" name="actual" autocomplete="current-password" required></label>' +
     '<label class="campo"><span>Nueva</span><input class="e" type="password" name="nueva" autocomplete="new-password" minlength="4" required></label></div><button class="btn">Cambiar contraseña</button></form></div>';
   html += '<h3>Para la nevera</h3><div class="tarjeta fila"><div class="crece">Imprime un QR que abre la cantina directamente para apuntar desde el móvil.</div><button class="btn" data-qrnevera>Ver QR</button></div>';
-  html += '<div style="margin:26px 0;text-align:center"><button class="btn peligro" data-salir>Cerrar sesión</button><div class="peq tenue" style="margin-top:12px">La Cantina · v' + h(d.version) + '</div></div>';
+  html += '<div style="margin:26px 0;text-align:center"><button class="btn peligro" data-salir>Cerrar sesión</button><div class="peq tenue" style="margin-top:12px">Cantinilla · v' + h(d.version) + '</div></div>';
   v.innerHTML = html;
   v.querySelector('[data-pet]').onsubmit = async e => { e.preventDefault(); try { await api('crearPeticion', valores(e.target)); pintar(); brindis('Petición enviada'); } catch (x) {} };
   v.querySelectorAll('[data-votar]').forEach(b => b.onclick = async () => { try { await api('votar', { id: b.dataset.votar }); pintar(); } catch (e) {} });
@@ -461,7 +484,7 @@ function qrCierre(c, d) {
 function aProductos(v, d) {
   let html = '<div class="fila"><div class="crece peq">Precio de venta y stock. El stock baja solo con cada apunte y sube con las compras.</div><button class="btn oro" data-nuevo>Nuevo producto</button></div>';
   html += '<div class="tarjeta" style="padding:6px 12px;margin-top:12px"><table class="t"><tr><th></th><th>Producto</th><th class="d">Precio</th><th class="d">Coste</th><th class="d">Stock</th><th></th></tr>' +
-    d.productos.map(p => '<tr style="' + (p.activo ? '' : 'opacity:.45') + '"><td style="font-size:22px;width:36px">' + h(p.icono) + '</td><td>' + h(p.nombre) + '<div class="peq">' + h(p.categoria) + (p.activo ? '' : ' · oculto') + '</div></td>' +
+    d.productos.map(p => '<tr style="' + (p.activo ? '' : 'opacity:.45') + '"><td style="width:44px"><span class="foto" style="width:36px;height:36px;font-size:20px">' + icono(p) + '</span></td><td>' + h(p.nombre) + '<div class="peq">' + h(p.categoria) + (p.activo ? '' : ' · oculto') + '</div></td>' +
       '<td class="d num">' + eur(p.precio) + '</td><td class="d num tenue">' + (p.costeMedio ? eur(p.costeMedio) : '—') + '</td><td class="d num ' + (p.stock <= p.minimo ? 'debe' : '') + '">' + p.stock + '</td>' +
       '<td class="d"><button class="btn mini" data-editar="' + p.id + '">Editar</button> <button class="btn mini fantasma" data-recuento="' + p.id + '">Recuento</button></td></tr>').join('') + '</table>' +
     (d.productos.length ? '' : '<div class="vacio">Empieza añadiendo lo que se vende: Monster, Coca-Cola, filipinos…</div>') + '</div>';
@@ -479,7 +502,10 @@ const ICONOS = ['⚡', '🥤', '🧃', '💧', '☕', '🍺', '🧋', '🥛', '�
 function formProducto(p) {
   const cats = [...new Set(['Bebidas', 'Energéticas', 'Bollería', 'Snacks', 'Dulces', 'Otros'].concat(S.d.productos.map(x => x.categoria)))];
   const margen = +S.d.ajustes.margen || 0;
+  let fotoNueva = null; // null = sin cambios, '' = quitar, dataURL = nueva
   ventana('<h2>' + (p.id ? 'Editar producto' : 'Nuevo producto') + '</h2><form>' +
+    '<div class="subir-foto"><div class="prev" data-prev>' + icono(p.id ? p : null) + '</div><div><label class="btn mini">Poner foto<input type="file" accept="image/*" class="oculto" data-foto></label>' +
+    ' <button type="button" class="btn mini fantasma" data-quitar>Quitar</button><div class="peq" style="margin-top:6px">Si no tiene foto, se ve el icono.</div></div></div>' +
     '<label class="campo"><span>Nombre</span><input class="e" name="nombre" value="' + h(p.nombre || '') + '" required></label>' +
     '<label class="campo"><span>Icono</span></label><div class="chips envuelve" style="margin:-6px 0 14px">' + ICONOS.map(i => '<label class="chip ' + ((p.icono || '🛒') === i ? 'si' : '') + '" style="font-size:19px;padding:5px 9px"><input type="radio" class="oculto" name="icono" value="' + i + '" ' + ((p.icono || '🛒') === i ? 'checked' : '') + '>' + i + '</label>').join('') + '</div>' +
     '<div class="rejilla r2"><label class="campo"><span>Categoría</span><input class="e" name="categoria" list="cats" value="' + h(p.categoria || '') + '"><datalist id="cats">' + cats.map(c => '<option>' + h(c) + '</option>').join('') + '</datalist></label>' +
@@ -494,9 +520,47 @@ function formProducto(p) {
       v.querySelector('form').onsubmit = async e => {
         e.preventDefault();
         const o = valores(e.target); o.icono = (e.target.querySelector('input[name=icono]:checked') || {}).value || '🛒'; o.id = p.id || '';
-        try { await api('guardarProducto', o); cerrar(); pintar(); brindis('Producto guardado'); } catch (x) {}
+        try {
+          const r = await api('guardarProducto', o);
+          if (fotoNueva !== null) {
+            const id = r.resultado.id;
+            await api('guardarFoto', { productoId: id, datos: fotoNueva });
+            if (fotoNueva) S.fotos.f[id] = fotoNueva; else delete S.fotos.f[id];
+            const np = S.d.productos.find(x => x.id === id); if (np) S.fotos.v[id] = np.fotoV || '';
+            guardarFotos();
+          }
+          cerrar(); pintar(); brindis('Producto guardado');
+        } catch (x) {}
       };
+      const prev = v.querySelector('[data-prev]');
+      v.querySelector('[data-foto]').onchange = async ev => {
+        const f = ev.target.files[0]; if (!f) return;
+        try { fotoNueva = await reducirFoto(f); prev.innerHTML = '<img src="' + fotoNueva + '">'; } catch (x) { brindis('No se ha podido leer la foto', null, true); }
+      };
+      v.querySelector('[data-quitar]').onclick = () => { fotoNueva = ''; prev.textContent = (v.querySelector('input[name=icono]:checked') || {}).value || '🛒'; };
     });
+}
+
+/** Recorta la foto en cuadrado y la reduce para que quepa en una celda de la hoja. */
+function reducirFoto(archivo) {
+  return new Promise((ok, mal) => {
+    const img = new Image();
+    img.onload = () => {
+      const lado = Math.min(img.width, img.height);
+      let tam = 260, cal = 0.82, url = '';
+      for (let i = 0; i < 8; i++) {
+        const cv = document.createElement('canvas'); cv.width = cv.height = tam;
+        cv.getContext('2d').drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, tam, tam);
+        url = cv.toDataURL('image/jpeg', cal);
+        if (url.length < 45000) break;
+        cal -= 0.1; if (cal < 0.45) { cal = 0.75; tam = Math.round(tam * 0.8); }
+      }
+      URL.revokeObjectURL(img.src);
+      url.length < 48000 ? ok(url) : mal(new Error('grande'));
+    };
+    img.onerror = mal;
+    img.src = URL.createObjectURL(archivo);
+  });
 }
 
 function aCompras(v, d, A) {
@@ -504,7 +568,7 @@ function aCompras(v, d, A) {
     '<div class="fila" style="margin-top:8px"><button type="button" class="btn mini fantasma" data-linea>+ Otro producto</button><span class="crece"></span><span class="peq">Total <b class="num" data-total>0,00 €</b></span></div>' +
     '<label class="campo" style="margin-top:12px"><span>Nota (opcional)</span><input class="e" name="nota" placeholder="Mercadona"></label><button class="btn oro ancho">Guardar compra</button></form></div>';
   if (A.listaCompra.length) html += '<h3>Lista de la compra sugerida</h3><div class="tarjeta"><p class="peq" style="margin-top:0">Según lo que se vende cada semana (media de 4 semanas, +20 %) y el stock.</p>' +
-    A.listaCompra.map(x => '<div class="mov"><div class="mi">' + h(x.icono) + '</div><div class="mt"><div>' + h(x.nombre) + '</div><div class="peq">quedan ' + x.stock + ' · se venden ~' + x.mediaSemana + '/semana</div></div><div class="mm">comprar ' + x.comprar + '</div></div>').join('') +
+    A.listaCompra.map(x => '<div class="mov"><div class="mi foto">' + icono(d.productos.find(p => p.id === x.id)) + '</div><div class="mt"><div>' + h(x.nombre) + '</div><div class="peq">quedan ' + x.stock + ' · se venden ~' + x.mediaSemana + '/semana</div></div><div class="mm">comprar ' + x.comprar + '</div></div>').join('') +
     '<button class="btn mini" style="margin-top:10px" data-usar>Pasar a la compra</button></div>';
   if (A.compras.length) html += '<h3>Últimas compras y recuentos</h3><div class="tarjeta" style="padding:6px 12px"><table class="t"><tr><th>Fecha</th><th>Producto</th><th class="d">Uds.</th><th class="d">Coste</th></tr>' +
     A.compras.slice(0, 30).map(c => '<tr><td class="peq">' + fecha(c.fecha) + '</td><td>' + h(c.producto) + (c.nota ? '<div class="peq">' + h(c.nota) + '</div>' : '') + '</td><td class="d num">' + (c.unidades > 0 ? '+' : '') + c.unidades + '</td><td class="d num">' + (c.coste ? eur(c.coste) : '—') + '</td></tr>').join('') + '</table></div>';

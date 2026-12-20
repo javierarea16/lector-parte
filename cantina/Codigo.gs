@@ -9,14 +9,15 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.0';
+const VERSION = '1.1';
 const DIAS_SESION = 60;
 const MINUTOS_DESHACER = 15;
 
 const TABLAS = {
   Usuarios: ['id', 'usuario', 'nombre', 'rol', 'hash', 'sal', 'activo', 'cumple', 'debeCambiar', 'creado'],
   Sesiones: ['token', 'usuarioId', 'expira'],
-  Productos: ['id', 'nombre', 'categoria', 'icono', 'precio', 'minimo', 'activo', 'orden'],
+  Productos: ['id', 'nombre', 'categoria', 'icono', 'precio', 'minimo', 'activo', 'orden', 'fotoV'],
+  Fotos: ['productoId', 'datos'],
   Compras: ['id', 'fecha', 'productoId', 'unidades', 'coste', 'nota', 'por'],
   Consumos: ['id', 'fecha', 'usuarioId', 'productoId', 'producto', 'cantidad', 'precio', 'total',
              'cargoA', 'listaId', 'invitacionId', 'anulado', 'por'],
@@ -34,7 +35,7 @@ const TABLAS = {
 };
 
 const AJUSTES_DEFECTO = {
-  nombre: 'La Cantina',
+  nombre: 'Cantinilla',
   diaCobro: '5',          // 0 domingo … 5 viernes
   avisoDeuda: '25',       // € a partir de los que se avisa
   semanasAviso: '2',      // semanas seguidas sin pagar
@@ -86,6 +87,11 @@ const PUBLICAS = {
 
 const USUARIO = {
   datos: function (p, yo) { return datos_(yo); },
+  fotos: function () {
+    const f = {};
+    leer_('Fotos').forEach(function (x) { if (x.datos) f[x.productoId] = x.datos; });
+    return { sinDatos: true, fotos: f };
+  },
   salir: salir_,
   cambiarClave: cambiarClave_,
   consumir: consumir_,
@@ -104,6 +110,7 @@ const USUARIO = {
 
 const ADMIN = {
   guardarProducto: guardarProducto_,
+  guardarFoto: guardarFoto_,
   registrarCompra: registrarCompra_,
   ajustarStock: ajustarStock_,
   guardarUsuario: guardarUsuario_,
@@ -124,7 +131,7 @@ function despachar_(p) {
   const yo = sesion_(p.token);
   if (USUARIO[a]) {
     const r = USUARIO[a](p, yo);
-    return a === 'datos' || a === 'salir' ? r : (r && r.sinDatos ? r : { resultado: r, estado: datos_(usuarioPorId_(yo.id)) });
+    return a === 'datos' || a === 'salir' || a === 'fotos' ? r : { resultado: r, estado: datos_(usuarioPorId_(yo.id)) };
   }
   if (ADMIN[a]) {
     if (yo.rol !== 'admin') throw new Error('Solo el administrador puede hacer esto');
@@ -149,6 +156,10 @@ function prepararHojas_() {
       h = ss.insertSheet(n);
       h.getRange(1, 1, 1, TABLAS[n].length).setValues([TABLAS[n]]).setFontWeight('bold');
       h.setFrozenRows(1);
+      h.getRange(1, 1, h.getMaxRows(), TABLAS[n].length).setNumberFormat('@');
+    } else if (h.getLastColumn() < TABLAS[n].length) {
+      // versión nueva con más columnas: se añaden a la cabecera
+      h.getRange(1, 1, 1, TABLAS[n].length).setValues([TABLAS[n]]).setFontWeight('bold');
       h.getRange(1, 1, h.getMaxRows(), TABLAS[n].length).setNumberFormat('@');
     }
   });
@@ -481,7 +492,7 @@ function datos_(yo) {
 
   const productos = leer_('Productos').map(function (p) {
     return { id: p.id, nombre: p.nombre, categoria: p.categoria, icono: p.icono, precio: num_(p.precio),
-             minimo: num_(p.minimo), activo: p.activo === '1', orden: num_(p.orden), stock: inv[p.id] ? inv[p.id].stock : 0,
+             minimo: num_(p.minimo), activo: p.activo === '1', orden: num_(p.orden), fotoV: p.fotoV, stock: inv[p.id] ? inv[p.id].stock : 0,
              costeMedio: inv[p.id] ? inv[p.id].costeMedio : 0 };
   }).sort(function (a, b) { return a.orden - b.orden || a.nombre.localeCompare(b.nombre); });
   const prodPorId = {};
@@ -563,8 +574,20 @@ function datos_(yo) {
     top[c.producto] = (top[c.producto] || 0) + num_(c.cantidad);
   });
 
+  // lo pedido hoy
+  const listasNom = {};
+  leer_('Listas').forEach(function (l) { listasNom[l.id] = l.nombre; });
+  const pedidoHoy = leer_('Consumos').filter(function (c) {
+    return c.anulado !== '1' && num_(c.cantidad) > 0 && c.fecha.slice(0, 10) === hoy;
+  }).map(function (c) {
+    return { hora: c.fecha.slice(11, 16), quien: nom[c.usuarioId] || '?', productoId: c.productoId, producto: c.producto,
+             cantidad: num_(c.cantidad), lista: c.listaId ? (listasNom[c.listaId] || '') : '',
+             invita: c.invitacionId && c.cargoA !== c.usuarioId ? (nom[c.cargoA] || '') : '' };
+  }).reverse();
+
   const r = {
     version: VERSION,
+    pedidoHoy: pedidoHoy,
     yo: { id: yo.id, usuario: yo.usuario, nombre: yo.nombre, rol: yo.rol, cumple: yo.cumple, debeCambiar: yo.debeCambiar === '1' },
     ajustes: aj,
     hoy: hoy,
@@ -572,7 +595,7 @@ function datos_(yo) {
     ultimoCierre: ultimoCierre_() ? ultimoCierre_().fecha : '',
     productos: productos.filter(function (p) { return p.activo || yo.rol === 'admin'; }).map(function (p) {
       if (yo.rol === 'admin') return p;
-      return { id: p.id, nombre: p.nombre, categoria: p.categoria, icono: p.icono, precio: p.precio, stock: p.stock, activo: p.activo, orden: p.orden };
+      return { id: p.id, nombre: p.nombre, categoria: p.categoria, icono: p.icono, precio: p.precio, stock: p.stock, activo: p.activo, orden: p.orden, fotoV: p.fotoV };
     }),
     usuarios: usuarios.map(function (u) { return { id: u.id, nombre: u.nombre, cumple: u.cumple }; }).sort(function (a, b) { return a.nombre.localeCompare(b.nombre); }),
     cuenta: {
@@ -894,6 +917,18 @@ function guardarProducto_(p, yo) {
   agregar_('Productos', datos);
   registrar_(yo, 'crea producto', nombre + ' · ' + datos.precio + ' €');
   return { id: datos.id };
+}
+
+function guardarFoto_(p, yo) {
+  const prod = productoPorId_(p.productoId);
+  const datos = String(p.datos || '');
+  if (datos && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(datos)) throw new Error('Imagen no válida');
+  if (datos.length > 48000) throw new Error('La foto es demasiado grande');
+  const f = leer_('Fotos').filter(function (x) { return x.productoId === prod.id; })[0];
+  if (f) cambiar_('Fotos', f, { datos: datos }); else if (datos) agregar_('Fotos', { productoId: prod.id, datos: datos });
+  cambiar_('Productos', prod, { fotoV: datos ? id_().slice(0, 6) : '' });
+  registrar_(yo, datos ? 'pone foto' : 'quita foto', prod.nombre);
+  return true;
 }
 
 function registrarCompra_(p, yo) {
