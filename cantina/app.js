@@ -203,7 +203,7 @@ function vBarra(v, d) {
       Object.keys(res).sort((a, b) => res[b].n - res[a].n).map(id => '<span class="it"><span class="foto">' + icono(d.productos.find(p => p.id === id) || { id, icono: '🛒' }) + '</span>' + h(res[id].producto) + ' <b>×' + res[id].n + '</b></span>').join('') + '</div>';
   }
   html += '<h2 class="titulo">¿Qué <em>coges</em>?</h2><p class="sub">Toca un producto para apuntarlo' + (lDest ? ' en la lista <b>' + h(lDest.nombre) + '</b>' : ' a tu cuenta') + '.</p>';
-  html += '<div class="destino"><div class="chips"><button class="chip ' + (S.destino === 'cuenta' ? 'si' : '') + '" data-dest="cuenta">A mi cuenta</button>' +
+  if (abiertas.length) html += '<div class="destino"><div class="chips"><button class="chip ' + (S.destino === 'cuenta' ? 'si' : '') + '" data-dest="cuenta">A mi cuenta</button>' +
     abiertas.map(l => '<button class="chip ' + (S.destino === l.id ? 'si' : '') + '" data-dest="' + l.id + '">' + (MOTIVOS[l.motivo] || '✨') + ' ' + h(l.nombre) + '</button>').join('') + '</div></div>';
   if (cats.length > 2) html += '<div class="chips" style="margin-bottom:14px">' + cats.map(c => '<button class="chip ' + (S.cat === c ? 'si' : '') + '" data-cat="' + h(c) + '">' + h(c) + '</button>').join('') + '</div>';
   if (!prods.length) html += '<div class="vacio">Todavía no hay productos.' + (esAdmin() ? ' Añádelos en Admin › Productos.' : '') + '</div>';
