@@ -264,3 +264,9 @@ table.t td.d,table.t th.d{text-align:right}
 .logro .li{font-size:28px}
 .logro .ln{font:700 13px/1.15 var(--cond);text-transform:uppercase;letter-spacing:.04em;margin-top:6px}
 .logro .lt{font-size:11.5px;color:var(--suave);margin-top:3px;line-height:1.25}
+/* iPhone en pantalla de inicio: hueco para la barra de estado */
+header.cab{padding-top:calc(22px + env(safe-area-inset-top))}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--fondo);z-index:30;pointer-events:none}
+.entrada{padding-top:calc(24px + env(safe-area-inset-top))}
+.hoja{max-height:calc(92vh - env(safe-area-inset-top))}
+.cargando{top:env(safe-area-inset-top)}
