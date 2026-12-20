@@ -9,7 +9,7 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.1';
+const VERSION = '1.2';
 const DIAS_SESION = 60;
 const MINUTOS_DESHACER = 15;
 
@@ -477,6 +477,132 @@ function resumenLista_(l, nom) {
   };
 }
 
+/* ======================= rangos, logros y resumen ======================= */
+
+const RANGOS = [
+  [0, 'Recluta', 'REC'], [3, 'Soldado', 'SDO'], [8, 'Cabo', 'CBO'], [15, 'Cabo primero', 'CB1'],
+  [25, 'Sargento', 'SGT'], [35, 'Sargento primero', 'SG1'], [50, 'Brigada', 'BG'], [65, 'Teniente', 'TTE'],
+  [80, 'Capitán', 'CAP'], [100, 'Comandante', 'CTE'], [125, 'Coronel', 'COR'], [160, 'General', 'GEN']
+];
+
+function rango_(n) {
+  let i = 0;
+  while (i + 1 < RANGOS.length && n >= RANGOS[i + 1][0]) i++;
+  const sig = RANGOS[i + 1];
+  return { nivel: i, nombre: RANGOS[i][1], corto: RANGOS[i][2], n: n,
+           siguiente: sig ? sig[1] : '', faltan: sig ? sig[0] - n : 0 };
+}
+
+/** Unidades pedidas en el mes actual por cada usuario. */
+function rangos_() {
+  const mes = hoy_().slice(0, 7);
+  const n = {};
+  leer_('Usuarios').forEach(function (u) { n[u.id] = 0; });
+  leer_('Consumos').forEach(function (c) {
+    if (c.anulado === '1' || c.fecha.slice(0, 7) !== mes) return;
+    n[c.usuarioId] = (n[c.usuarioId] || 0) + num_(c.cantidad);
+  });
+  const r = {};
+  Object.keys(n).forEach(function (id) { r[id] = rango_(n[id]); });
+  return r;
+}
+
+function mesAnterior_(m) {
+  const y = +m.slice(0, 4), mm = +m.slice(5, 7);
+  return mm === 1 ? (y - 1) + '-12' : y + '-' + ('0' + (mm - 1)).slice(-2);
+}
+
+function resumenMes_(yo) {
+  const mes = hoy_().slice(0, 7), ant = mesAnterior_(mes);
+  const r = { mes: mes, gasto: 0, gastoAnt: 0, unidades: 0, unidadesAnt: 0, favorito: '', dia: '', dias: 0 };
+  const fav = {}, porDia = [0, 0, 0, 0, 0, 0, 0], dias = {};
+  leer_('Consumos').forEach(function (c) {
+    if (c.anulado === '1') return;
+    const m = c.fecha.slice(0, 7);
+    if (c.cargoA === yo.id) { if (m === mes) r.gasto += num_(c.total); else if (m === ant) r.gastoAnt += num_(c.total); }
+    if (c.usuarioId === yo.id && num_(c.cantidad) > 0) {
+      if (m === mes) {
+        r.unidades += num_(c.cantidad);
+        fav[c.producto] = (fav[c.producto] || 0) + num_(c.cantidad);
+        porDia[diaSemana_(c.fecha)] += num_(c.cantidad);
+        dias[c.fecha.slice(0, 10)] = 1;
+      } else if (m === ant) r.unidadesAnt += num_(c.cantidad);
+    }
+  });
+  r.gasto = r2_(r.gasto); r.gastoAnt = r2_(r.gastoAnt);
+  r.favorito = Object.keys(fav).sort(function (a, b) { return fav[b] - fav[a]; })[0] || '';
+  const NOM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  let mx = 0;
+  porDia.forEach(function (v, i) { if (v > mx) { mx = v; r.dia = NOM[i]; } });
+  r.dias = Object.keys(dias).length;
+  return r;
+}
+
+/** Logros de una persona: [{id, nombre, texto, icono, ok}] */
+function logros_(yo, saldos) {
+  const cons = leer_('Consumos').filter(function (c) { return c.anulado !== '1' && c.usuarioId === yo.id && num_(c.cantidad) > 0; });
+  const mes = hoy_().slice(0, 7);
+  const productos = {}, porProd = {}, dias = {};
+  let madrugador = false;
+  cons.forEach(function (c) {
+    productos[c.productoId] = 1;
+    porProd[c.producto] = (porProd[c.producto] || 0) + num_(c.cantidad);
+    dias[c.fecha.slice(0, 10)] = 1;
+    if (c.fecha.slice(11, 16) < '07:30') madrugador = true;
+  });
+  // semana completa: lunes a viernes de una misma semana
+  let semanaCompleta = false;
+  Object.keys(dias).forEach(function (d) {
+    if (diaSemana_(d) !== 1) return;
+    let ok = true;
+    for (let i = 1; i < 5; i++) if (!dias[sumarDias_(d, i)]) ok = false;
+    if (ok) semanaCompleta = true;
+  });
+  // racha de días laborables seguidos (saltando fines de semana)
+  let mejorRacha = 0;
+  Object.keys(dias).sort().forEach(function (d) {
+    let n = 1, x = d;
+    for (;;) {
+      let prev = sumarDias_(x, -1);
+      while (diaSemana_(prev) === 0 || diaSemana_(prev) === 6) prev = sumarDias_(prev, -1);
+      if (!dias[prev]) break;
+      n++; x = prev;
+    }
+    if (n > mejorRacha) mejorRacha = n;
+  });
+  const invs = leer_('Invitaciones').filter(function (i) { return i.deId === yo.id && i.estado !== 'anulada'; });
+  const invMes = leer_('Invitaciones').filter(function (i) { return i.fecha.slice(0, 7) === mes && i.estado !== 'anulada'; });
+  const primeroMes = invMes.length && invMes[0].deId === yo.id;
+  const listas = leer_('Listas').filter(function (l) { return lista_(l.miembros).indexOf(yo.id) >= 0; }).length;
+  const listasPaga = leer_('Listas').filter(function (l) { return l.creadorId === yo.id; }).length;
+  const bote = leer_('Pagos').some(function (p) { return p.usuarioId === yo.id && p.metodo === 'bote' && p.anulado !== '1'; });
+  const cierres = leer_('Cierres').slice(-3);
+  let puntual = cierres.length >= 3;
+  cierres.forEach(function (c) {
+    let d = {}; try { d = JSON.parse(c.detalle || '{}'); } catch (e) { d = {}; }
+    if (d[yo.id] && num_(d[yo.id].saldo) > 0.001) puntual = false;
+  });
+  const maxProd = Object.keys(porProd).reduce(function (m, k) { return Math.max(m, porProd[k]); }, 0);
+  const peticiones = leer_('Peticiones').filter(function (p) { return p.usuarioId === yo.id && p.estado === 'aceptada'; }).length;
+  const L = [
+    ['primera', '🎖️', 'Bautismo de fuego', 'Tu primer pedido', cons.length >= 1],
+    ['explorador', '🧭', 'Explorador', 'Prueba 5 productos distintos', Object.keys(productos).length >= 5],
+    ['fiel', '🫡', 'Leal a la causa', 'Pide 10 veces lo mismo', maxProd >= 10],
+    ['madrugador', '🌅', 'Diana', 'Pide algo antes de las 7:30', madrugador],
+    ['racha', '🔥', 'Racha de 5', '5 días laborables seguidos', mejorRacha >= 5],
+    ['semana', '📅', 'Semana completa', 'De lunes a viernes en la misma semana', semanaCompleta],
+    ['generoso', '🎁', 'Generoso', 'Invita 3 veces', invs.length >= 3],
+    ['primero', '🥇', 'El primero en invitar', 'Primera invitación del mes', !!primeroMes],
+    ['fiestero', '🎉', 'Fiestero', 'Súmate a 3 listas', listas >= 3],
+    ['organizador', '📣', 'Organizador', 'Crea una lista', listasPaga >= 1],
+    ['bote', '💰', 'Previsor', 'Deja dinero de bote', bote],
+    ['puntual', '✅', 'Pagador puntual', 'Al día en los 3 últimos cierres', puntual],
+    ['ideas', '💡', 'Buena idea', 'Una petición tuya aceptada', peticiones >= 1],
+    ['centenario', '💯', 'Veterano', '100 pedidos en total', cons.length >= 100]
+  ];
+  return L.map(function (x) { return { id: x[0], icono: x[1], nombre: x[2], texto: x[3], ok: !!x[4] }; });
+}
+
 /* ======================= datos para la página ======================= */
 
 function datos_(yo) {
@@ -580,14 +706,24 @@ function datos_(yo) {
   const pedidoHoy = leer_('Consumos').filter(function (c) {
     return c.anulado !== '1' && num_(c.cantidad) > 0 && c.fecha.slice(0, 10) === hoy;
   }).map(function (c) {
-    return { hora: c.fecha.slice(11, 16), quien: nom[c.usuarioId] || '?', productoId: c.productoId, producto: c.producto,
+    return { uid: c.usuarioId, hora: c.fecha.slice(11, 16), quien: nom[c.usuarioId] || '?', productoId: c.productoId, producto: c.producto,
              cantidad: num_(c.cantidad), lista: c.listaId ? (listasNom[c.listaId] || '') : '',
              invita: c.invitacionId && c.cargoA !== c.usuarioId ? (nom[c.cargoA] || '') : '' };
   }).reverse();
 
+  const rangos = rangos_();
+  pedidoHoy.forEach(function (x) { x.rango = rangos[x.uid] ? rangos[x.uid].corto : ''; delete x.uid; });
+  const stockBajo = productos.filter(function (p) { return p.activo && p.stock <= p.minimo; })
+    .map(function (p) { return { nombre: p.nombre, stock: p.stock }; });
+
   const r = {
     version: VERSION,
     pedidoHoy: pedidoHoy,
+    rango: rangos[yo.id] || rango_(0),
+    rangos: Object.keys(rangos).map(function (id) { return { id: id, corto: rangos[id].corto, nivel: rangos[id].nivel }; }),
+    logros: logros_(yo, saldos),
+    resumenMes: resumenMes_(yo),
+    stockBajo: yo.rol === 'admin' ? stockBajo : [],
     yo: { id: yo.id, usuario: yo.usuario, nombre: yo.nombre, rol: yo.rol, cumple: yo.cumple, debeCambiar: yo.debeCambiar === '1' },
     ajustes: aj,
     hoy: hoy,

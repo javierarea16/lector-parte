@@ -133,7 +133,7 @@ function pintar() {
   const pest = [['barra', 'Barra'], ['cuenta', 'Mi cuenta'], ['listas', 'Listas'], ['invitar', 'Invitar'], esAdmin() ? ['admin', 'Admin'] : ['mas', 'Más']];
   raiz.innerHTML =
     '<div id="app"><header class="cab"><div class="marca"><img src="logo-mini.webp" alt=""><h1>' + h(d.ajustes.nombre || 'Cantinilla') + '</h1></div>' +
-    '<div class="der"><div class="saludo">Hola, <b>' + h(d.yo.nombre.split(' ')[0]) + '</b><br>' + h(diaLargo(d.hoy).replace(/^(\S{3})\S*/, '$1')) + '</div>' +
+    '<div class="der"><div class="saludo">' + (d.rango ? '<span class="galon" title="' + h(d.rango.nombre) + '">' + h(d.rango.corto) + '</span> ' : '') + 'Hola, <b>' + h(d.yo.nombre.split(' ')[0]) + '</b><br>' + h(diaLargo(d.hoy).replace(/^(\S{3})\S*/, '$1')) + '</div>' +
     '<button class="iconbtn" data-recargar title="Actualizar">' + ICON.recarga + '</button>' +
     (esAdmin() ? '<button class="iconbtn" data-mas title="Más">' + ICON.mas + '</button>' : '') + '</div></header>' +
     '<main id="vista"></main></div>' +
@@ -184,6 +184,7 @@ function vBarra(v, d) {
   const lDest = abiertas.find(l => l.id === S.destino);
   let html = '';
   d.avisos.forEach(a => html += '<div class="aviso">' + h(a) + '</div>');
+  if (d.stockBajo && d.stockBajo.length) html += '<div class="aviso oro">⚠ Se acaba: ' + d.stockBajo.map(x => h(x.nombre) + ' (' + Math.max(0, x.stock) + ')').join(', ') + '. <a href="#" data-irCompra>Lista de la compra</a></div>';
   if (d.cumplesHoy.length) {
     const hayLista = abiertas.some(l => l.motivo === 'Cumpleaños' && d.cumplesHoy.some(n => l.nombre.indexOf(n.split(' ')[0]) >= 0));
     html += '<div class="aviso oro">🎂 Hoy cumple ' + h(d.cumplesHoy.join(' y ')) + '.' + (hayLista ? ' Ya hay lista abierta.' : ' <a href="#" data-cumple>Abrir lista de cumpleaños</a>') + '</div>';
@@ -211,7 +212,7 @@ function vBarra(v, d) {
     return '<div class="prod ' + (p.stock <= 0 ? 'agotado' : '') + '" data-prod="' + p.id + '"><div class="stk ' + (poco ? 'poco' : '') + '">' + (p.stock <= 0 ? 'agotado' : 'quedan ' + p.stock) + '</div>' +
       '<div class="ico">' + icono(p) + '</div><div class="nom">' + h(p.nombre) + '</div><div class="pre">' + eur(p.precio) + '</div></div>';
   }).join('') + '</div>';
-  html += '<h3>Lo pedido hoy</h3><div class="tarjeta">' + (ph.length ? ph.map(x => '<div class="hoy-lin"><span class="hora">' + h(x.hora) + '</span><span class="foto">' + icono(d.productos.find(p => p.id === x.productoId) || { id: x.productoId, icono: '🛒' }) + '</span><span class="crece"><b>' + h(x.quien) + '</b> · ' + h(x.producto) + (x.cantidad > 1 ? ' ×' + x.cantidad : '') +
+  html += '<h3>Lo pedido hoy</h3><div class="tarjeta">' + (ph.length ? ph.map(x => '<div class="hoy-lin"><span class="hora">' + h(x.hora) + '</span><span class="foto">' + icono(d.productos.find(p => p.id === x.productoId) || { id: x.productoId, icono: '🛒' }) + '</span><span class="crece">' + (x.rango ? '<span class="galon">' + h(x.rango) + '</span> ' : '') + '<b>' + h(x.quien) + '</b> · ' + h(x.producto) + (x.cantidad > 1 ? ' ×' + x.cantidad : '') +
     (x.lista ? ' <span class="etq oro">' + h(x.lista) + '</span>' : '') + (x.invita ? ' <span class="etq verde">invita ' + h(x.invita) + '</span>' : '') + '</span></div>').join('') : '<div class="vacio">Hoy todavía no ha pedido nadie.</div>') + '</div>';
   if (d.top.length) html += '<h3>Lo más pedido este mes</h3><div class="tarjeta barras">' + barras(d.top.map(t => [t.producto, t.unidades, t.unidades + ' ud.'])) + '</div>';
   v.innerHTML = html;
@@ -219,6 +220,7 @@ function vBarra(v, d) {
   v.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.cat = b.dataset.cat; pintar(); });
   v.querySelectorAll('[data-prod]').forEach(el => el.onclick = () => apuntar(el));
   v.querySelectorAll('[data-canjear]').forEach(b => b.onclick = () => canjear(d.invitaciones.recibidas.find(i => i.id === b.dataset.canjear)));
+  const bic = v.querySelector('[data-irCompra]'); if (bic) bic.onclick = e => { e.preventDefault(); S.pest = 'admin'; S.sub = 'compras'; pintar(); scrollTo(0, 0); };
   const bc = v.querySelector('[data-cumple]'); if (bc) bc.onclick = e => { e.preventDefault(); formLista({ nombre: 'Cumple de ' + d.cumplesHoy.join(' y '), motivo: 'Cumpleaños' }); };
 }
 
@@ -264,6 +266,27 @@ function vCuenta(v, d) {
     (c.favorito ? '<div class="lin"><span>Tu favorito</span><span>' + h(c.favorito) + '</span></div>' : '') +
     '<div class="grande"><span>' + (c.saldo < 0 ? 'A TU FAVOR' : 'PENDIENTE') + '</span><b>' + eur(Math.abs(c.saldo)) + '</b></div>' +
     '<div class="pie">' + (c.saldo > 0 ? 'Pago en efectivo al administrador' : c.saldo < 0 ? 'Tienes bote: se irá descontando' : '¡Al día! Gracias') + '</div></div>';
+  const rg = d.rango;
+  if (rg) {
+    const base = rg.n, total = rg.faltan ? base + rg.faltan : base || 1;
+    html += '<h3>Tu rango este mes</h3><div class="tarjeta fila rango-card"><div class="insignia">' + h(rg.corto) + '</div><div class="crece"><div class="rnom">' + h(rg.nombre) + '</div>' +
+      '<div class="peq">' + rg.n + ' pedidos este mes' + (rg.siguiente ? ' · te faltan ' + rg.faltan + ' para ' + h(rg.siguiente) : ' · rango máximo') + '</div>' +
+      '<div class="progreso"><i style="width:' + Math.min(100, 100 * base / total).toFixed(0) + '%"></i></div><div class="peq tenue" style="margin-top:4px">El rango se reinicia cada mes.</div></div></div>';
+  }
+  const rm = d.resumenMes;
+  if (rm) {
+    const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][+rm.mes.slice(5, 7) - 1];
+    const dif = rm.gastoAnt ? Math.round(100 * (rm.gasto - rm.gastoAnt) / rm.gastoAnt) : null;
+    html += '<h3>Resumen de ' + MES + '</h3><div class="rejilla r2">' +
+      '<div class="tarjeta kpi"><div class="k">Gastado</div><div class="v">' + eur(rm.gasto) + '</div><div class="n">' + (dif === null ? 'sin datos del mes anterior' : (dif > 0 ? '▲ ' + dif + ' %' : dif < 0 ? '▼ ' + (-dif) + ' %' : '= igual') + ' que el mes pasado (' + eur(rm.gastoAnt) + ')') + '</div></div>' +
+      '<div class="tarjeta kpi"><div class="k">Pedidos</div><div class="v">' + rm.unidades + '</div><div class="n">en ' + rm.dias + ' días · mes pasado ' + rm.unidadesAnt + '</div></div>' +
+      '<div class="tarjeta kpi"><div class="k">Favorito</div><div class="v" style="font-size:19px">' + h(rm.favorito || '—') + '</div></div>' +
+      '<div class="tarjeta kpi"><div class="k">Tu día fuerte</div><div class="v" style="font-size:19px">' + h(rm.dia || '—') + '</div></div></div>';
+  }
+  if (d.logros) {
+    const ok = d.logros.filter(l => l.ok).length;
+    html += '<h3>Logros · ' + ok + ' de ' + d.logros.length + '</h3><div class="logros">' + d.logros.map(l => '<div class="logro ' + (l.ok ? 'si' : '') + '"><div class="li">' + l.icono + '</div><div class="ln">' + h(l.nombre) + '</div><div class="lt">' + h(l.texto) + '</div></div>').join('') + '</div>';
+  }
   html += '<h3>Movimientos</h3><div class="tarjeta">';
   if (!c.movimientos.length) html += '<div class="vacio">Aún no has apuntado nada.</div>';
   html += c.movimientos.map(m => '<div class="mov"><div class="mi">' + (IC[m.tipo] || '·') + '</div><div class="mt"><div>' + h(m.texto) + '</div><div class="peq">' + fecha(m.fecha, true) + '</div></div>' +
