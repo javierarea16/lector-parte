@@ -5,6 +5,7 @@
 const API = new URLSearchParams(location.search).get('api') || window.CANTINA_API || '';
 const S = { fotos: cargarFotos(), token: localStorage.getItem('cantina_token') || '', d: null, pest: 'barra', sub: 'cobro', destino: 'cuenta', cat: 'Todo', ocupado: 0 };
 const raiz = document.getElementById('raiz');
+const MOTOR = '1.2'; // versión de Codigo.gs que espera esta página
 const LOGO = '<img class="logo" src="logo.webp" alt="Cantinilla">';
 function cargarFotos() { try { return JSON.parse(localStorage.getItem('cantina_fotos')) || { v: {}, f: {} }; } catch (e) { return { v: {}, f: {} }; } }
 function guardarFotos() { try { localStorage.setItem('cantina_fotos', JSON.stringify(S.fotos)); } catch (e) {} }
@@ -184,6 +185,7 @@ function vBarra(v, d) {
   const lDest = abiertas.find(l => l.id === S.destino);
   let html = '';
   d.avisos.forEach(a => html += '<div class="aviso">' + h(a) + '</div>');
+  if (esAdmin() && String(d.version || '0') < MOTOR) html += '<div class="aviso">⚙ El motor de la hoja es la versión ' + h(d.version || '?') + ' y la página necesita la ' + MOTOR + '. Pega el Codigo.gs nuevo en Apps Script y publica una versión nueva (Implementar › Gestionar implementaciones).</div>';
   if (d.stockBajo && d.stockBajo.length) html += '<div class="aviso oro">⚠ Se acaba: ' + d.stockBajo.map(x => h(x.nombre) + ' (' + Math.max(0, x.stock) + ')').join(', ') + '. <a href="#" data-irCompra>Lista de la compra</a></div>';
   if (d.cumplesHoy.length) {
     const hayLista = abiertas.some(l => l.motivo === 'Cumpleaños' && d.cumplesHoy.some(n => l.nombre.indexOf(n.split(' ')[0]) >= 0));
