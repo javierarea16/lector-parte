@@ -132,8 +132,8 @@ function pintar() {
   const pend = d.invitaciones.recibidas.length;
   const pest = [['barra', 'Barra'], ['cuenta', 'Mi cuenta'], ['listas', 'Listas'], ['invitar', 'Invitar'], esAdmin() ? ['admin', 'Admin'] : ['mas', 'Más']];
   raiz.innerHTML =
-    '<div id="app"><header class="cab"><div class="marca"><img src="logo-mini.webp" alt=""><h1>' + h(d.ajustes.nombre || 'Cantinilla') + '<small>★ Cantina interna ★</small></h1></div>' +
-    '<div class="der"><div class="saludo">Hola, <b>' + h(d.yo.nombre.split(' ')[0]) + '</b><br>' + h(diaLargo(d.hoy)) + '</div>' +
+    '<div id="app"><header class="cab"><div class="marca"><img src="logo-mini.webp" alt=""><h1>' + h(d.ajustes.nombre || 'Cantinilla') + '</h1></div>' +
+    '<div class="der"><div class="saludo">Hola, <b>' + h(d.yo.nombre.split(' ')[0]) + '</b><br>' + h(diaLargo(d.hoy).replace(/^(\S{3})\S*/, '$1')) + '</div>' +
     '<button class="iconbtn" data-recargar title="Actualizar">' + ICON.recarga + '</button>' +
     (esAdmin() ? '<button class="iconbtn" data-mas title="Más">' + ICON.mas + '</button>' : '') + '</div></header>' +
     '<main id="vista"></main></div>' +
@@ -191,7 +191,7 @@ function vBarra(v, d) {
   d.invitaciones.recibidas.forEach(i => {
     html += '<div class="invita"><div class="foto" style="width:54px;height:54px;font-size:28px">' + (i.productoId ? icono(S.d.productos.find(p => p.id === i.productoId)) : '🎁') + '</div><div class="crece"><b>' + h(i.de) + '</b> te invita a ' +
       (i.producto ? h(i.producto) : 'algo de ' + eur(i.importe)) + (i.mensaje ? '<div class="peq">«' + h(i.mensaje) + '»</div>' : '') +
-      '<div class="peq">Vale para cualquier producto de hasta ' + eur(i.importe) + ' · caduca el ' + fecha(i.caduca) + '</div></div>' +
+      '<div class="peq">Hasta ' + eur(i.importe) + ' · caduca ' + fecha(i.caduca) + '</div></div>' +
       '<button class="btn oro mini" data-canjear="' + i.id + '">Canjear</button></div>';
   });
   const ph = d.pedidoHoy || [];

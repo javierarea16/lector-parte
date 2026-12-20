@@ -239,3 +239,12 @@ table.t td.d,table.t th.d{text-align:right}
 .subir-foto .prev img{width:100%;height:100%;object-fit:cover}
 .saludo{white-space:nowrap}
 @media (max-width:420px){.marca h1{font-size:20px}.marca img{width:46px;height:46px}.saludo{font-size:12px}.cab .der{gap:6px}}
+/* retoques v3.1 */
+.invita{padding:12px 14px;gap:12px}
+.invita .crece{font-size:14.5px;line-height:1.35}
+.invita .peq{font-size:12px}
+.saludo{text-align:right}
+.prod .stk{left:10px;right:10px;text-align:right}
+.hoy-res{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.hoy-res::-webkit-scrollbar{display:none}
+.hoy-res .it{flex:none}
