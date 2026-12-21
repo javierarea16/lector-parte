@@ -684,13 +684,13 @@ function recibir() {
     msg('Leídos ' + Object.keys(L.t).length + ' de ' + L.n);
     if (Object.keys(L.t).length === L.n && !hecho) { hecho = true; parar(); terminar(L); }
   };
-  const leerTexto = t => { if (/^ESTADO DE VEH/.test(t.trim())) { hecho = true; parar(); return terminarObj(deEstado(t)); } trozos(t, acum); if (!mejorLote(acum)) { if (t.trim().startsWith('{')) { try { hecho = true; parar(); terminarObj(JSON.parse(t)); } catch (e) { msg('Archivo no válido'); } } else msg('Ese código no es del programa'); return; } progreso(); };
+  const leerTexto = t => { if (/^ESTADO DE VEH/.test(t.trim())) { hecho = true; parar(); return terminarObj(deEstado(t)); } if (/^INVENTARIO ·/.test(t.trim())) { hecho = true; parar(); return terminarObj(deInventario(t)); } trozos(t, acum); if (!mejorLote(acum)) { if (t.trim().startsWith('{')) { try { hecho = true; parar(); terminarObj(JSON.parse(t)); } catch (e) { msg('Archivo no válido'); } } else msg('Ese código no es del programa'); return; } progreso(); };
   const leerImagen = (src, w, hh) => { cv.width = w; cv.height = hh; cx.drawImage(src, 0, 0, w, hh); const r = jsQR(cx.getImageData(0, 0, w, hh).data, w, hh, { inversionAttempts: 'dontInvert' }); return r && r.data; };
   async function terminar(L) { try { terminarObj(await decodificar(L)); } catch (e) { msg(e.message); } }
   async function terminarObj(d) {
     if (d.f !== 'GSVEH') return msg('Esos datos no son del programa');
     if (d.o !== 'app') return msg('Esos códigos los ha sacado la web, no el programa');
-    if (d.parcial && !confirm('Este es el QR de «Estado actual»: trae los vehículos con su estado, ubicación, 2404, km e ITV, pero no fallos, mantenimientos ni material. Para todo, usa «Enviar a la web» del programa nuevo. ¿Seguir?')) { cerrarHoja(); return; }
+    if (d.parcial && !confirm(((d.X || []).length || !(d.K || []).length ? 'Este es el QR de Inventario: trae los vehículos (nombre y matrícula) y el material, pero no estado, km ni fallos.' : 'Este es el QR de «Estado actual»: trae los vehículos con su estado, ubicación, 2404, km e ITV, pero no fallos, mantenimientos ni material.') + ' Para todo, usa «Enviar a la web» del programa nuevo. ¿Seguir?')) { cerrarHoja(); return; }
     if (!confirm('Del programa (' + fmt(d.t) + ' ' + String(d.t).slice(11, 16) + '): ' + (d.V || []).length + ' vehículos, ' + (d.X || []).length + ' de material, ' + (d.K || []).length + ' lecturas de km. ¿Cargar en la web?')) { cerrarHoja(); return; }
     try { const r = await api('desdePrograma', { d: d }); const x = r.resultado; cerrarHoja(); pintar();
       brindis('Cargado: ' + x.nuevos + ' nuevos, ' + x.vehiculos + ' con cambios, ' + x.km + ' km, ' + x.fallos + ' fallos, ' + x.material + ' material'); } catch (e) {}
@@ -721,6 +721,21 @@ function recibir() {
       paso();
     }).catch(() => msg('No se puede usar la cámara: usa «Hacer foto» o «Abrir archivo».'));
   } else msg('Este navegador no deja usar la cámara: usa «Hacer foto» o «Abrir archivo».');
+}
+
+/** QR de Inventario del programa («📱 QR para el móvil»): vehículos (nombre y matrícula) y material. */
+function deInventario(t) {
+  const d = { f: 'GSVEH', v: 1, o: 'app', t: hoy() + 'T00:00:00', parcial: 1, V: [], X: [] };
+  t.split('\n').forEach(l => {
+    l = l.trim();
+    if (!l.startsWith('- ')) return;
+    const c = l.slice(2).split('|').map(x => x.trim());
+    if (c.length < 2) return;
+    const cod = c[2] === '-' ? '' : (c[2] || '');
+    if (/^VEH[IÍ]CULOS$/i.test(c[0])) d.V.push(['mat:' + (cod || c[1]), '', c[1], cod, '', '', '', '', '', '', '', '']);
+    else d.X.push(['', '', c[0] || 'MATERIAL', c[1], cod, '', '']);
+  });
+  return d;
 }
 
 /** QR antiguo del programa («📋 Estado actual»): solo trae vehículos, estado, ubicación, 2404, km e ITV. */

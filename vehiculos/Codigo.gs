@@ -627,7 +627,14 @@ function desdePrograma_(p, yo) {
       v = leer_('Vehiculos').filter(function (y) { return y.matricula && y.matricula === c.matricula && !y.appId; })[0] || null;
     }
     if (d.parcial) c.appId = v ? v.appId : '';
-    if (d.parcial && v) { ['dep', 'itvUltima', 'engraseDias'].forEach(function (k) { c[k] = v[k]; }); if (!c.itv) c.itv = v.itv; }
+    if (d.parcial && v) {
+      ['dep', 'itvUltima', 'engraseDias'].forEach(function (k) { c[k] = v[k]; });
+      ['clase', 'estado', 'ubicacion', 'doc2404', 'itv'].forEach(function (k) { if (!c[k]) c[k] = v[k]; });
+    }
+    if (d.parcial && !v) {
+      c.clase = c.clase || 'OTRO'; c.estado = c.estado || 'OPERATIVO'; c.ubicacion = c.ubicacion || 'HANGARES';
+      c.doc2404 = c.doc2404 || 'DENTRO DE LA CARPETA'; c.engraseDias = '15';
+    }
     if (d.parcial && !c.dep) c.dep = ajuste_('dep', '');
     if (v) {
       const antes = ['nombre', 'matricula', 'clase', 'estado', 'ubicacion', 'doc2404', 'itv'].filter(function (k) { return v[k] !== c[k]; });
@@ -693,6 +700,11 @@ function desdePrograma_(p, yo) {
   (d.X || []).forEach(function (x) {
     const c = { appId: S(x[0]), tipo: S(x[2]), nombre: S(x[3]), codigo: S(x[4]), nota: S(x[5]), asignado: S(x[6]), activo: '1', cambiado: '' };
     let f = busca('Material', x[0], x[1]);
+    if (!f && d.parcial) {
+      f = leer_('Material').filter(function (y) { return !y.appId && y.nombre === c.nombre && y.codigo === c.codigo; })[0] || null;
+      c.appId = f ? f.appId : '';
+      if (f) { c.nota = f.nota; c.asignado = f.asignado; }
+    }
     if (f) { if (['tipo', 'nombre', 'codigo', 'nota', 'asignado', 'appId', 'activo'].some(function (k) { return f[k] !== c[k]; })) { cambiar_('Material', f, c); r.material++; } }
     else { c.id = id_(); f = agregar_('Material', c); r.material++; }
     matDe[S(x[0])] = f.id;
