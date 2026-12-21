@@ -623,6 +623,12 @@ function desdePrograma_(p, yo) {
                 ubicacion: S(x[7]), doc2404: S(x[8]), itv: iso_(x[9]), itvUltima: iso_(x[10]), engraseDias: S(x[11] || 15),
                 activo: '1', cambiado: '' };
     let v = busca('Vehiculos', x[0], x[1]);
+    if (!v && c.matricula) {     // mismo vehículo cargado antes por otra vía: se une por matrícula
+      v = leer_('Vehiculos').filter(function (y) { return y.matricula && y.matricula === c.matricula && !y.appId; })[0] || null;
+    }
+    if (d.parcial) c.appId = v ? v.appId : '';
+    if (d.parcial && v) { ['dep', 'itvUltima', 'engraseDias'].forEach(function (k) { c[k] = v[k]; }); if (!c.itv) c.itv = v.itv; }
+    if (d.parcial && !c.dep) c.dep = ajuste_('dep', '');
     if (v) {
       const antes = ['nombre', 'matricula', 'clase', 'estado', 'ubicacion', 'doc2404', 'itv'].filter(function (k) { return v[k] !== c[k]; });
       if (antes.length || v.activo !== '1' || v.appId !== c.appId) { cambiar_('Vehiculos', v, c); r.vehiculos++; }
@@ -636,7 +642,7 @@ function desdePrograma_(p, yo) {
     enProg[v.id] = 1;
   });
   // vehículos que venían del programa y ya no están: baja
-  leer_('Vehiculos').forEach(function (v) {
+  if (!d.parcial) leer_('Vehiculos').forEach(function (v) {
     if (v.appId && v.activo === '1' && !enProg[v.id]) { cambiar_('Vehiculos', v, { activo: '0', cambiado: '' }); r.vehiculos++; }
   });
   const veh = function (app) { return vehDe[S(app)] || ''; };
@@ -660,7 +666,7 @@ function desdePrograma_(p, yo) {
     else { c.id = id_(); f = agregar_('Dotacion', c); r.dotacion++; }
     dotVista[f.id] = 1;
   });
-  leer_('Dotacion').forEach(function (f) {
+  if (!d.parcial) leer_('Dotacion').forEach(function (f) {
     if (f.appId && f.borrado !== '1' && enProg[f.vehId] && !dotVista[f.id]) { cambiar_('Dotacion', f, { borrado: '1', cambiado: '' }); r.dotacion++; }
   });
 
@@ -692,7 +698,7 @@ function desdePrograma_(p, yo) {
     matDe[S(x[0])] = f.id;
     matVisto[f.id] = 1;
   });
-  leer_('Material').forEach(function (f) {
+  if (!d.parcial) leer_('Material').forEach(function (f) {
     if (f.appId && f.activo === '1' && !matVisto[f.id]) { cambiar_('Material', f, { activo: '0', cambiado: '' }); r.material++; }
   });
 
@@ -707,7 +713,7 @@ function desdePrograma_(p, yo) {
     else { c.id = id_(); c.usuario = 'PROGRAMA'; f = agregar_('Prestamos', c); r.prestamos++; }
     presVisto[f.id] = 1;
   });
-  leer_('Prestamos').forEach(function (f) {      // devueltos en el programa
+  if (!d.parcial) leer_('Prestamos').forEach(function (f) {      // devueltos en el programa
     if (f.appId && !f.hasta && !presVisto[f.id]) { cambiar_('Prestamos', f, { hasta: hoy_(), cambiado: '' }); r.prestamos++; }
   });
 

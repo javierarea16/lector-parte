@@ -658,7 +658,7 @@ async function codificar(obj) {
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
   let modo = 'J', datos = bytes;
   if (window.CompressionStream) { try { datos = await flujo(bytes, CompressionStream); modo = 'Z'; } catch (e) { datos = bytes; } }
-  const b = bytesAb64(datos), T = 900, n = Math.max(1, Math.ceil(b.length / T));
+  const b = bytesAb64(datos), T = 450, n = Math.max(1, Math.ceil(b.length / T));
   const lote = Math.floor(Math.random() * 65536).toString(16).padStart(4, '0');
   const out = [];
   for (let k = 0; k < n; k++) out.push('GSVEH1 ' + modo + ' ' + (k + 1) + '/' + n + ' ' + lote + ' ' + b.slice(k * T, (k + 1) * T));
@@ -684,12 +684,13 @@ function recibir() {
     msg('Leídos ' + Object.keys(L.t).length + ' de ' + L.n);
     if (Object.keys(L.t).length === L.n && !hecho) { hecho = true; parar(); terminar(L); }
   };
-  const leerTexto = t => { trozos(t, acum); if (!mejorLote(acum)) { if (t.trim().startsWith('{')) { try { hecho = true; parar(); terminarObj(JSON.parse(t)); } catch (e) { msg('Archivo no válido'); } } else msg('Ese código no es del programa'); return; } progreso(); };
+  const leerTexto = t => { if (/^ESTADO DE VEH/.test(t.trim())) { hecho = true; parar(); return terminarObj(deEstado(t)); } trozos(t, acum); if (!mejorLote(acum)) { if (t.trim().startsWith('{')) { try { hecho = true; parar(); terminarObj(JSON.parse(t)); } catch (e) { msg('Archivo no válido'); } } else msg('Ese código no es del programa'); return; } progreso(); };
   const leerImagen = (src, w, hh) => { cv.width = w; cv.height = hh; cx.drawImage(src, 0, 0, w, hh); const r = jsQR(cx.getImageData(0, 0, w, hh).data, w, hh, { inversionAttempts: 'dontInvert' }); return r && r.data; };
   async function terminar(L) { try { terminarObj(await decodificar(L)); } catch (e) { msg(e.message); } }
   async function terminarObj(d) {
     if (d.f !== 'GSVEH') return msg('Esos datos no son del programa');
     if (d.o !== 'app') return msg('Esos códigos los ha sacado la web, no el programa');
+    if (d.parcial && !confirm('Este es el QR de «Estado actual»: trae los vehículos con su estado, ubicación, 2404, km e ITV, pero no fallos, mantenimientos ni material. Para todo, usa «Enviar a la web» del programa nuevo. ¿Seguir?')) { cerrarHoja(); return; }
     if (!confirm('Del programa (' + fmt(d.t) + ' ' + String(d.t).slice(11, 16) + '): ' + (d.V || []).length + ' vehículos, ' + (d.X || []).length + ' de material, ' + (d.K || []).length + ' lecturas de km. ¿Cargar en la web?')) { cerrarHoja(); return; }
     try { const r = await api('desdePrograma', { d: d }); const x = r.resultado; cerrarHoja(); pintar();
       brindis('Cargado: ' + x.nuevos + ' nuevos, ' + x.vehiculos + ' con cambios, ' + x.km + ' km, ' + x.fallos + ' fallos, ' + x.material + ' material'); } catch (e) {}
@@ -709,15 +710,37 @@ function recibir() {
       const paso = () => {
         if (!vivo) return;
         if (video.readyState >= 2) {
-          const w = 640, hh = Math.round(640 * video.videoHeight / video.videoWidth) || 480;
-          const t = leerImagen(video, w, hh);
+          const vw = video.videoWidth || 640, vh = video.videoHeight || 480, k = Math.min(1, 960 / Math.max(vw, vh));
+          let t = leerImagen(video, Math.round(vw * k), Math.round(vh * k));
+          if (!t) { const lado = Math.min(vw, vh) * 0.7; cv.width = cv.height = 720; cx.drawImage(video, (vw - lado) / 2, (vh - lado) / 2, lado, lado, 0, 0, 720, 720);
+            const r = jsQR(cx.getImageData(0, 0, 720, 720).data, 720, 720, { inversionAttempts: 'dontInvert' }); t = r && r.data; }
           if (t && t !== ultimo) { ultimo = t; if (navigator.vibrate) navigator.vibrate(40); leerTexto(t); }
         }
-        setTimeout(() => requestAnimationFrame(paso), 120);
+        setTimeout(() => requestAnimationFrame(paso), 60);
       };
       paso();
     }).catch(() => msg('No se puede usar la cámara: usa «Hacer foto» o «Abrir archivo».'));
   } else msg('Este navegador no deja usar la cámara: usa «Hacer foto» o «Abrir archivo».');
+}
+
+/** QR antiguo del programa («📋 Estado actual»): solo trae vehículos, estado, ubicación, 2404, km e ITV. */
+function deEstado(t) {
+  const d = { f: 'GSVEH', v: 1, o: 'app', t: hoy() + 'T00:00:00', parcial: 1, V: [], K: [] };
+  let clase = 'OTRO';
+  const fecha = (/·\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(t.split('\n')[0]) || []).slice(1);
+  const dia = fecha.length ? fecha[2] + '-' + fecha[1] + '-' + fecha[0] : hoy();
+  t.split('\n').forEach(l => {
+    l = l.trim();
+    const m = /^== (.+) ==$/.exec(l); if (m) { clase = m[1]; return; }
+    if (!l.startsWith('- ')) return;
+    const c = l.slice(2).split('|').map(x => x.trim());
+    const mat = c[1] === '-' ? '' : c[1];
+    const itv = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(c[6] || '');
+    const ref = 'mat:' + (mat || c[0]);
+    d.V.push([ref, '', c[0], mat, clase, '', c[2], c[3], c[4], itv ? itv[3] + '-' + itv[2] + '-' + itv[1] : '', '', 15]);
+    if (/^\d+$/.test(c[5] || '')) d.K.push([ref, dia, +c[5], 0]);
+  });
+  return d;
 }
 
 async function enviar(todo) {
