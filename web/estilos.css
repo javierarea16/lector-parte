@@ -1,0 +1,34 @@
+/* Lo propio de la web única; el resto sale de ../vehiculos/estilos.css */
+.secciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.secc { display: flex; flex-direction: column; gap: 12px; background: var(--panel); border: 1px solid #10152a; border-radius: var(--r); padding: 14px; color: var(--txt); text-decoration: none; text-align: left; font-weight: 600; }
+.secc svg { width: 26px; height: 26px; color: var(--c, var(--acento)); }
+.secc img { width: 30px; height: 30px; object-fit: contain; margin: -2px 0; }
+.serv { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid #141a30; }
+.serv:first-of-type { border-top: 0; }
+.serv .dia { width: 46px; text-align: center; flex: 0 0 46px; line-height: 1.1; }
+.serv .dia b { display: block; font: 500 22px/1.05 var(--din); }
+.serv .dia small { color: var(--dim); font-size: 11px; text-transform: uppercase; }
+.cod { display: inline-block; border-radius: 4px; padding: 3px 9px; font-size: 13px; font-weight: 600; background: #1b2240; }
+.dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
+.diac { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+.diac b { font: 400 28px/1 var(--din); }
+.diac small { color: var(--dim); }
+.diac span { display: block; font-size: 12px; color: var(--dim); margin-top: 3px; }
+.semana { overflow: auto; max-height: calc(100vh - 250px); border-radius: var(--r); background: var(--panel); }
+.semana table { border-collapse: separate; border-spacing: 0; font-size: 11.5px; width: 100%; }
+.semana th { position: sticky; top: 0; background: #0d1122; z-index: 2; padding: 7px 4px; font-weight: 600; color: var(--dim); min-width: 62px; }
+.semana th.hoy { color: #fff; box-shadow: inset 0 -2px var(--acento); }
+.semana td:first-child, .semana th:first-child { position: sticky; left: 0; background: #0d1122; z-index: 1; text-align: left; padding: 0 8px; min-width: 104px; max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.semana th:first-child { z-index: 3; }
+.semana td { border-top: 1px solid #141a30; height: 34px; padding: 2px; text-align: center; }
+.semana .c { display: block; border-radius: 3px; padding: 5px 2px; font-weight: 600; font-size: 10.5px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 76px; margin: 1px auto; }
+.semana td[data-celda] { cursor: pointer; }
+.pend { outline: 1.5px dashed var(--warn); outline-offset: -1px; }
+.choque { outline: 2px solid var(--bad); outline-offset: -1px; }
+.paso { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.paso b { flex: 1; text-align: center; font-size: 14.5px; }
+.elige { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 12px; }
+.elige button { border: 0; border-radius: 6px; padding: 9px 11px; font-size: 13px; font-weight: 600; }
+.casillas label { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #141a30; font-size: 14.5px; }
+.casillas label:first-child { border-top: 0; }
+.casillas input { width: 20px; height: 20px; accent-color: var(--acento); }

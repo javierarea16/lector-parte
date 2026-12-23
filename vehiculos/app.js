@@ -3,9 +3,11 @@
 (function () {
 'use strict';
 
-const API = new URLSearchParams(location.search).get('api') || window.VEHICULOS_API || '';
+const UNICA = window.WEB_UNICA || null;      // abierta desde la web única: misma sesión y otro servidor
+const API = new URLSearchParams(location.search).get('api') || (UNICA ? UNICA.api : window.VEHICULOS_API) || '';
+const K_TOKEN = UNICA ? 'web_token' : 'veh_token', K_COPIA = UNICA ? 'web_veh_copia' : 'veh_copia';
 const MOTOR = '1.1';
-const S = { token: localStorage.getItem('veh_token') || '', d: null, pest: 'inicio', filtro: 'TODOS', busca: '', ocupado: 0 };
+const S = { token: localStorage.getItem(K_TOKEN) || '', d: null, pest: 'inicio', filtro: 'TODOS', busca: '', ocupado: 0 };
 const raiz = document.getElementById('raiz');
 
 /* ---------------- utilidades ---------------- */
@@ -86,7 +88,7 @@ async function api(accion, datos, silencioso, antes) {
   let respondido = false;
   try {
     const r = await fetch(API, { method: 'POST', keepalive: !!(datos && datos.op), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                 body: JSON.stringify(Object.assign({ accion: accion, token: token }, datos || {})) });
+                                 body: JSON.stringify(Object.assign({ accion: accion, token: token, sec: 'vehiculos' }, datos || {})) });
     const j = await r.json();
     respondido = true;
     if (!j.ok) {
@@ -109,8 +111,8 @@ function carga() {
   if (S.ocupado && !b) { b = document.createElement('div'); b.className = 'cargando'; document.body.appendChild(b); }
   if (!S.ocupado && b) b.remove();
 }
-function guardarCopia() { try { localStorage.setItem('veh_copia', S.base); } catch (e) {} }
-function salirLocal() { S.token = ''; S.d = null; S.base = ''; S.sello = 0; S.pend = []; localStorage.removeItem('veh_token'); localStorage.removeItem('veh_copia'); pintar(); }
+function guardarCopia() { try { localStorage.setItem(K_COPIA, S.base); } catch (e) {} }
+function salirLocal() { S.token = ''; S.d = null; S.base = ''; S.sello = 0; S.pend = []; localStorage.removeItem(K_TOKEN); localStorage.removeItem(K_COPIA); if (UNICA) localStorage.removeItem('web_copia'); pintar(); }
 function brindis(t, mal) {
   document.querySelectorAll('.brindis').forEach(x => x.remove());
   const b = document.createElement('div');
@@ -237,7 +239,7 @@ function pintar() {
   const vista = { inicio: vInicio, vehiculos: vVehiculos, km: vKm, material: vMaterial, prestamos: vPrestamos, informes: vInformes, sync: vSync, usuarios: vUsuarios, cuenta: vCuenta, mas: vMas }[S.pest] || vInicio;
   const titulo = S.pest === 'inicio' ? 'Control de vehículos' : S.pest === 'mas' ? 'Más' : TITULO[S.pest];
   raiz.innerHTML = '<div class="app">' + lado + '<main class="cuerpo"><div class="cab"><div class="crece"><h1>' + h(titulo) + '</h1><div class="fecha">' + h(diaLargo(hoy()).replace(/^./, c => c.toUpperCase())) + '</div></div>' +
-    '<div class="botones"><button class="redondo" data-acc="recargar" title="Actualizar">' + ICON.recarga + '</button></div></div>' + vista() + '</main>' + nav + '</div>';
+    '<div class="botones">' + (UNICA ? '<a class="redondo" style="color:inherit" href="' + h(UNICA.inicio) + '" title="Inicio"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></a>' : '') + '<button class="redondo" data-acc="recargar" title="Actualizar">' + ICON.recarga + '</button></div></div>' + vista() + '</main>' + nav + '</div>';
   if (S.d.yo.debeCambiar && S.pest !== 'cuenta') setTimeout(() => { brindis('Pon una contraseña tuya en «Mi cuenta»'); }, 300);
 }
 const rolTexto = r => ({ admin: 'Administrador', vehiculos: 'Departamento de vehículos', oficina: 'Oficina (consulta)' })[r] || r;
@@ -278,6 +280,7 @@ const ACC = {
 
 /* ---------------- entrada ---------------- */
 async function pintarEntrada() {
+  if (UNICA) { location.replace(UNICA.inicio); return; }
   raiz.innerHTML = '<div class="entrada"><img src="logo.png" alt=""><div class="t1">GESTIÓN DE SERVICIOS</div><div class="t2">Control de vehículos</div><div id="form" class="dim">Conectando…</div></div>';
   if (!API) { document.getElementById('form').textContent = 'Falta poner la dirección del servidor en config.js'; return; }
   let hay = true;
@@ -294,7 +297,7 @@ async function pintarEntrada() {
     const fd = Object.fromEntries(new FormData(ev.target));
     try {
       const r = await api(hay ? 'entrar' : 'primerAdmin', fd);
-      S.token = r.token; localStorage.setItem('veh_token', r.token);
+      S.token = r.token; localStorage.setItem(K_TOKEN, r.token);
       await api('datos'); pintar();
     } catch (e) {}
   };
@@ -808,7 +811,7 @@ function recibir() {
     if (d.parcial && !confirm(((d.X || []).length || !(d.K || []).length ? 'Este es el QR de Inventario: trae los vehículos (nombre y matrícula) y el material, pero no estado, km ni fallos.' : 'Este es el QR de «Estado actual»: trae los vehículos con su estado, ubicación, 2404, km e ITV, pero no fallos, mantenimientos ni material.') + ' Para todo, usa «Enviar a la web» del programa nuevo. ¿Seguir?')) { cerrarHoja(); return; }
     if (!confirm('Del programa (' + fmt(d.t) + ' ' + String(d.t).slice(11, 16) + '): ' + (d.V || []).length + ' vehículos, ' + (d.X || []).length + ' de material, ' + (d.K || []).length + ' lecturas de km. ¿Cargar en la web?')) { cerrarHoja(); return; }
     try { const r = await api('desdePrograma', { d: d }); const x = r.resultado; cerrarHoja(); pintar();
-      brindis('Cargado: ' + x.nuevos + ' nuevos, ' + x.vehiculos + ' con cambios, ' + x.km + ' km, ' + x.fallos + ' fallos, ' + x.material + ' material'); } catch (e) {}
+      brindis('Cargado: ' + x.nuevos + ' nuevos, ' + x.vehiculos + ' con cambios, ' + x.km + ' km, ' + x.fallos + ' fallos, ' + x.material + ' material' + (x.sinPasar ? '. ' + x.sinPasar + ' cambiados aquí se dejan como estaban' : '')); } catch (e) {}
   }
   hj.querySelector('#archQR').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(leerTexto); };
   hj.querySelector('#fotoQR').onchange = e => {
@@ -931,7 +934,7 @@ function formUsuario(u) {
 function vCuenta() {
   return '<div class="bloque"><div class="lin"><span class="redondo" style="background:#f5b700;color:#000;font-weight:700">' + h(S.d.yo.nombre.charAt(0).toUpperCase()) + '</span><div class="crece"><b>' + h(S.d.yo.nombre) + '</b><div class="dim peq">' + h(S.d.yo.usuario) + ' · ' + rolTexto(S.d.yo.rol) + '</div></div></div></div>' +
     (S.d.yo.debeCambiar ? '<p class="peq" style="color:var(--warn)">Tienes una contraseña provisional: cámbiala.</p>' : '') +
-    '<div class="acciones"><button class="b sec" data-acc="clave">Cambiar contraseña</button><button class="b mal" data-acc="salir">Salir</button></div>' +
+    '<div class="acciones">' + (UNICA ? '' : '<button class="b sec" data-acc="clave">Cambiar contraseña</button>') + '<button class="b mal" data-acc="salir">Salir</button></div>' +
     '<p class="dim peq" style="margin-top:22px">Consejo: en el móvil, «Añadir a pantalla de inicio» para tenerla como una app.</p>';
 }
 function formClave() {
@@ -944,7 +947,7 @@ function formClave() {
 /* ---------------- arranque ---------------- */
 (async function () {
   if (S.token) {
-    try { S.base = localStorage.getItem('veh_copia') || ''; montar(); } catch (e) { S.d = null; S.base = ''; }
+    try { S.base = localStorage.getItem(K_COPIA) || ''; montar(); } catch (e) { S.d = null; S.base = ''; }
     if (S.d) pintar();
     try { await api('datos', {}, !!S.d); pintar(); } catch (e) { if (!S.d) pintar(); }
   } else pintar();

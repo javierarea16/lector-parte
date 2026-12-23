@@ -2,8 +2,10 @@
 (function () {
 'use strict';
 
-const API = new URLSearchParams(location.search).get('api') || window.CANTINA_API || '';
-const S = { fotos: cargarFotos(), token: localStorage.getItem('cantina_token') || '', d: null, pest: 'barra', sub: 'cobro', destino: 'cuenta', cat: 'Todo', ocupado: 0 };
+const UNICA = window.WEB_UNICA || null;      // abierta desde la web única: misma sesión y otro servidor
+const API = new URLSearchParams(location.search).get('api') || (UNICA ? UNICA.api : window.CANTINA_API) || '';
+const K_TOKEN = UNICA ? 'web_token' : 'cantina_token', K_COPIA = UNICA ? 'web_cantina_copia' : 'cantina_copia';
+const S = { fotos: cargarFotos(), token: localStorage.getItem(K_TOKEN) || '', d: null, pest: 'barra', sub: 'cobro', destino: 'cuenta', cat: 'Todo', ocupado: 0 };
 const raiz = document.getElementById('raiz');
 const MOTOR = '1.3'; // versión de Codigo.gs que espera esta página
 const LOGO = '<img class="logo" src="logo.webp" alt="Cantinilla">';
@@ -65,7 +67,7 @@ async function api(accion, datos, silencioso, antes) {
   let respondido = false;
   try {
     const r = await fetch(API, { method: 'POST', keepalive: !!(datos && datos.op), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                 body: JSON.stringify(Object.assign({ accion: accion, token: token }, datos || {})) });
+                                 body: JSON.stringify(Object.assign({ accion: accion, token: token, sec: 'cantina' }, datos || {})) });
     const j = await r.json();
     respondido = true;
     if (!j.ok) {
@@ -87,8 +89,8 @@ function barraCarga() {
   if (S.ocupado && !b) { b = document.createElement('div'); b.className = 'cargando'; document.body.appendChild(b); }
   if (!S.ocupado && b) b.remove();
 }
-function guardarCopia() { try { localStorage.setItem('cantina_copia', S.base); } catch (e) {} }
-function cerrarSesionLocal() { S.token = ''; S.d = null; S.base = ''; S.sello = 0; S.pend = []; localStorage.removeItem('cantina_token'); localStorage.removeItem('cantina_copia'); pintar(); }
+function guardarCopia() { try { localStorage.setItem(K_COPIA, S.base); } catch (e) {} }
+function cerrarSesionLocal() { S.token = ''; S.d = null; S.base = ''; S.sello = 0; S.pend = []; localStorage.removeItem(K_TOKEN); localStorage.removeItem(K_COPIA); if (UNICA) localStorage.removeItem('web_copia'); pintar(); }
 
 async function cargar(silencioso) {
   try { recibirEstado(await api('datos', {}, silencioso)); pintar(); asegurarFotos(); } catch (e) { if (!S.d) pintar(); }
@@ -203,6 +205,7 @@ function pintar() {
   raiz.innerHTML =
     '<div id="app"><header class="cab"><div class="marca"><img src="logo-mini.webp" alt=""><h1>' + h(d.ajustes.nombre || 'Cantinilla') + '</h1></div>' +
     '<div class="der"><div class="saludo">' + (d.rango ? '<span class="galon" title="' + h(d.rango.nombre) + '">' + h(d.rango.corto) + '</span> ' : '') + 'Hola, <b>' + h(d.yo.nombre.split(' ')[0]) + '</b><br>' + h(diaLargo(d.hoy).replace(/^(\S{3})\S*/, '$1')) + '</div>' +
+    (UNICA ? '<a class="iconbtn" href="' + h(UNICA.inicio) + '" title="Inicio"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></a>' : '') +
     '<button class="iconbtn" data-recargar title="Actualizar">' + ICON.recarga + '</button>' +
     (esAdmin() ? '<button class="iconbtn" data-mas title="Más">' + ICON.mas + '</button>' : '') + '</div></header>' +
     '<main id="vista"></main></div>' +
@@ -223,6 +226,7 @@ function pintarSinConfig() {
 
 /* ---------------- entrada ---------------- */
 async function pintarEntrada() {
+  if (UNICA) { location.replace(UNICA.inicio); return; }
   raiz.innerHTML = '<div class="entrada"><div class="caja">' + LOGO + '<p class="lema">Coge, apunta y el viernes, cuentas claras.</p><div id="form"></div></div></div>';
   let hola = { hayUsuarios: true };
   try { hola = await api('hola', {}, true); } catch (e) { $('#form').innerHTML = '<p class="aviso">No se puede conectar con la cantina. Revisa la conexión.</p>'; return; }
@@ -237,7 +241,7 @@ async function pintarEntrada() {
     const b = e.target.querySelector('button'); b.disabled = true;
     try {
       const r = await api(primero ? 'primerAdmin' : 'entrar', valores(e.target));
-      S.token = r.token; localStorage.setItem('cantina_token', r.token);
+      S.token = r.token; localStorage.setItem(K_TOKEN, r.token);
       await cargar();
     } catch (x) { b.disabled = false; }
   };
@@ -497,8 +501,8 @@ function vMas(v, d) {
     (esAdmin() ? '<select class="e" style="width:auto;padding:6px 30px 6px 10px" data-est="' + p.id + '">' + ['pendiente', 'aceptada', 'descartada'].map(e => '<option ' + (e === p.estado ? 'selected' : '') + '>' + e + '</option>').join('') + '</select>' : '') + '</div>').join('') : '<div class="vacio">Nadie ha pedido nada todavía.</div>') + '</div>';
   html += '<h3>Mi perfil</h3><div class="tarjeta"><div class="fila"><div class="crece"><b>' + h(d.yo.nombre) + '</b><div class="peq">usuario: ' + h(d.yo.usuario) + (esAdmin() ? ' · administrador' : '') + '</div></div></div><div class="sep"></div>' +
     '<form data-cumple class="fila"><label class="crece peq">Mi cumpleaños<input class="e" type="date" name="cumple" value="' + (d.yo.cumple ? '2000-' + d.yo.cumple : '') + '" style="margin-top:5px"></label><button class="btn">Guardar</button></form><div class="sep"></div>' +
-    '<form data-clave><div class="rejilla r2"><label class="campo"><span>Contraseña actual</span><input class="e" type="password" name="actual" autocomplete="current-password" required></label>' +
-    '<label class="campo"><span>Nueva</span><input class="e" type="password" name="nueva" autocomplete="new-password" minlength="4" required></label></div><button class="btn">Cambiar contraseña</button></form></div>';
+    (UNICA ? '<p class="peq"><a href="' + h(UNICA.inicio) + '">Cambiar o ver la contraseña: en el inicio › Mi cuenta</a></p></div>' : '<form data-clave><div class="rejilla r2"><label class="campo"><span>Contraseña actual</span><input class="e" type="password" name="actual" autocomplete="current-password" required></label>' +
+    '<label class="campo"><span>Nueva</span><input class="e" type="password" name="nueva" autocomplete="new-password" minlength="4" required></label></div><button class="btn">Cambiar contraseña</button></form></div>');
   html += '<h3>Para la nevera</h3><div class="tarjeta fila"><div class="crece">Imprime un QR que abre la cantina directamente para apuntar desde el móvil.</div><button class="btn" data-qrnevera>Ver QR</button></div>';
   html += '<div style="margin:26px 0;text-align:center"><button class="btn peligro" data-salir>Cerrar sesión</button><div class="peq tenue" style="margin-top:12px">Cantinilla · v' + h(d.version) + '</div></div>';
   v.innerHTML = html;
@@ -509,7 +513,7 @@ function vMas(v, d) {
   });
   v.querySelectorAll('[data-est]').forEach(s => s.onchange = async () => { try { await api('estadoPeticion', { id: s.dataset.est, estado: s.value }); pintar(); } catch (e) {} });
   v.querySelector('[data-cumple]').onsubmit = async e => { e.preventDefault(); const c = e.target.cumple.value; try { await api('ponerCumple', { cumple: c ? c.slice(5) : '' }); brindis('Guardado'); } catch (x) {} };
-  v.querySelector('[data-clave]').onsubmit = async e => { e.preventDefault(); try { await api('cambiarClave', valores(e.target)); e.target.reset(); pintar(); brindis('Contraseña cambiada'); } catch (x) {} };
+  if (!UNICA) v.querySelector('[data-clave]').onsubmit = async e => { e.preventDefault(); try { await api('cambiarClave', valores(e.target)); e.target.reset(); pintar(); brindis('Contraseña cambiada'); } catch (x) {} };
   v.querySelector('[data-salir]').onclick = async () => { try { await api('salir', {}, true); } catch (e) {} cerrarSesionLocal(); };
   v.querySelector('[data-qrnevera]').onclick = () => {
     const url = location.href.split('#')[0].split('?')[0];
@@ -531,7 +535,7 @@ function qrSvg(texto) {
 }
 
 /* ---------------- ADMIN ---------------- */
-const SUBS = [['cobro', 'Cobro'], ['productos', 'Productos'], ['compras', 'Compras'], ['caja', 'Caja'], ['stats', 'Estadísticas'], ['usuarios', 'Usuarios'], ['exportar', 'Exportar'], ['ajustes', 'Ajustes']];
+const SUBS = [['cobro', 'Cobro'], ['productos', 'Productos'], ['compras', 'Compras'], ['caja', 'Caja'], ['stats', 'Estadísticas'], ['usuarios', 'Usuarios'], ['exportar', 'Exportar'], ['ajustes', 'Ajustes']].filter(s => !UNICA || s[0] !== 'usuarios');      // en la web única los usuarios se llevan desde el inicio
 function vAdmin(v, d) {
   v.innerHTML = '<h2 class="titulo">Panel del <em>administrador</em></h2><p class="sub">Cuentas, productos, caja y todo lo demás.</p><div class="sub-pest chips">' +
     SUBS.map(s => '<button class="chip ' + (S.sub === s[0] ? 'si' : '') + '" data-sub="' + s[0] + '">' + s[1] + '</button>').join('') + '</div><div id="subv"></div>';
@@ -814,7 +818,7 @@ function aAjustes(v, d) {
 }
 
 /* ---------------- arranque ---------------- */
-try { const c = localStorage.getItem('cantina_copia'); if (S.token && c) { S.base = c; montar(); } } catch (e) {}
+try { const c = localStorage.getItem(K_COPIA); if (S.token && c) { S.base = c; montar(); } } catch (e) {}
 pintar();
 if (S.token) cargar(true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token && S.d) cargar(true); });
