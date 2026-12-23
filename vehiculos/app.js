@@ -4,7 +4,7 @@
 'use strict';
 
 const API = new URLSearchParams(location.search).get('api') || window.VEHICULOS_API || '';
-const MOTOR = '1.0';
+const MOTOR = '1.1';
 const S = { token: localStorage.getItem('veh_token') || '', d: null, pest: 'inicio', filtro: 'TODOS', busca: '', ocupado: 0 };
 const raiz = document.getElementById('raiz');
 
@@ -77,21 +77,29 @@ const PEST = [
 const TITULO = Object.fromEntries(PEST);
 
 /* ---------------- comunicación ---------------- */
-async function api(accion, datos, silencioso) {
+async function api(accion, datos, silencioso, antes) {
   if (!API) throw new Error('Falta configurar la dirección del servidor (config.js)');
+  const token = S.token;
+  // lo que no sea una simple consulta va detrás de lo que aún se esté guardando
+  if (S.pend.length && !(datos && datos.op) && !/^(hola|datos|fotos|entrar)$/.test(accion)) await terminar();
   S.ocupado++; carga();
+  let respondido = false;
   try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                 body: JSON.stringify(Object.assign({ accion: accion, token: S.token }, datos || {})) });
+    const r = await fetch(API, { method: 'POST', keepalive: !!(datos && datos.op), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                 body: JSON.stringify(Object.assign({ accion: accion, token: token }, datos || {})) });
     const j = await r.json();
+    respondido = true;
     if (!j.ok) {
       if (j.error === 'SESION') { salirLocal(); throw new Error('La sesión ha caducado; vuelve a entrar'); }
       throw new Error(j.error);
     }
-    if (accion === 'datos') { S.d = j.datos; guardarCopia(); }
-    else if (j.datos && j.datos.estado) { S.d = j.datos.estado; guardarCopia(); }
+    if (antes) antes();
+    if (accion === 'datos') recibirEstado(j.datos);
+    else if (j.datos && j.datos.estado) recibirEstado(j.datos.estado);
     return j.datos;
   } catch (e) {
+    e.reintentar = !respondido || /ocupad[oa]/.test(e.message);
+    if (!respondido) e.message = 'Failed to fetch';
     if (!silencioso) brindis(e.message === 'Failed to fetch' ? 'Sin conexión con el servidor' : e.message, true);
     throw e;
   } finally { S.ocupado--; carga(); }
@@ -101,8 +109,8 @@ function carga() {
   if (S.ocupado && !b) { b = document.createElement('div'); b.className = 'cargando'; document.body.appendChild(b); }
   if (!S.ocupado && b) b.remove();
 }
-function guardarCopia() { try { localStorage.setItem('veh_copia', JSON.stringify(S.d)); } catch (e) {} }
-function salirLocal() { S.token = ''; S.d = null; localStorage.removeItem('veh_token'); localStorage.removeItem('veh_copia'); pintar(); }
+function guardarCopia() { try { localStorage.setItem('veh_copia', S.base); } catch (e) {} }
+function salirLocal() { S.token = ''; S.d = null; S.base = ''; S.sello = 0; S.pend = []; localStorage.removeItem('veh_token'); localStorage.removeItem('veh_copia'); pintar(); }
 function brindis(t, mal) {
   document.querySelectorAll('.brindis').forEach(x => x.remove());
   const b = document.createElement('div');
@@ -111,6 +119,61 @@ function brindis(t, mal) {
   document.body.appendChild(b);
   setTimeout(() => b.remove(), mal ? 4500 : 2600);
 }
+
+/** Al terminar de guardar: se refresca la ficha abierta o la página, nunca un formulario a medias. */
+function repintar() {
+  if (!S.token) return;
+  if (S.ficha) { ficha(S.ficha[0], S.ficha[1], true); return; }
+  const a = document.activeElement;
+  if (document.querySelector('.velo') || S.pest === 'km' || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) return;
+  pintar();
+}
+/* ---------------- cambios al momento ----------------
+   La pantalla cambia al tocar y el guardado va por detrás. S.base es lo último que ha dicho el
+   servidor; S.d es eso mismo con los cambios que aún se están guardando puestos encima. */
+S.base = ''; S.sello = 0; S.pend = [];
+function recibirEstado(e) {
+  if (!(e.sello && e.sello < S.sello)) {      // una respuesta atrasada no pisa a otra más nueva
+    S.sello = e.sello || 0;
+    S.base = JSON.stringify(e);
+    guardarCopia();
+  }
+  montar();
+}
+function montar() {
+  if (!S.base) return;
+  S.d = JSON.parse(S.base);
+  S.pend.forEach(p => { if (!p.oculto) p.aplicar(S.d); });
+}
+const terminar = () => Promise.allSettled(S.pend.map(p => p.promesa));
+window.addEventListener('beforeunload', e => { if (S.pend.length) e.preventDefault(); });
+const idTmp = () => 'tmp' + Math.random().toString(36).slice(2, 12);
+const ahoraLocal = () => S.d.hoy + 'T' + new Date().toTimeString().slice(0, 8);
+function alMomento(accion, datos, aplicar) {
+  const p = { aplicar: aplicar, oculto: false };
+  const quitar = () => { S.pend = S.pend.filter(x => x !== p); };
+  // varios «coger» seguidos pueden ir a la vez; lo demás, en el orden en que se tocó
+  const antes = accion === 'consumir' ? Promise.resolve() : terminar();
+  S.pend.push(p); montar();
+  const envio = Object.assign({ op: idTmp() + '-' + Date.now() }, datos);
+  // Reintenta solo si el motor sabe reconocer un cambio repetido (los nuevos mandan «sello»).
+  const enviar = quedan => api(accion, envio, true, quitar).catch(e => {
+    if (!e.reintentar || !quedan || !S.d || !S.d.sello) throw e;
+    return new Promise(r => setTimeout(r, 1500)).then(() => enviar(quedan - 1));
+  });
+  p.promesa = antes.then(() => enviar(2)).then(r => { repintar(); return r; }, e => {
+    quitar();
+    if (S.token) { montar(); repintar(); }
+    brindis('No se ha guardado: ' + (e.message === 'Failed to fetch' ? 'sin conexión con el servidor' : e.message), true);
+    throw e;
+  });
+  p.promesa.catch(() => {});
+  return p;
+}
+// lo recién añadido no se puede tocar hasta que el servidor le da su número
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('[data-id^="tmp"]')) { e.stopPropagation(); e.preventDefault(); brindis('Guardando… prueba en un segundo'); }
+}, true);
 
 /* ---------------- cálculos ---------------- */
 const V = () => S.d.vehiculos;
@@ -210,7 +273,7 @@ const ACC = {
   nuevoUsu: () => formUsuario(),
   editUsu: d => formUsuario(S.d.usuarios.find(u => u.id === d.id)),
   clave: () => formClave(),
-  salir: () => { api('salir', {}, true).catch(() => {}); salirLocal(); }
+  salir: () => { api('salir', {}, true).catch(() => {}).then(salirLocal); }
 };
 
 /* ---------------- entrada ---------------- */
@@ -311,7 +374,7 @@ function hoja(html, alCerrar) {
   document.body.appendChild(velo);
   return velo.querySelector('.hoja');
 }
-function cerrarHoja() { document.querySelectorAll('.velo').forEach(v => { if (v._parar) v._parar(); v.remove(); }); }
+function cerrarHoja() { S.ficha = null; document.querySelectorAll('.velo').forEach(v => { if (v._parar) v._parar(); v.remove(); }); }
 
 /** Formulario genérico. campos: [{k, et, tipo:'texto'|'num'|'fecha'|'sel'|'opc'|'area', ops, v, req}] */
 function formulario(titulo, campos, alAceptar, extra) {
@@ -339,8 +402,9 @@ function formulario(titulo, campos, alAceptar, extra) {
 }
 
 /* ---------------- ficha de vehículo ---------------- */
-function ficha(id, pes) {
+function ficha(id, pes, refresco) {
   const v = veh(id); if (!v) return;
+  const alto = refresco ? (document.querySelector('.hoja') || {}).scrollTop : 0;
   const t = tipo(v.clase);
   pes = pes || 'estado';
   const pr = prestamoDe('v', id);
@@ -384,19 +448,42 @@ function ficha(id, pes) {
   }
   c += '<div class="acciones"><button class="b sec" data-cerrar>Cerrar</button></div>';
   const hj = hoja(c, () => pintar());
+  S.ficha = [id, pes];
+  if (refresco) { hj.style.animation = 'none'; hj.scrollTop = alto || 0; }
   hj.querySelector('[data-cerrar]').onclick = () => { cerrarHoja(); pintar(); };
   hj.querySelector('.segm').onclick = e => { const b = e.target.closest('button'); if (b) ficha(id, b.dataset.s); };
   hj.addEventListener('click', e => {
     const b = e.target.closest('[data-f]'); if (!b) return;
     const F = {
       estado: () => formEstado(v), editar: () => formVeh(v), prestar: () => formPrestar('v', id), devolver: () => devolver(pr.id, id),
-      fallo: () => formFallo(v), resolver: () => api('falloResolver', { id: b.dataset.id }).then(r => { ficha(id, 'fallos'); if (!r.resultado.quedan && veh(id).estado !== 'OPERATIVO') brindis('No quedan fallos: si ya está bien, cámbialo a OPERATIVO'); }).catch(() => {}),
-      km: () => formKm(v), mant: () => formMant(v), engrase: () => api('mant', { vehId: id, tipo: 'Engrase de cadena', fecha: hoy() }).then(() => { brindis('Engrase anotado'); ficha(id, 'mant'); }).catch(() => {}),
-      mantBorrar: () => { if (confirm('¿Borrar este mantenimiento?')) api('mantBorrar', { id: b.dataset.id }).then(() => ficha(id, 'mant')).catch(() => {}); },
+      fallo: () => formFallo(v), resolver: () => {
+        alMomento('falloResolver', { id: b.dataset.id }, d => d.fallos.forEach(x => { if (x.id === b.dataset.id) x.resuelto = x.resuelto ? '' : d.hoy; }));
+        ficha(id, 'fallos', true);
+        if (!fallosAct(id).length && veh(id).estado !== 'OPERATIVO') brindis('No quedan fallos: si ya está bien, cámbialo a OPERATIVO');
+      },
+      km: () => formKm(v), mant: () => formMant(v), engrase: () => { anotarMant({ vehId: id, tipo: 'Engrase de cadena', fecha: hoy() }); brindis('Engrase anotado'); ficha(id, 'mant', true); },
+      mantBorrar: () => { if (confirm('¿Borrar este mantenimiento?')) { alMomento('mantBorrar', { id: b.dataset.id }, d => { d.mant = d.mant.filter(x => x.id !== b.dataset.id); }); ficha(id, 'mant', true); } },
       dot: () => formDot(v), dotEdit: () => formDot(v, S.d.dotacion.find(d => d.id === b.dataset.id))
     };
     if (F[b.dataset.f]) F[b.dataset.f]();
   });
+}
+
+/* Cada cambio, tal como quedará en pantalla mientras se guarda */
+const nuevoFallo = (d, tmp, vehId, f) => d.fallos.push({ id: tmp, vehId: vehId, categoria: f.categoria, descripcion: f.descripcion, fecha: d.hoy, resuelto: '', usuario: d.yo.nombre });
+function anotarMant(o) {
+  const tmp = idTmp();
+  alMomento('mant', o, d => {
+    d.mant.push({ id: tmp, vehId: o.vehId, fecha: o.fecha || d.hoy, tipo: o.tipo, km: o.km || '', descripcion: o.descripcion || '', usuario: d.yo.nombre });
+    const v = d.vehiculos.find(x => x.id === o.vehId);
+    if (v && o.tipo === 'ITV pasada') { v.itvUltima = o.fecha || d.hoy; v.itv = o.itvProxima || v.itv; }
+  });
+}
+function anotarKm(lecturas) {
+  alMomento('km', { lecturas: lecturas }, d => lecturas.forEach(l => {
+    d.km = d.km.filter(k => !(k.vehId === l.vehId && k.fecha === l.fecha));
+    d.km.push({ vehId: l.vehId, fecha: l.fecha, km: String(l.km), auto: l.auto ? '1' : '0', usuario: d.yo.nombre });
+  }));
 }
 
 function formEstado(v) {
@@ -411,7 +498,12 @@ function formEstado(v) {
   ], async f => {
     const fallos = f.descripcion.trim() ? [{ categoria: f.categoria, descripcion: f.descripcion }] : [];
     if (f.estado !== 'OPERATIVO' && !fallos.length && !fallosAct(v.id).length) { brindis('Describe el fallo', true); throw 0; }
-    await api('estado', { id: v.id, estado: f.estado, ubicacion: f.ubicacion, doc2404: f.doc2404, fallos: fallos });
+    const tmp = idTmp();
+    alMomento('estado', { id: v.id, estado: f.estado, ubicacion: f.ubicacion, doc2404: f.doc2404, fallos: fallos }, d => {
+      const x = d.vehiculos.find(y => y.id === v.id);
+      if (x) { x.estado = f.estado; x.ubicacion = f.ubicacion; x.doc2404 = f.doc2404; }
+      fallos.forEach(y => nuevoFallo(d, tmp, v.id, y));
+    });
     brindis('Guardado'); ficha(v.id);
   }, extra);
   const act = fallosAct(v.id);
@@ -439,7 +531,11 @@ function formFallo(v) {
   formulario('Fallo de ' + v.nombre, [
     { k: 'categoria', et: 'Categoría', tipo: 'opc', ops: [['LEVE', 'LEVE', 'warn'], ['GRAVE', 'GRAVE', 'bad']], v: 'LEVE' },
     { k: 'descripcion', et: 'Qué le pasa', tipo: 'area', req: true }
-  ], async f => { await api('falloNuevo', { vehId: v.id, categoria: f.categoria, descripcion: f.descripcion }); brindis('Fallo anotado'); ficha(v.id, 'fallos'); });
+  ], async f => {
+    if (!f.descripcion.trim()) { brindis('Describe el fallo', true); throw 0; }
+    const tmp = idTmp();
+    alMomento('falloNuevo', { vehId: v.id, categoria: f.categoria, descripcion: f.descripcion }, d => nuevoFallo(d, tmp, v.id, f));
+    brindis('Fallo anotado'); ficha(v.id, 'fallos'); });
 }
 function formKm(v) {
   const uk = ultKm(v.id);
@@ -448,7 +544,7 @@ function formKm(v) {
     { k: 'km', et: 'Kilómetros' + (uk ? ' (último: ' + num(uk.km) + ')' : ''), tipo: 'num', req: true }
   ], async f => {
     if (uk && +f.km < +uk.km && !confirm('Son menos km que la última lectura. ¿Guardar igualmente?')) throw 0;
-    await api('km', { lecturas: [{ vehId: v.id, fecha: f.fecha, km: f.km }] }); brindis('Kilómetros guardados'); ficha(v.id, 'km');
+    anotarKm([{ vehId: v.id, fecha: f.fecha || hoy(), km: f.km }]); brindis('Kilómetros guardados'); ficha(v.id, 'km');
   });
 }
 function formMant(v) {
@@ -459,7 +555,7 @@ function formMant(v) {
     { k: 'km', et: 'Kilómetros', tipo: 'num', v: uk ? uk.km : '' },
     { k: 'descripcion', et: 'Qué se ha hecho', tipo: 'area' },
     { k: 'itvProxima', et: 'Si es ITV: próxima ITV', tipo: 'fecha' }
-  ], async f => { await api('mant', Object.assign({ vehId: v.id }, f)); brindis('Anotado'); ficha(v.id, 'mant'); });
+  ], async f => { anotarMant(Object.assign({ vehId: v.id }, f)); brindis('Anotado'); ficha(v.id, 'mant'); });
   return hj;
 }
 function formDot(v, d) {
@@ -467,10 +563,17 @@ function formDot(v, d) {
     { k: 'nombre', et: 'Material (botiquín, extintor, triángulos…)', v: d ? d.nombre : '', req: true },
     { k: 'cantidad', et: 'Cantidad', tipo: 'num', v: d ? d.cantidad : 1 },
     { k: 'nota', et: 'Nota', v: d ? d.nota : '' }
-  ], async f => { await api('dotacion', Object.assign({ id: d ? d.id : '', vehId: v.id }, f)); ficha(v.id, 'dot'); },
+  ], async f => {
+    const tmp = idTmp(), n = { nombre: f.nombre, cantidad: f.cantidad || '1', nota: f.nota };
+    alMomento('dotacion', Object.assign({ id: d ? d.id : '', vehId: v.id }, f), x => {
+      if (d) x.dotacion.forEach(y => { if (y.id === d.id) Object.assign(y, n); });
+      else x.dotacion.push(Object.assign({ id: tmp, vehId: v.id }, n));
+    });
+    ficha(v.id, 'dot');
+  },
   d ? '<div class="acciones" style="margin-top:6px"><button type="button" class="b mal" id="quitarDot">Quitar de la dotación</button></div>' : '');
   const b = document.getElementById('quitarDot');
-  if (b) b.onclick = () => api('dotacionBorrar', { id: d.id }).then(() => ficha(v.id, 'dot')).catch(() => {});
+  if (b) b.onclick = () => { alMomento('dotacionBorrar', { id: d.id }, x => { x.dotacion = x.dotacion.filter(y => y.id !== d.id); }); ficha(v.id, 'dot'); };
 }
 
 /* ---------------- km del miércoles ---------------- */
@@ -491,7 +594,7 @@ function vKm() {
     (ed && vs.length ? '<div class="acciones"><button class="b azul" data-acc="guardarKm">Guardar kilómetros</button></div>' : '');
 }
 document.addEventListener('change', e => { if (e.target.id === 'kmFecha') { S.kmFecha = e.target.value; pintar(); } });
-async function guardarKm() {
+function guardarKm() {
   const fecha = document.getElementById('kmFecha').value || miercolesDe(hoy());
   const lect = [], raros = [];
   document.querySelectorAll('.km input[data-v]').forEach(i => {
@@ -504,7 +607,7 @@ async function guardarKm() {
   });
   if (!lect.length) return brindis('No hay kilómetros nuevos que guardar');
   if (raros.length && !confirm('Menos km que la lectura anterior en: ' + raros.join(', ') + '. ¿Guardar igualmente?')) return;
-  try { const r = await api('km', { lecturas: lect }); brindis(r.resultado.guardadas + ' lectura(s) guardadas'); pintar(); } catch (e) {}
+  anotarKm(lect); pintar(); brindis(lect.length + ' lectura(s) guardadas');
 }
 
 /* ---------------- material ---------------- */
@@ -534,10 +637,16 @@ function formMat(m) {
     { k: 'codigo', et: 'Código / nº de serie', v: m ? m.codigo : '' },
     { k: 'tipo', et: 'Tipo', tipo: 'sel', ops: ['MATERIAL', 'ARMAMENTO', 'PERROS'], v: m ? m.tipo : 'MATERIAL' },
     { k: 'nota', et: 'Nota', tipo: 'area', v: m ? m.nota : '' }
-  ], async f => { await api('material', Object.assign({ id: m ? m.id : '' }, f)); cerrarHoja(); pintar(); brindis('Guardado'); },
+  ], async f => {
+    const tmp = idTmp();
+    alMomento('material', Object.assign({ id: m ? m.id : '' }, f), d => {
+      if (m) d.material.forEach(x => { if (x.id === m.id) Object.assign(x, f); });
+      else d.material.push(Object.assign({ id: tmp, asignado: '', activo: '1' }, f));
+    });
+    cerrarHoja(); pintar(); brindis('Guardado'); },
   m ? '<div class="acciones" style="margin-top:6px"><button type="button" class="b mal" id="bajaMat">Dar de baja</button></div>' + (m.asignado ? '<div class="dim peq" style="margin-top:8px">La asignación a una persona se cambia en el programa.</div>' : '') : '');
   const b = document.getElementById('bajaMat');
-  if (b) b.onclick = () => { if (confirm('¿Dar de baja ' + m.nombre + '?')) api('materialBaja', { id: m.id }).then(() => { cerrarHoja(); pintar(); }).catch(() => {}); };
+  if (b) b.onclick = () => { if (confirm('¿Dar de baja ' + m.nombre + '?')) { alMomento('materialBaja', { id: m.id }, d => { d.material = d.material.filter(x => x.id !== m.id); }); cerrarHoja(); pintar(); } };
 }
 
 /* ---------------- préstamos ---------------- */
@@ -566,11 +675,17 @@ function formPrestar(clase, id) {
     { k: 'desde', et: 'Desde', tipo: 'fecha', v: hoy() },
     { k: 'prevista', et: 'Devolución prevista', tipo: 'fecha' },
     { k: 'nota', et: 'Nota', tipo: 'area' }
-  ], async f => { await api('prestar', Object.assign({ clase: clase, refId: id }, f)); cerrarHoja(); pintar(); brindis('Préstamo anotado'); });
+  ], async f => {
+    const tmp = idTmp();
+    alMomento('prestar', Object.assign({ clase: clase, refId: id }, f), d => d.prestamos.push({ id: tmp, clase: clase, refId: id, unidad: f.unidad.trim().toUpperCase(),
+      responsable: f.responsable, desde: f.desde || d.hoy, prevista: f.prevista, hasta: '', nota: f.nota, usuario: d.yo.nombre }));
+    cerrarHoja(); pintar(); brindis('Préstamo anotado'); });
 }
-async function devolver(id, vehId) {
+function devolver(id, vehId) {
+  if (id.startsWith('tmp')) return brindis('Guardando… prueba en un segundo');
   if (!confirm('¿Lo han devuelto hoy?')) return;
-  try { await api('devolver', { id: id }); brindis('Recibido'); if (vehId) ficha(vehId); else pintar(); } catch (e) {}
+  alMomento('devolver', { id: id }, d => d.prestamos.forEach(p => { if (p.id === id) p.hasta = d.hoy; }));
+  brindis('Recibido'); if (vehId) ficha(vehId); else pintar();
 }
 
 /* ---------------- informes ---------------- */
@@ -829,7 +944,7 @@ function formClave() {
 /* ---------------- arranque ---------------- */
 (async function () {
   if (S.token) {
-    try { S.d = JSON.parse(localStorage.getItem('veh_copia')); } catch (e) { S.d = null; }
+    try { S.base = localStorage.getItem('veh_copia') || ''; montar(); } catch (e) { S.d = null; S.base = ''; }
     if (S.d) pintar();
     try { await api('datos', {}, !!S.d); pintar(); } catch (e) { if (!S.d) pintar(); }
   } else pintar();

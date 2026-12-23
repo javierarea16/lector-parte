@@ -5,7 +5,7 @@
 const API = new URLSearchParams(location.search).get('api') || window.CANTINA_API || '';
 const S = { fotos: cargarFotos(), token: localStorage.getItem('cantina_token') || '', d: null, pest: 'barra', sub: 'cobro', destino: 'cuenta', cat: 'Todo', ocupado: 0 };
 const raiz = document.getElementById('raiz');
-const MOTOR = '1.2'; // versión de Codigo.gs que espera esta página
+const MOTOR = '1.3'; // versión de Codigo.gs que espera esta página
 const LOGO = '<img class="logo" src="logo.webp" alt="Cantinilla">';
 function cargarFotos() { try { return JSON.parse(localStorage.getItem('cantina_fotos')) || { v: {}, f: {} }; } catch (e) { return { v: {}, f: {} }; } }
 function guardarFotos() { try { localStorage.setItem('cantina_fotos', JSON.stringify(S.fotos)); } catch (e) {} }
@@ -56,20 +56,28 @@ const ICON = {
 };
 
 /* ---------------- comunicación ---------------- */
-async function api(accion, datos, silencioso) {
+async function api(accion, datos, silencioso, antes) {
   if (!API) throw new Error('Falta configurar la dirección del servidor');
+  const token = S.token;
+  // lo que no sea una simple consulta va detrás de lo que aún se esté guardando
+  if (S.pend.length && !(datos && datos.op) && !/^(hola|datos|fotos|entrar)$/.test(accion)) await terminar();
   S.ocupado++; barraCarga();
+  let respondido = false;
   try {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                 body: JSON.stringify(Object.assign({ accion: accion, token: S.token }, datos || {})) });
+    const r = await fetch(API, { method: 'POST', keepalive: !!(datos && datos.op), headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                                 body: JSON.stringify(Object.assign({ accion: accion, token: token }, datos || {})) });
     const j = await r.json();
+    respondido = true;
     if (!j.ok) {
       if (j.error === 'SESION') { cerrarSesionLocal(); throw new Error('Tu sesión ha caducado; vuelve a entrar'); }
       throw new Error(j.error);
     }
-    if (j.datos && j.datos.estado) { S.d = j.datos.estado; guardarCopia(); }
+    if (antes) antes();
+    if (j.datos && j.datos.estado) recibirEstado(j.datos.estado);
     return j.datos;
   } catch (e) {
+    e.reintentar = !respondido || /ocupad[oa]/.test(e.message);
+    if (!respondido) e.message = 'Failed to fetch';
     if (!silencioso) brindis(e.message === 'Failed to fetch' ? 'Sin conexión con la cantina' : e.message, null, true);
     throw e;
   } finally { S.ocupado--; barraCarga(); }
@@ -79,12 +87,72 @@ function barraCarga() {
   if (S.ocupado && !b) { b = document.createElement('div'); b.className = 'cargando'; document.body.appendChild(b); }
   if (!S.ocupado && b) b.remove();
 }
-function guardarCopia() { try { localStorage.setItem('cantina_copia', JSON.stringify(S.d)); } catch (e) {} }
-function cerrarSesionLocal() { S.token = ''; S.d = null; localStorage.removeItem('cantina_token'); localStorage.removeItem('cantina_copia'); pintar(); }
+function guardarCopia() { try { localStorage.setItem('cantina_copia', S.base); } catch (e) {} }
+function cerrarSesionLocal() { S.token = ''; S.d = null; S.base = ''; S.sello = 0; S.pend = []; localStorage.removeItem('cantina_token'); localStorage.removeItem('cantina_copia'); pintar(); }
 
 async function cargar(silencioso) {
-  try { S.d = await api('datos', {}, silencioso); guardarCopia(); pintar(); asegurarFotos(); } catch (e) { if (!S.d) pintar(); }
+  try { recibirEstado(await api('datos', {}, silencioso)); pintar(); asegurarFotos(); } catch (e) { if (!S.d) pintar(); }
 }
+
+/** Al terminar de guardar: se repinta solo donde no hay un formulario a medias. */
+function repintar() {
+  if (S.token && (['barra', 'cuenta', 'listas'].includes(S.pest) || (S.pest === 'admin' && S.sub === 'cobro'))) pintar();
+}
+/* ---------------- cambios al momento ----------------
+   La pantalla cambia al tocar y el guardado va por detrás. S.base es lo último que ha dicho el
+   servidor; S.d es eso mismo con los cambios que aún se están guardando puestos encima. */
+S.base = ''; S.sello = 0; S.pend = [];
+function recibirEstado(e) {
+  if (!(e.sello && e.sello < S.sello)) {      // una respuesta atrasada no pisa a otra más nueva
+    S.sello = e.sello || 0;
+    S.base = JSON.stringify(e);
+    guardarCopia();
+  }
+  montar();
+}
+function montar() {
+  if (!S.base) return;
+  S.d = JSON.parse(S.base);
+  S.pend.forEach(p => { if (!p.oculto) p.aplicar(S.d); });
+}
+const terminar = () => Promise.allSettled(S.pend.map(p => p.promesa));
+window.addEventListener('beforeunload', e => { if (S.pend.length) e.preventDefault(); });
+const idTmp = () => 'tmp' + Math.random().toString(36).slice(2, 12);
+const ahoraLocal = () => S.d.hoy + 'T' + new Date().toTimeString().slice(0, 8);
+function alMomento(accion, datos, aplicar) {
+  const p = { aplicar: aplicar, oculto: false };
+  const quitar = () => { S.pend = S.pend.filter(x => x !== p); };
+  // varios «coger» seguidos pueden ir a la vez; lo demás, en el orden en que se tocó
+  const antes = accion === 'consumir' ? Promise.resolve() : terminar();
+  S.pend.push(p); montar();
+  const envio = Object.assign({ op: idTmp() + '-' + Date.now() }, datos);
+  // Reintenta solo si el motor sabe reconocer un cambio repetido (los nuevos mandan «sello»).
+  const enviar = quedan => api(accion, envio, true, quitar).catch(e => {
+    if (!e.reintentar || !quedan || !S.d || !S.d.sello) throw e;
+    return new Promise(r => setTimeout(r, 1500)).then(() => enviar(quedan - 1));
+  });
+  p.promesa = antes.then(() => enviar(2)).then(r => { repintar(); return r; }, e => {
+    quitar();
+    if (S.token) { montar(); repintar(); }
+    brindis('No se ha guardado: ' + (e.message === 'Failed to fetch' ? 'sin conexión con la cantina' : e.message), null, true);
+    throw e;
+  });
+  p.promesa.catch(() => {});
+  return p;
+}
+const redondear = n => Math.round(n * 100) / 100;
+function quitarApunte(d, id) {
+  const m = d.cuenta.movimientos.find(x => x.id === id);
+  if (!m) return;
+  d.cuenta.movimientos = d.cuenta.movimientos.filter(x => x !== m);
+  d.cuenta.saldo = redondear(d.cuenta.saldo - m.importe);
+  d.cuenta.semana = redondear(d.cuenta.semana - m.importe);
+  const n = +((/ ×(\d+)/.exec(m.texto) || [])[1] || 1);
+  const p = d.productos.find(x => x.id === m.productoId); if (p) p.stock += n;
+  const i = (d.pedidoHoy || []).findIndex(x => x.productoId === m.productoId && x.quien === d.yo.nombre && x.hora === m.fecha.slice(11, 16));
+  if (i >= 0) d.pedidoHoy.splice(i, 1);
+}
+function deshacer(id) { alMomento('anularConsumo', { id: id }, d => quitarApunte(d, id)); pintar(); brindis('Deshecho'); }
 
 /* ---------------- avisos flotantes ---------------- */
 let tBrindis;
@@ -226,16 +294,25 @@ function vBarra(v, d) {
   const bc = v.querySelector('[data-cumple]'); if (bc) bc.onclick = e => { e.preventDefault(); formLista({ nombre: 'Cumple de ' + d.cumplesHoy.join(' y '), motivo: 'Cumpleaños' }); };
 }
 
-async function apuntar(el) {
-  const p = S.d.productos.find(x => x.id === el.dataset.prod);
-  el.classList.remove('pulso'); void el.offsetWidth; el.classList.add('pulso');
-  try {
-    const r = await api('consumir', { productoId: p.id, cantidad: 1, listaId: S.destino === 'cuenta' ? '' : S.destino });
-    pintar();
-    brindis(r.resultado.texto + (r.resultado.lista ? ' · a la lista' : ' · ' + eur(r.resultado.total)), async () => {
-      await api('anularConsumo', { id: r.resultado.id }); pintar(); brindis('Deshecho');
-    });
-  } catch (e) {}
+function apuntar(el) {
+  const prod = S.d.productos.find(x => x.id === el.dataset.prod);
+  const listaId = S.destino === 'cuenta' ? '' : S.destino, tmp = idTmp(), cuando = ahoraLocal();
+  const op = alMomento('consumir', { productoId: prod.id, cantidad: 1, listaId: listaId }, d => {
+    const p = d.productos.find(x => x.id === prod.id), l = listaId && d.listas.find(x => x.id === listaId);
+    const importe = listaId ? 0 : prod.precio;
+    if (p) p.stock--;
+    if (l) l.total = redondear(l.total + prod.precio);
+    d.cuenta.saldo = redondear(d.cuenta.saldo + importe);
+    d.cuenta.semana = redondear(d.cuenta.semana + importe);
+    d.cuenta.movimientos.unshift({ id: tmp, fecha: cuando, tipo: l ? 'lista' : 'consumo', texto: prod.nombre + (l ? ' · lista ' + l.nombre : ''), importe: importe, productoId: prod.id });
+    (d.pedidoHoy = d.pedidoHoy || []).unshift({ hora: cuando.slice(11, 16), quien: d.yo.nombre, productoId: prod.id, producto: prod.nombre, cantidad: 1, lista: l ? l.nombre : '', invita: '', rango: d.rango ? d.rango.corto : '' });
+  });
+  pintar();
+  const nuevo = raiz.querySelector('[data-prod="' + prod.id + '"]'); if (nuevo) nuevo.classList.add('pulso');
+  brindis(prod.nombre + (listaId ? ' · a la lista' : ' · ' + eur(prod.precio)), () => {
+    op.oculto = true; montar(); pintar(); brindis('Deshecho');       // desaparece ya; se anula en cuanto esté guardado
+    op.promesa.then(r => { alMomento('anularConsumo', { id: r.resultado.id }, d => quitarApunte(d, r.resultado.id)); repintar(); }, () => {});
+  });
 }
 
 function canjear(i) {
@@ -296,7 +373,7 @@ function vCuenta(v, d) {
     '<div class="mm ' + (m.importe < 0 ? 'favor' : '') + '">' + (m.importe ? (m.importe < 0 ? '−' : '') + eur(Math.abs(m.importe)) : '<span class="tenue">—</span>') + '</div></div>').join('');
   html += '</div>';
   v.innerHTML = html;
-  v.querySelectorAll('[data-deshacer]').forEach(b => b.onclick = async () => { try { await api('anularConsumo', { id: b.dataset.deshacer }); pintar(); brindis('Deshecho'); } catch (e) {} });
+  v.querySelectorAll('[data-deshacer]').forEach(b => b.onclick = () => deshacer(b.dataset.deshacer));
 }
 
 /* ---------------- LISTAS ---------------- */
@@ -319,7 +396,12 @@ function vListas(v, d) {
         async () => { try { await api('cerrarLista', { id }); pintar(); brindis('Lista cerrada'); } catch (e) {} });
       return;
     }
-    try { await api(a === 'unirse' ? 'unirseLista' : 'salirLista', { id }); pintar(); } catch (e) {}
+    alMomento(a === 'unirse' ? 'unirseLista' : 'salirLista', { id }, x => {
+      const l = x.listas.find(y => y.id === id); if (!l) return;
+      l.miembros = l.miembros.filter(m => m.id !== x.yo.id);
+      if (a === 'unirse') l.miembros.push({ id: x.yo.id, nombre: x.yo.nombre, unidades: 0, total: 0 });
+    });
+    pintar();
   });
 }
 function tarjetaLista(l, d) {
@@ -400,7 +482,10 @@ function vInvitar(v, d) {
     if (!o.paraIds.length) { brindis('Elige a quién invitas', null, true); return; }
     try { const r = await api('invitar', o); pintar(); brindis(r.resultado.n > 1 ? 'Invitaciones enviadas a ' + r.resultado.n : 'Invitación enviada'); } catch (x) {}
   };
-  v.querySelectorAll('[data-anular]').forEach(b => b.onclick = async () => { try { await api('anularInvitacion', { id: b.dataset.anular }); pintar(); } catch (e) {} });
+  v.querySelectorAll('[data-anular]').forEach(b => b.onclick = () => {
+    alMomento('anularInvitacion', { id: b.dataset.anular }, x => x.invitaciones.enviadas.forEach(i => { if (i.id === b.dataset.anular) i.estado = 'anulada'; }));
+    pintar();
+  });
 }
 
 /* ---------------- MÁS ---------------- */
@@ -418,7 +503,10 @@ function vMas(v, d) {
   html += '<div style="margin:26px 0;text-align:center"><button class="btn peligro" data-salir>Cerrar sesión</button><div class="peq tenue" style="margin-top:12px">Cantinilla · v' + h(d.version) + '</div></div>';
   v.innerHTML = html;
   v.querySelector('[data-pet]').onsubmit = async e => { e.preventDefault(); try { await api('crearPeticion', valores(e.target)); pintar(); brindis('Petición enviada'); } catch (x) {} };
-  v.querySelectorAll('[data-votar]').forEach(b => b.onclick = async () => { try { await api('votar', { id: b.dataset.votar }); pintar(); } catch (e) {} });
+  v.querySelectorAll('[data-votar]').forEach(b => b.onclick = () => {
+    alMomento('votar', { id: b.dataset.votar }, x => x.peticiones.forEach(p => { if (p.id === b.dataset.votar) { p.votos += p.yoVoto ? -1 : 1; p.yoVoto = !p.yoVoto; } }));
+    pintar();
+  });
   v.querySelectorAll('[data-est]').forEach(s => s.onchange = async () => { try { await api('estadoPeticion', { id: s.dataset.est, estado: s.value }); pintar(); } catch (e) {} });
   v.querySelector('[data-cumple]').onsubmit = async e => { e.preventDefault(); const c = e.target.cumple.value; try { await api('ponerCumple', { cumple: c ? c.slice(5) : '' }); brindis('Guardado'); } catch (x) {} };
   v.querySelector('[data-clave]').onsubmit = async e => { e.preventDefault(); try { await api('cambiarClave', valores(e.target)); e.target.reset(); pintar(); brindis('Contraseña cambiada'); } catch (x) {} };
@@ -482,7 +570,16 @@ function cobrar(c) {
       v.querySelector('form').onsubmit = async e => {
         e.preventDefault();
         const o = { usuarioId: c.id, importe: e.target.importe.value, nota: e.target.nota.value, metodo: (e.target.querySelector('input[name=metodo]:checked') || {}).value };
-        try { await api('registrarPago', o); cerrar(); pintar(); brindis('Pago registrado'); } catch (x) {}
+        const imp = redondear(+o.importe);
+        if (!(imp > 0)) { brindis('Importe no válido', null, true); return; }
+        const cuando = ahoraLocal(), tmp = idTmp();
+        alMomento('registrarPago', o, d => {
+          const x = d.admin.cuentas.find(y => y.id === c.id); if (x) x.saldo = redondear(x.saldo - imp);
+          if (c.id === d.yo.id) d.cuenta.saldo = redondear(d.cuenta.saldo - imp);
+          d.admin.caja.cobrado = redondear(d.admin.caja.cobrado + imp); d.admin.caja.efectivo = redondear(d.admin.caja.efectivo + imp);
+          d.admin.pagos.unshift({ id: tmp, fecha: cuando, nombre: c.nombre, importe: imp, metodo: o.metodo, nota: o.nota });
+        });
+        cerrar(); pintar(); brindis('Pago registrado');
       };
     });
 }
@@ -717,7 +814,7 @@ function aAjustes(v, d) {
 }
 
 /* ---------------- arranque ---------------- */
-try { const c = localStorage.getItem('cantina_copia'); if (S.token && c) S.d = JSON.parse(c); } catch (e) {}
+try { const c = localStorage.getItem('cantina_copia'); if (S.token && c) { S.base = c; montar(); } } catch (e) {}
 pintar();
 if (S.token) cargar(true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token && S.d) cargar(true); });

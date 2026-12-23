@@ -9,7 +9,7 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const DIAS_SESION = 60;
 const MINUTOS_DESHACER = 15;
 
@@ -43,6 +43,10 @@ const AJUSTES_DEFECTO = {
   margen: '20'            // % sugerido sobre el coste al crear productos
 };
 
+const SOLO_CONSULTA = { hola: 1, datos: 1, fotos: 1 };     // acciones que no escriben nada
+const SIN_COPIA = { Fotos: 1 };                    // pestañas que no van a la copia rápida
+const ULTIMAS = { Registro: 300 };      // historiales a los que solo se añade: se leen las últimas filas
+
 /* ======================= entrada ======================= */
 
 function doGet() {
@@ -56,23 +60,59 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'Petición no válida' });
   }
-  const lock = LockService.getScriptLock();
+  CACHE_ = {};
+  AHORA_ = '';
+  SELLO_ = 0;
   try {
-    lock.waitLock(20000);
-  } catch (err) {
-    return json_({ ok: false, error: 'La cantina está ocupada, prueba otra vez' });
-  }
-  try {
-    prepararHojas_();
-    const res = despachar_(pet);
-    guardarTodo_();
-    return json_({ ok: true, datos: res });
+    return json_({ ok: true, datos: SOLO_CONSULTA[String(pet.accion || '')] ? consultar_(pet) : guardar_(pet) });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
     CACHE_ = {};
-    lock.releaseLock();
   }
+}
+
+/** Consultas: salen de la copia rápida, sin esperar turno. Aquí nunca se escribe en la hoja. */
+function consultar_(pet) {
+  if (!cargarCopia_()) {
+    conTurno_(function () { if (!cargarCopia_()) rehacerCopia_(); });
+  }
+  return despachar_(pet);
+}
+
+/** Cambios: de uno en uno, leyendo siempre la hoja de verdad. */
+function guardar_(pet) {
+  return conTurno_(function () {
+    prepararSiHaceFalta_();
+    // La página pone un número a cada cambio: si llega repetido (mala cobertura), no se apunta dos veces.
+    const op = /^[\w-]{8,60}$/.test(String(pet.op || '')) ? 'op_' + pet.op : '';
+    const hecho = op ? memoria_().get(op) : null;
+    if (hecho) return { resultado: JSON.parse(hecho), estado: datos_(sesion_(pet.token)) };
+    SELLO_ = Date.now();
+    const res = despachar_(pet);
+    try {
+      guardarTodo_();
+      SpreadsheetApp.flush();
+    } catch (err) {
+      olvidarCopia_();
+      throw err;
+    }
+    actualizarCopia_();
+    if (op && res && res.resultado !== undefined) {
+      try { memoria_().put(op, JSON.stringify(res.resultado), 21600); } catch (err) { /* solo es una ayuda */ }
+    }
+    return res;
+  });
+}
+
+function conTurno_(f) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    throw new Error('La cantina está ocupada, prueba otra vez');
+  }
+  try { return f(); } finally { lock.releaseLock(); }
 }
 
 function json_(o) {
@@ -142,6 +182,127 @@ function despachar_(p) {
   throw new Error('Acción desconocida: ' + a);
 }
 
+/* ======================= copia rápida =======================
+ * Leer la hoja es lento, así que se guarda una copia de todas las pestañas en la memoria
+ * de Apps Script (CacheService, privada de este script). Se renueva con cada cambio, al
+ * editar la hoja a mano (onEdit) y, como mucho, cada MINUTOS_COPIA minutos.
+ */
+
+const MINUTOS_COPIA = 20;
+const TROZO = 90000;       // CacheService admite 100 KB por valor
+const MAX_TROZOS = 60;
+
+let AHORA_ = '';
+let SELLO_ = 0;            // cuándo se leyó o cambió la hoja; la página descarta lo más antiguo
+
+function memoria_() { return CacheService.getScriptCache(); }
+
+/** Google la llama sola cuando alguien edita la hoja a mano. */
+function onEdit() { olvidarCopia_(); }
+
+function olvidarCopia_() { memoria_().remove('copia'); }
+
+function leerCopia_() {
+  try {
+    const m = memoria_();
+    const cab = JSON.parse(m.get('copia') || 'null');
+    if (!cab || cab.version !== VERSION) return null;
+    const claves = [];
+    for (let i = 0; i < cab.trozos; i++) claves.push('copia_' + cab.sello + '_' + i);
+    const v = m.getAll(claves);
+    let t = '';
+    for (let i = 0; i < claves.length; i++) {
+      if (!v[claves[i]]) return null;
+      t += v[claves[i]];
+    }
+    const bytes = Utilities.base64Decode(t);
+    return { sello: cab.sello, tablas: JSON.parse(Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8')) };
+  } catch (err) {
+    return null;
+  }
+}
+
+function cargarCopia_() {
+  const c = leerCopia_();
+  if (!c) return false;
+  Object.keys(c.tablas).forEach(function (n) { CACHE_[n] = tablaDe_(c.tablas[n]); });
+  SELLO_ = c.sello;
+  return true;
+}
+
+function tablaDe_(t) {
+  const cols = t.cols;
+  return { base: t.base, nuevas: [], sucias: [], filas: t.filas.map(function (v) {
+    const o = {};
+    cols.forEach(function (c, i) { o[c] = v[i]; });
+    return o;
+  }) };
+}
+
+function guardarCopia_(anterior) {
+  const tablas = {};
+  Object.keys(TABLAS).forEach(function (n) {
+    if (SIN_COPIA[n]) return;
+    if (!CACHE_[n] && anterior && anterior[n]) { tablas[n] = anterior[n]; return; }
+    const cols = TABLAS[n];
+    const todas = leer_(n);
+    const quita = ULTIMAS[n] ? Math.max(0, todas.length - ULTIMAS[n]) : 0;
+    tablas[n] = { cols: cols, base: CACHE_[n].base + quita,
+                  filas: todas.slice(quita).map(function (f) { return cols.map(function (c) { return f[c]; }); }) };
+  });
+  try {
+    const z = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(tablas), 'application/json')).getBytes());
+    const n = Math.ceil(z.length / TROZO);
+    if (n > MAX_TROZOS) throw new Error('copia demasiado grande');
+    const v = {};
+    for (let i = 0; i < n; i++) v['copia_' + SELLO_ + '_' + i] = z.slice(i * TROZO, (i + 1) * TROZO);
+    memoria_().putAll(v, MINUTOS_COPIA * 60 + 60);
+    memoria_().put('copia', JSON.stringify({ version: VERSION, sello: SELLO_, trozos: n }), MINUTOS_COPIA * 60);
+  } catch (err) {
+    olvidarCopia_();       // sin copia todo funciona igual, solo que más despacio
+  }
+}
+
+/** Lee la hoja entera y deja hecha la copia (siempre con el turno cogido). */
+function rehacerCopia_() {
+  prepararSiHaceFalta_();
+  CACHE_ = {};
+  SELLO_ = Date.now();
+  guardarCopia_(null);
+}
+
+/** Tras un cambio: lo que se ha leído o tocado, más lo que ya había en la copia. */
+function actualizarCopia_() {
+  const antes = leerCopia_();
+  const faltan = Object.keys(TABLAS).filter(function (n) { return !SIN_COPIA[n] && !CACHE_[n]; }).length;
+  if (!antes && faltan > 5) { olvidarCopia_(); return; }
+  guardarCopia_(antes && antes.tablas);
+}
+
+/** Crear las pestañas y revisar las columnas solo hace falta una vez por versión. */
+function prepararSiHaceFalta_() {
+  const p = PropertiesService.getScriptProperties();
+  if (p.getProperty('hojas') === VERSION) return;
+  prepararHojas_();
+  p.setProperty('hojas', VERSION);
+}
+
+/* ======================= freno a las contraseñas ======================= */
+
+const MAX_FALLOS = 6;
+const MINUTOS_BLOQUEO = 10;
+
+function comprobarFreno_(usuario) {
+  if ((+memoria_().get('fallos_' + usuario) || 0) >= MAX_FALLOS) {
+    throw new Error('Demasiados intentos fallidos. Espera ' + MINUTOS_BLOQUEO + ' minutos y vuelve a probar');
+  }
+}
+function apuntarFallo_(usuario) {
+  const k = 'fallos_' + usuario;
+  memoria_().put(k, String((+memoria_().get(k) || 0) + 1), MINUTOS_BLOQUEO * 60);
+}
+function quitarFreno_(usuario) { memoria_().remove('fallos_' + usuario); }
+
 /* ======================= hoja: lectura / escritura ======================= */
 
 let CACHE_ = {};
@@ -172,10 +333,18 @@ function prepararHojas_() {
 /** Devuelve las filas de una pestaña como objetos (todo como texto). */
 function leer_(n) {
   if (CACHE_[n]) return CACHE_[n].filas;
-  const h = libro_().getSheetByName(n);
+  let h = libro_().getSheetByName(n);
+  if (!h) { prepararHojas_(); h = libro_().getSheetByName(n); }
   const cols = TABLAS[n];
-  const ult = h.getLastRow();
-  const vals = ult > 1 ? h.getRange(2, 1, ult - 1, cols.length).getValues() : [];
+  let base = 2;            // fila de la hoja donde está la primera fila leída
+  let vals;
+  if (ULTIMAS[n]) {        // historiales: basta con el final
+    const ult = h.getLastRow();
+    base = Math.max(2, ult - ULTIMAS[n] + 1);
+    vals = ult >= base ? h.getRange(base, 1, ult - base + 1, cols.length).getValues() : [];
+  } else {
+    vals = h.getDataRange().getValues().slice(1);
+  }
   const filas = vals.map(function (v) {
     const o = {};
     cols.forEach(function (c, i) {
@@ -184,7 +353,7 @@ function leer_(n) {
     });
     return o;
   });
-  CACHE_[n] = { filas: filas, nuevas: [], cambiadas: false };
+  CACHE_[n] = { filas: filas, nuevas: [], sucias: [], base: base };
   return filas;
 }
 
@@ -199,7 +368,8 @@ function agregar_(n, o) {
 
 function cambiar_(n, fila, cambios) {
   Object.keys(cambios).forEach(function (k) { fila[k] = cambios[k] === null ? '' : String(cambios[k]); });
-  if (CACHE_[n].nuevas.indexOf(fila) < 0) CACHE_[n].cambiadas = true;
+  const c = CACHE_[n];
+  if (c.nuevas.indexOf(fila) < 0 && c.sucias.indexOf(fila) < 0) c.sucias.push(fila);
   return fila;
 }
 
@@ -209,7 +379,6 @@ function borrarFilas_(n, filtro) {
   if (quedan.length !== filas.length) {
     CACHE_[n].filas = quedan;
     CACHE_[n].nuevas = CACHE_[n].nuevas.filter(function (f) { return quedan.indexOf(f) >= 0; });
-    CACHE_[n].cambiadas = true;
     CACHE_[n].reescribir = true;
   }
 }
@@ -227,29 +396,35 @@ function asegurarFilas_(h, hasta, ncols) {
 function guardarTodo_() {
   Object.keys(CACHE_).forEach(function (n) {
     const c = CACHE_[n];
+    if (!c.reescribir && !c.sucias.length && !c.nuevas.length) return;
     const cols = TABLAS[n];
     const h = libro_().getSheetByName(n);
     const aFila = function (f) { return cols.map(function (k) { return f[k]; }); };
-    if (c.cambiadas) {
+    const escribir = function (desde, filas) {
+      asegurarFilas_(h, desde + filas.length - 1, cols.length);
+      h.getRange(desde, 1, filas.length, cols.length).setValues(filas.map(aFila));
+    };
+    if (c.reescribir) {
       const ult = h.getLastRow();
-      if (c.reescribir && ult > 1) h.getRange(2, 1, ult - 1, cols.length).clearContent();
-      if (c.filas.length) {
-        asegurarFilas_(h, c.filas.length + 1, cols.length);
-        h.getRange(2, 1, c.filas.length, cols.length).setValues(c.filas.map(aFila));
-      }
+      if (ult > 1) h.getRange(2, 1, ult - 1, cols.length).clearContent();
+      if (c.filas.length) escribir(2, c.filas);
       return;
     }
-    if (c.nuevas.length) {
-      const desde = h.getLastRow() + 1;
-      asegurarFilas_(h, desde + c.nuevas.length - 1, cols.length);
-      h.getRange(desde, 1, c.nuevas.length, cols.length).setValues(c.nuevas.map(aFila));
+    if (c.sucias.length) {
+      const pos = c.sucias.map(function (f) { return c.filas.indexOf(f); }).sort(function (a, b) { return a - b; });
+      if (pos.length <= 5) pos.forEach(function (i) { escribir(c.base + i, [c.filas[i]]); });
+      else escribir(c.base + pos[0], c.filas.slice(pos[0], pos[pos.length - 1] + 1));
     }
+    if (c.nuevas.length) escribir(c.base + c.filas.length - c.nuevas.length, c.nuevas);
   });
 }
 
 /* ======================= utilidades ======================= */
 
-function ahora_() { return Utilities.formatDate(new Date(), ZONA, "yyyy-MM-dd'T'HH:mm:ss"); }
+function ahora_() {        // la misma hora para toda la petición
+  if (!AHORA_) AHORA_ = Utilities.formatDate(new Date(), ZONA, "yyyy-MM-dd'T'HH:mm:ss");
+  return AHORA_;
+}
 function hoy_() { return ahora_().slice(0, 10); }
 function sumarDias_(fechaIso, d) {
   const t = new Date(fechaIso.slice(0, 10) + 'T12:00:00Z');
@@ -337,10 +512,13 @@ function primerAdmin_(p) {
 
 function entrar_(p) {
   const usuario = texto_(p.usuario, 30).toLowerCase();
+  comprobarFreno_(usuario);
   const u = leer_('Usuarios').filter(function (x) { return x.usuario === usuario; })[0];
   if (!u || u.activo !== '1' || hash_(String(p.clave || ''), u.sal) !== u.hash) {
+    apuntarFallo_(usuario);
     throw new Error('Usuario o contraseña incorrectos');
   }
+  quitarFreno_(usuario);
   return { token: crearSesion_(u) };
 }
 
@@ -718,6 +896,7 @@ function datos_(yo) {
 
   const r = {
     version: VERSION,
+    sello: SELLO_,
     pedidoHoy: pedidoHoy,
     rango: rangos[yo.id] || rango_(0),
     rangos: Object.keys(rangos).map(function (id) { return { id: id, corto: rangos[id].corto, nivel: rangos[id].nivel }; }),
