@@ -359,7 +359,7 @@ async function usuariosCA(d, mas) {
   try { r = (await hacer('desdeCA', Object.assign({ d: d }, mas))).resultado; } catch (e) { return; }
   pintar();
   if (r.estado === 'clave') {
-    const hj = hoja('<h3>Clave de Control de Accesos</h3><p class="peq">' + (r.mal ? 'La clave no es la de ese programa. ' : 'Solo se pide la primera vez. ') + 'Está en Control de Accesos › Ajustes › Usuarios.</p><form>' + campo('c', 'Clave', '', 'required autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"') + '<div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Seguir</button></div></form>');
+    const hj = hoja('<h3>Clave de Control de Accesos</h3><p class="peq">' + (r.mal ? 'La clave no es la de ese programa. ' : 'Solo se pide la primera vez. ') + 'Está en Control de Accesos › Ajustes › QR.</p><form>' + campo('c', 'Clave', '', 'required autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"') + '<div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Seguir</button></div></form>');
     alGuardar(hj, async f => { const c = f.c.value; cerrar(); await usuariosCA(d, { clave: c }); });
     return;
   }
