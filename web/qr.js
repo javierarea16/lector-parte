@@ -51,7 +51,8 @@ function lector(caja, alTener) {
     const L = juntar(t, acum);
     if (!L) return msg('Ese código no es de los programas');
     caja.querySelector('.progreso').innerHTML = Array.from({ length: L.n }, (_, i) => '<i class="' + (L.t[i + 1] ? 'si' : '') + '"></i>').join('');
-    msg('Leídos ' + Object.keys(L.t).length + ' de ' + L.n);
+    const f = Array.from({ length: L.n }, (_, i) => i + 1).filter(i => !L.t[i]);
+    msg('Leídos ' + (L.n - f.length) + ' de ' + L.n + (f.length ? '. Faltan: ' + f.slice(0, 12).join(', ') + (f.length > 12 ? '…' : '') : ''));
     if (falta(L)) return;
     hecho = true;
     let d;
