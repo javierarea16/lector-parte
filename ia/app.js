@@ -139,7 +139,7 @@ function decir(t, luego) {
   el.textContent = t; S.charla = S.charla.concat({ q: 'el', t }).slice(-10); salvar();
   hablando = true; situar();
   const fin = () => { hablando = false; situar(); if (luego) luego(); else if (manos) escuchar(); };
-  if (aj.habla && VOZ.puedeHablar) VOZ.hablar(t, () => ORBE.golpe(), fin);
+  if (aj.habla && VOZ.puedeHablar && !VOZ.sinVoz()) VOZ.hablar(t, () => ORBE.golpe(), fin);
   else { ORBE.golpe(); const mio = el.textContent; setTimeout(() => { if (el.textContent === mio) fin(); }, 1800); }
 }
 function callar() { VOZ.callar(); hablando = false; situar(); }
@@ -451,7 +451,7 @@ function ajustes() {
     '<label class="et" for="cla">Clave</label><input class="cj" id="cla" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(aj.claves[aj.ia] || '') + '">' +
     '<p class="nota">Se saca gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, con tu cuenta de Google. Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
     '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></section>' +
-    '<section class="bloque"><label class="casilla" style="margin-top:0"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Jarvis hable en voz alta</span></label>' +
+    '<section class="bloque"><label class="casilla" style="margin-top:0"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Jarvis hable en voz alta</span></label>' + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
     '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });

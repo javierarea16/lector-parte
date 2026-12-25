@@ -81,5 +81,5 @@ function callar() { turno++; if (tts) tts.cancel(); }
 let abierta = false;
 function abrir() { if (!abierta && tts) { abierta = true; tts.speak(new SpeechSynthesisUtterance('')); } }
 if (tts) tts.getVoices();
-return { pc: PC, puedeOir: !!Oido, puedeHablar: !!tts, oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir };
+return { pc: PC, puedeOir: !!Oido, puedeHablar: !!tts, sinVoz: () => !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir };
 })();

@@ -1,4 +1,4 @@
-# Encargos IA
+# Encargos IA (Jarvis)
 
 Página: https://javierarea16.github.io/lector-parte/ia/ (sirve en el móvil y en un PC con internet).
 
@@ -16,7 +16,13 @@ La clave se queda en ese navegador. No la envíes por chat ni la pongas en un eq
 
 Sin clave, usa **Hacerlo con otra IA**: copia el encargo, lo pegas en Claude u otra IA y traes la respuesta.
 
+Se le habla con el micrófono o se le escribe: «más corto», «saca los códigos», «recuerda que…», «termina».
+
+## Programa de Windows
+`pc/` lo convierte en `Jarvis.exe`: voz reconocida en el propio PC, archivos de carpetas elegidas y programas de una lista. Lo compila, lo prueba y lo publica `.github/workflows/jarvis-exe.yml`.
+
 ## Para quien toque el código
+- `app.js`: pantallas y órdenes. `agente.js`: decide, redacta y repasa. `voz.js`: oír y hablar. `orbe.js`: la esfera.
 - `proveedores.js`: conexión con cada IA. Una IA nueva es una entrada más y su dirección en la línea `Content-Security-Policy` de `index.html`.
 - `revision.js`: busca datos reales sin tapar y compara las marcas.
 - Los QR usan `../web/qr.js` y el formato «IA» versión 1.
