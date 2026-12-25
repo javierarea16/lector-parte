@@ -14,6 +14,13 @@ CADA ENCARGO
 3. Jarvis redacta y repasa. Pídele cambios hablando o escribiendo.
 4. Di "saca los códigos" y léelos con el otro PC. Al final, "termina".
 
+ARCHIVOS Y PROGRAMAS
+En Ajustes eliges las carpetas que puede usar y los programas o webs que puede abrir. Fuera de eso no ve nada.
+- "busca cuadrante", "abre el 2", "usa el 1", "guarda el documento"
+- "mueve el 2 a la carpeta Informes", "cambia el nombre del 3 a Novedades": pregunta antes, y "deshaz" lo revierte.
+- "abre" y el nombre de un programa de tu lista. Lo abre, pero no lo maneja por dentro.
+No borra ni pisa archivos. Los nombres y el contenido no se envían a la IA hasta que tú apruebas el texto.
+
 QUÉ SALE A INTERNET
 - El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA de Google.
 - Tu voz se reconoce en este PC y no se guarda.

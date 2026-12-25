@@ -122,10 +122,11 @@ function pintar() {
   if (S.paso === 1 && !vista) inicio(); else [null, leerEncargo, revisar, resultado, devolver][S.paso]();
   situar();
 }
-const ver = v => { vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
+const ver = v => { if (S.enc && v === 'archivos') { apartado = S.paso; } vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
 
 /* ---------- Jarvis: lo que dice, lo que oye y lo que hace ---------- */
 const yo = document.getElementById('yo'), el = document.getElementById('el'), sit = document.getElementById('situacion'), caja = document.getElementById('orden'), mic = document.getElementById('mic');
+let apartado = 0;                                    // paso al que se vuelve tras mirar archivos con un encargo abierto
 let trabajando = false, hablando = false, manos = false, pendiente = '';
 function situar(t) {
   const oye = VOZ.oyendo();
@@ -167,7 +168,95 @@ document.getElementById('barra').onsubmit = e => {
 };
 function detener() { turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
 
-const AYUDA = 'Puedo leer un encargo, redactar el documento, repasarlo, cambiarlo como me digas y sacar los QR. También recuerdo tus gustos si me dices «recuerda que…».';
+/* ---------- archivos y programas: solo en el programa de Windows ---------- */
+let archivos = null, porHacer = null;
+async function equipo(d) {
+  let r;
+  try { r = await fetch('/api/pc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }); } catch (e) { throw new Error('El programa no responde. Ciérralo y ábrelo otra vez.'); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'No he podido hacerlo.'); return j;
+}
+const num = x => ({ primero: 1, primer: 1, primera: 1, uno: 1, una: 1, segundo: 2, segunda: 2, dos: 2, tercero: 3, tercer: 3, tercera: 3, tres: 3, cuarto: 4, cuatro: 4, quinto: 5, cinco: 5, sexto: 6, seis: 6, septimo: 7, siete: 7, octavo: 8, ocho: 8, noveno: 9, nueve: 9, decimo: 10, diez: 10, once: 11, doce: 12 })[x] || parseInt(x, 10) || 0;
+const llanear = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const N = '(?:(?:el|la|al|del|archivo|documento|numero) )*(\\d{1,2}|primer[oa]?|segund[oa]|tercer[oa]?|cuarto|quinto|sexto|septimo|octavo|noveno|decimo|un[oa]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)';
+const PC_ORDENES = [
+  [/^(?:busca|buscame|encuentra|localiza)(?: en (?:mis|los) archivos)?(?: (?:el|la|los|las|un|una|mis))?(?: (?:archivos?|documentos?|carpetas?|pdfs?|excels?|words?))?(?: (?:de|del|sobre|llamad[oa]s?|que se llam[ae]n?))* (.+)$/, m => buscar(m(1))],
+  [/^(?:que archivos hay|ensename (?:los|mis) archivos|mis archivos|ultimos archivos)$/, () => buscar('')],
+  [new RegExp('^(?:usa|lee|trabaja con|carga) ' + N + '$'), m => usar(num(m(1)))],
+  [new RegExp('^(?:abre|abreme) ' + N + '$'), async m => { const r = await equipo({ que: 'abrir', n: num(m(1)) }); decir('Abro ' + r.nombre + '.'); }],
+  [/^(?:crea|haz)(?: una| la)? carpeta(?: nueva)?(?: llamada)? (.+)$/, m => proponer('crear', 0, m(1))],
+  [new RegExp('^(mueve|pasa|copia) ' + N + ' a(?: la)?(?: carpeta)?(?: de)? (.+)$'), m => proponer(m(1) === 'copia' ? 'copiar' : 'mover', num(m(2)), m(3))],
+  [new RegExp('^(?:cambia(?:le)?(?: el)? nombre|renombra) (?:a |de )?' + N + ' (?:a|por|como) (.+)$'), m => proponer('renombrar', num(m(1)), m(2))],
+  [/^guarda(?:lo|r)?(?: el| ese| este)?(?: documento| resultado| informe| texto)?(?: en word)?$/, () => guardarDocumento()],
+  [/^(?:deshaz|deshazlo|deshacer)(?: eso| lo ultimo)?$/, async () => { const r = await equipo({ que: 'deshacer' }); ver(''); archivos = null; decir('Deshecho: ' + r.nombre + ' vuelve a estar como antes.'); }],
+  [/^(?:borra|elimina)(?: (?:el|la|los|las|ese|esa))? (?:(?:archivos?|carpetas?)\b.*|\d+)$/, () => decir('Yo no borro archivos. Eso hazlo tú en Windows.')],
+  [/^(?:abre|abreme|inicia|lanza|ejecuta)(?: el| la)?(?: programa| aplicacion| web| pagina)?(?: de)? (.+)$/, async m => {
+    const r = await equipo({ que: 'programa', valor: m(1) });
+    if (!r.no) return decir('Abro ' + r.nombre + '.');
+    decir(r.nombres.length ? 'No tengo ese programa. Puedo abrir: ' + r.nombres.join(', ') + '.' : 'Todavía no tengo programas en la lista. Añádelos en Ajustes.');
+  }]
+];
+/** Devuelve true si la frase era una orden para el ordenador. No pasa por la IA. */
+function ordenPC(t) {
+  const real = t.replace(/[¿?¡!]/g, '').replace(/[.,;:]+$/, '').replace(/^(?:oye |hola )?jarvis,? /i, '').replace(/ por favor$/i, '').replace(/\s+/g, ' ').trim().normalize('NFC'), l = llanear(real);
+  if (l.length !== real.length || (S.enc && /\b(?:en|del|al) (?:el |este |ese )?(?:documento|texto|informe|material|resultado)$/.test(l))) return false;
+  for (const [re, f] of PC_ORDENES) {
+    const m = new RegExp(re.source, 'd').exec(l); if (!m) continue;
+    // Se reconoce sin tildes, pero los nombres se cogen como se han escrito
+    Promise.resolve().then(() => f(i => /^\w+$/.test(m[i]) && num(m[i]) ? m[i] : i === 1 && /^(mueve|pasa|copia)$/.test(m[1]) ? m[1] : real.slice(...m.indices[i]))).catch(e => decir(e.message));
+    return true;
+  }
+  return false;
+}
+async function buscar(t) {
+  const r = await equipo({ que: 'buscar', valor: t });
+  archivos = r; if (S.paso === 0) S.paso = pasoPrevio; ver('archivos');
+  decir(!r.total ? 'No encuentro nada con ese nombre.' : r.total === 1 ? 'He encontrado uno.' : 'He encontrado ' + r.total + '. Dime cuál, por ejemplo «usa el 1».');
+}
+async function usar(n) {
+  const r = await equipo({ que: 'leer', n });
+  if (S.res && !confirm('Se quitará el trabajo que tienes abierto. ¿Seguimos?')) return;
+  empezar({ id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: r.texto });
+  decir('He leído ' + r.nombre + (r.cortado ? ', pero es muy largo y solo tengo el principio' : '') + '. Todavía no ha salido de aquí. Tapa los datos reales antes de darme el visto bueno.', () => {});
+}
+async function proponer(accion, n, valor) {
+  const d = { accion, n, valor }, r = await equipo(Object.assign({ que: 'preparar' }, d));
+  porHacer = d; decir(r.frase + ' ¿Lo hago?');
+}
+async function confirmado() {
+  const d = porHacer; porHacer = null;
+  const r = await equipo(Object.assign({ que: 'hacer' }, d));
+  if (vista === 'archivos') { archivos = null; ver(''); }
+  decir(r.deshacer ? 'Hecho. Si te arrepientes, dime «deshaz».' : 'Hecho.');
+}
+async function guardarDocumento() {
+  if (!S.res) return decir('Todavía no hay ningún documento.');
+  const r = await equipo({ que: 'guardar', nombre: S.enc.titulo || (S.res.match(/^#+\s+(.+)$/m) || [])[1] || '', valor: S.res });
+  decir('Guardado en Word como ' + r.nombre + ', en la carpeta ' + r.donde + '. Di «abre el 1» para verlo.');
+}
+function verArchivos() {
+  const l = archivos ? archivos.archivos : [];
+  marco('<section class="bloque">' + (l.length ? l.map((a, i) => '<div class="lin"><b style="width:22px;color:var(--cian)">' + (i + 1) + '</b><span style="flex:1;overflow-wrap:anywhere">' + (a.carpeta ? 'Carpeta: ' : '') + esc(a.nombre) + '<br><small style="color:var(--dim)">' + esc(a.donde) + '</small></span>' +
+    '<button class="b sec mini" data-ab="' + (i + 1) + '">Abrir</button>' + (a.carpeta ? '' : '<button class="b sec mini" data-us="' + (i + 1) + '">Usar</button>') + '</div>').join('') : '<p class="vacio">No hay nada que enseñar.</p>') +
+    '</section><p class="nota">Esta lista no se envía a la IA. «Usar» copia el texto para que lo revises antes de enviarlo. También puedes decir «mueve el 2 a la carpeta X» o «cambia el nombre del 3 a X».</p>', 'Archivos', ['Volver', () => { if (apartado) { const p = apartado; apartado = 0; vista = ''; ir(p); } else ver(''); }]);
+  raiz.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => ordenPC('abre el ' + b.dataset.ab));
+  raiz.querySelectorAll('[data-us]').forEach(b => b.onclick = () => ordenPC('usa el ' + b.dataset.us));
+}
+async function ajustesEquipo(donde, d) {
+  let e; try { e = await equipo(d || { que: 'estado' }); } catch (x) { brindis(x.message, true); if (!d) return; e = await equipo({ que: 'estado' }); }
+  if (!donde.isConnected) return;
+  const fila = (x, que, i) => '<div class="lin"><span style="flex:1;overflow-wrap:anywhere">' + esc(x.nombre) + '<br><small style="color:var(--dim)">' + esc(x.ruta) + '</small></span><button class="b sec mini" data-q="' + que + '" data-i="' + i + '">Quitar</button></div>';
+  donde.innerHTML = '<section class="bloque"><p class="et">Carpetas que puede usar</p>' + (e.carpetas.map((x, i) => fila(x, 'carpeta', i)).join('') || '<p class="nota">Ninguna. Jarvis no ve ningún archivo hasta que añadas una.</p>') +
+    '<div class="acciones"><button class="b sec" data-c>Añadir carpeta</button></div><p class="nota">Guarda en la primera. Nunca borra ni pisa archivos.</p></section>' +
+    '<section class="bloque"><p class="et">Programas y webs que puede abrir</p>' + (e.programas.map((x, i) => fila(x, 'programa', i)).join('') || '<p class="nota">Ninguno todavía.</p>') +
+    '<div class="acciones"><button class="b sec" data-p>Añadir programa</button></div><label class="et" for="web">O una dirección web</label><div style="display:flex;gap:8px"><input class="cj" id="web" placeholder="https://"><button class="b sec" data-w>Añadir</button></div></section>';
+  const otra = d => ajustesEquipo(donde, d);
+  donde.querySelector('[data-c]').onclick = () => { brindis('Elige la carpeta en la ventana que se abre.'); otra({ que: 'elegir_carpeta' }); };
+  donde.querySelector('[data-p]').onclick = () => { brindis('Elige el programa en la ventana que se abre.'); otra({ que: 'elegir_programa' }); };
+  donde.querySelector('[data-w]').onclick = () => { const v = donde.querySelector('#web').value.trim(); if (v) otra({ que: 'web', valor: v }); };
+  donde.querySelectorAll('[data-q]').forEach(b => b.onclick = () => otra({ que: 'quitar_' + b.dataset.q, n: +b.dataset.i }));
+}
+
+const AYUDA = 'Puedo leer un encargo, redactar el documento, repasarlo, cambiarlo como me digas y sacar los QR. También recuerdo tus gustos si me dices «recuerda que…».' + (VOZ.pc ? ' En este PC busco, leo, guardo y ordeno archivos de tus carpetas, y abro los programas de tu lista.' : '');
 const resumen = () => S.res.split('\n').filter(x => !/^\s*\|?[\s:|-]+$/.test(x)).join('\n');
 /** Órdenes que se resuelven aquí, sin gastar peticiones ni enviar nada. Solo si la frase es corta. */
 const LOCALES = [
@@ -206,6 +295,11 @@ function orden(t, porVoz) {
     if (/^(si|vale|envialo|sigue|adelante|no es|no lo es)\b/.test(llano)) { yo.textContent = p; return seguir(p); }
     if (/^(no|dejalo|cancela|quitalo)\b/.test(llano)) return decir('De acuerdo, no lo envío. Dímelo sin ese dato.');
   }
+  if (porHacer) {
+    if (/^(si|vale|hazlo|adelante|de acuerdo|confirmo)( hazlo| por favor)?$/.test(llano)) return confirmado().catch(e => decir(e.message));
+    porHacer = null;
+    if (/^(no|dejalo|cancela)\b/.test(llano)) return decir('De acuerdo, no toco nada.');
+  }
   const g = t.match(/^(?:oye |hola )?(?:jarvis,? )?recuerda(?: siempre)? que (.+)$/i);
   if (g) {
     const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](g[1]);
@@ -214,6 +308,7 @@ function orden(t, porVoz) {
     return decir('Apuntado. Lo tendré en cuenta en todos los documentos.');
   }
   if (llano.split(' ').length <= 8) for (const [re, f] of LOCALES) if (re.test(llano)) return f();
+  if (VOZ.pc && ordenPC(t)) return;
   const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](t);
   if (s.length) { pendiente = t; return decir('Un momento: «' + s[0].texto + '» parece un dato real. ¿Lo envío de todas formas?'); }
   seguir(t);
@@ -226,7 +321,7 @@ function seguir(t) {
   trabajar(t);
 }
 /** Una orden para la IA: puede acabar en pregunta, respuesta o documento ya repasado. */
-async function trabajar(t) {
+async function trabajar(t, delMaterial) {
   if (trabajando) return;
   if (!aj.claves[aj.ia]) { ajustes(); return decir('Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
   const mio = ++turno, vivo = () => mio === turno, suelto = !S.enc;
@@ -237,11 +332,12 @@ async function trabajar(t) {
   const buenas = REVISION.marcas(suelto ? dichoAntes : origen() + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
   try {
     const r = await AGENTE.correr({
-      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto,
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial,
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
     }, (sis, txt) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, sis, txt, true), buenas, x => { if (vivo()) situar(x); }, vivo);
     if (!vivo() || !r) return;
     trabajando = false; S.pregunto = r.accion === 'preguntar';
+    if (r.accion === 'ordenador') { bloquear(false); yo.textContent = t; if (!ordenPC(r.orden)) decir('No he sabido hacerlo. Prueba con «busca» y el nombre del archivo.'); return; }
     if (r.accion === 'documento') {
       if (suelto) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: dichoAntes };
       S.ok = true; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); ir(3);
@@ -266,6 +362,7 @@ function inicio() {
 const abrirCamara = () => { parar = QR.lector($('[data-cam]'), recibir); };
 
 function leerEncargo() {
+  if (vista === 'archivos') return verArchivos();
   marco('<section class="bloque"><p style="margin-top:0">En el PC del trabajo, saca el encargo en códigos QR y léelos aquí.</p><div data-cam><button class="b azul" style="width:100%" data-abrir>Leer códigos con la cámara</button></div></section>' +
     '<section class="bloque"><label class="et" for="peg">También puedes pegar un texto ya sin datos reales, o usar aquí un lector USB</label><textarea class="cj" id="peg"></textarea><div class="acciones"><button class="b sec" data-peg>Usar este texto</button></div></section>', 'Leer un encargo', ['Volver', () => ver('')]);
   $('[data-abrir]').onclick = abrirCamara;
@@ -295,7 +392,7 @@ function revisar() {
   const botones = () => { $('[data-ia]').disabled = !!clave && !S.ok; $('[data-otra]').disabled = !S.ok; };
   ['#tit', '#tip', '#pid', '#tex'].forEach(s => $(s).oninput = cambio);
   $('#ok').onchange = () => { S.ok = $('#ok').checked; botones(); salvar(); };
-  $('[data-ia]').onclick = () => { VOZ.abrir(); if (clave) { yo.textContent = ''; trabajar('Haz el encargo.'); } else ajustes(); };
+  $('[data-ia]').onclick = () => { VOZ.abrir(); if (clave) { yo.textContent = ''; trabajar('Haz el encargo.', true); } else ajustes(); };
   $('[data-otra]').onclick = () => { copiar(SISTEMA + '\n\n' + peticion(), 'Encargo copiado. Pégalo en la otra IA.'); manual(); };
   sos(); botones();
 }
@@ -306,7 +403,7 @@ function manual() {
 function resultado() {
   const buenas = REVISION.marcas(origen()), clave = aj.claves[aj.ia];
   marco('<section class="bloque"><div class="doc" data-doc></div><div data-com></div><details style="margin-top:14px"><summary>Corregir a mano</summary><textarea class="cj alto" id="res" aria-label="Resultado"></textarea></details>' +
-    '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + '</div></section>' +
+    '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + (VOZ.pc ? '<button class="b sec" data-word>Guardar en Word</button>' : '') + '</div></section>' +
     (clave ? '<p class="nota">¿Quieres cambiar algo? Díselo a Jarvis: «más corto», «quita la conclusión»… Sin datos reales. <button class="volver" style="padding:0" data-rep>Repetir desde cero</button></p>' : ''),
     'Revisa el resultado', ['Volver al encargo', () => ir(2)]);
   const repaso = () => {
@@ -319,10 +416,11 @@ function resultado() {
       (!c.nuevas.length && !c.faltan.length && buenas.size ? '<div class="alerta buena">Están todas las marcas del encargo. Comprueba también que los hechos sean correctos.</div>' : '');
   };
   $('#res').value = S.res; $('#res').oninput = () => { S.res = $('#res').value; salvar(); repaso(); };
+  if (VOZ.pc) $('[data-word]').onclick = () => ordenPC('guarda el documento');
   const cop = () => copiar(S.res, 'Texto copiado.');
   $('[data-dev]').onclick = () => { if (!S.res.trim()) return brindis('El resultado está vacío.', true); if (S.enc.id) ir(4); else cop(); };
   if (S.enc.id) $('[data-cop]').onclick = cop;
-  if (clave) $('[data-rep]').onclick = () => { S.res = ''; yo.textContent = ''; trabajar('Haz el encargo otra vez desde cero, con otro enfoque.'); };
+  if (clave) $('[data-rep]').onclick = () => { S.res = ''; yo.textContent = ''; trabajar('Haz el encargo otra vez desde cero, con otro enfoque.', true); };
   repaso();
 }
 
@@ -357,6 +455,7 @@ function ajustes() {
     '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
+  if (VOZ.pc) { const d = document.createElement('div'); $('.cuerpo').insertBefore(d, $('[data-atras]')); ajustesEquipo(d); }
   situar();
   const coger = () => { aj.ia = $('#ia').value; aj.modelo = $('#mod').value; };
   $('#ia').onchange = () => { aj.ia = $('#ia').value; aj.modelo = IAS[aj.ia].modelos[0][0]; S.paso = paso; ajustes(); };

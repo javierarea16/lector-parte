@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
 
       - name: Dependencias
-        run: python -m pip install vosk==0.3.45 pyinstaller pillow playwright
+        run: python -m pip install vosk==0.3.45 python-docx openpyxl pypdf pyinstaller pillow playwright
 
       - name: Modelo de voz en español
         shell: bash
@@ -28,11 +28,14 @@ jobs:
           sha256sum m.zip
           7z x m.zip > /dev/null && mv vosk-model-small-es-0.42 modelo_voz
 
+      - name: Pruebas de archivos y programas
+        run: python pc/prueba_equipo.py
+
       - name: Compilar
         shell: bash
         run: |
           python pc/icono.py
-          python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all vosk \
+          python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all vosk --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx \
             --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "modelo_voz;modelo_voz" \
             --add-data "vehiculos/estilos.css;vehiculos" --add-data "vehiculos/jsqr.js;vehiculos" --add-data "vehiculos/qrcode.js;vehiculos" \
             --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/jarvis.py

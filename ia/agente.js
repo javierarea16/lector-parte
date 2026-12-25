@@ -22,16 +22,19 @@ function abrir(t) {
 }
 const bloque = (n, t) => t ? n + '\n<<<\n' + t + '\n>>>\n\n' : '';
 /** c: { material, pide, titulo, doc, charla:[{q,t}], orden, gustos:[], yaPregunto }.  pedir(sistema, texto) → texto.  vivo() = nadie lo ha parado. */
+const EQUIPO = '\n- ordenador: si te pide algo de sus archivos o programas. Pon en "orden" una de estas frases, tal cual, con los huecos rellenos: ' +
+  '«busca X», «abre el N», «usa el N», «abre X» (programa), «crea la carpeta X», «mueve el N a la carpeta X», «copia el N a la carpeta X», «cambia el nombre del N a X», «guarda el documento», «deshaz». N es el número en la lista que ve la persona; tú no ves la lista, así que si no lo dice, busca primero.';
 async function correr(c, pedir, buenas, paso, vivo) {
   const sis = BASE + (c.gustos.length ? '\n\nCosas que la persona te ha pedido recordar:\n- ' + c.gustos.join('\n- ') : '');
   const fondo = bloque('TÍTULO', c.titulo) + bloque('MATERIAL', c.material) + bloque('ENCARGO', c.pide);
   const charla = c.charla.map(x => (x.q === 'tu' ? 'Persona: ' : 'Jarvis: ') + x.t).join('\n');
   paso(c.doc ? 'Estudiando los cambios' : 'Pensando');
-  const crudo = await pedir(sis + DECIDIR + (c.yaPregunto ? '\nYa has preguntado una vez: no preguntes más; si falta algo, ponlo en DUDAS.' : ''),
+  const crudo = await pedir(sis + DECIDIR + (c.equipo ? EQUIPO : '') + (c.yaPregunto ? '\nYa has preguntado una vez: no preguntes más; si falta algo, ponlo en DUDAS.' : ''),
     fondo + bloque('DOCUMENTO ACTUAL', c.doc) + bloque('CONVERSACIÓN', charla) + 'ORDEN DE AHORA\n' + c.orden);
   if (!vivo()) return null;
   const r = abrir(crudo);
   if (!r) return { accion: 'responder', di: /^\s*[{[]/.test(crudo) ? 'No he entendido mi propia respuesta. Pídemelo otra vez.' : crudo.trim() };
+  if (c.equipo && r.accion === 'ordenador' && typeof r.orden === 'string') return { accion: 'ordenador', orden: r.orden.trim() };
   if (r.accion !== 'documento' || typeof r.documento !== 'string' || !r.documento.trim()) return { accion: r.accion === 'preguntar' ? 'preguntar' : 'responder', di: String(r.di || 'No sé qué decirte. ¿Me lo pides de otra forma?') };
   let doc = REVISION.arreglar(r.documento, buenas), cambios = [], aviso = '';
   for (let n = 1; n < MAX; n++) {

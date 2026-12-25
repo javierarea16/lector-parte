@@ -6,6 +6,8 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition, tts = win
 const PC = location.hostname === '127.0.0.1';
 let rec = null, turno = 0;
 
+async function pedir(u, body) { const r = await fetch(u, { method: 'POST', body }); if (!r.ok) throw new Error(r.status); return r.json(); }
+
 /** Mismo trato que SpeechRecognition, pero manda el sonido al programa que corre en este PC. */
 class Local {
   async start() {
@@ -15,7 +17,7 @@ class Local {
       if (this.fuera) return this.cerrar();
       this.ctx = new AudioContext({ sampleRate: 16000 });
       await this.ctx.audioWorklet.addModule('micro.js');
-      id = (await (await fetch('/api/voz/nueva', { method: 'POST' })).json()).id;
+      id = (await pedir('/api/voz/nueva')).id;
       if (this.fuera) return this.cerrar();
     } catch (e) {
       this.cerrar(); if (this.fuera) return;
@@ -25,7 +27,7 @@ class Local {
     this.ctx.createMediaStreamSource(this.flujo).connect(nodo);
     const mandar = (datos, fin) => { cola = cola.then(async () => {
       if (this.fuera || this.hecho) return;
-      const r = await (await fetch('/api/voz/' + id + (fin ? '?fin=1' : ''), { method: 'POST', body: datos })).json();
+      const r = await pedir('/api/voz/' + id + (fin ? '?fin=1' : ''), datos);
       if (this.fuera) return;
       if (r.texto && r.texto !== ultimo) { oido = true; ultimo = r.texto; this.onresult({ results: [[{ transcript: r.texto }]] }); }
       if (r.fin && (oido || fin) || (!oido && Date.now() - empezo > 8000)) this.acabar();

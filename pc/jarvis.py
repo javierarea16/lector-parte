@@ -21,7 +21,9 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-VERSION = "1.0"
+import equipo
+
+VERSION = "1.1"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "modelo_voz"
@@ -33,6 +35,45 @@ ultimo_aviso = time.monotonic()
 cerrojo = threading.Lock()
 oidos = {}                           # id -> [reconocedor, frases ya cerradas, última vez]
 modelo = None
+pc = equipo.Equipo(CARPETA)
+eligiendo = threading.Lock()
+
+
+def orden_pc(d):
+    """Lo que la página puede pedir sobre archivos y programas. Los límites están en equipo.py."""
+    que, n, valor = str(d.get("que", "")), int(d.get("n") or 0), str(d.get("valor", ""))
+    if que in ("elegir_carpeta", "elegir_programa"):
+        if not eligiendo.acquire(blocking=False):
+            raise equipo.Error("Ya hay una ventana abierta para elegir. Búscala en la barra de tareas.")
+        try:
+            ruta = equipo.elegir(que[7:])
+        finally:
+            eligiendo.release()
+        if ruta:
+            pc.poner_carpeta(ruta) if que == "elegir_carpeta" else pc.poner_programa(valor, ruta)
+        return pc.estado()
+    with pc.cerrojo:
+        if que == "estado":
+            return pc.estado()
+        if que == "web":
+            if not valor.startswith(("http://", "https://")):
+                valor = "https://" + valor
+            pc.poner_programa(str(d.get("nombre", "")), valor)
+            return pc.estado()
+        if que in ("quitar_carpeta", "quitar_programa"):
+            pc.quitar(que[7:], n)
+            return pc.estado()
+        if que in ("buscar", "programa"):
+            return getattr(pc, que)(valor)
+        if que in ("abrir", "leer"):
+            return getattr(pc, que)(n)
+        if que in ("preparar", "hacer"):
+            return getattr(pc, que)(str(d.get("accion", "")), n, valor)
+        if que == "deshacer":
+            return pc.deshacer()
+        if que == "guardar":
+            return pc.guardar(str(d.get("nombre", "")), valor)
+    raise equipo.Error("No sé hacer eso.")
 
 
 def cargar_modelo():
@@ -135,6 +176,13 @@ class Servidor(SimpleHTTPRequestHandler):
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
+            if u.path == "/api/pc":
+                if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
+                    return self.json({"error": "origen"}, 403)
+                try:
+                    return self.json(orden_pc(json.loads(sonido)))
+                except equipo.Error as e:
+                    return self.json({"error": str(e)}, 409)
             if u.path == "/api/voz/nueva":
                 return self.json({"id": nuevo_oido()})
             if u.path.startswith("/api/voz/"):
@@ -204,6 +252,7 @@ def esperar_cierre(ventana):
 
 
 def comprobar(wav):
+    import docx, openpyxl, pypdf, tkinter  # noqa: E401,F401  (que estén dentro del .exe)
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
