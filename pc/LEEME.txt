@@ -1,0 +1,23 @@
+JARVIS - programa para el PC con internet
+
+INSTALAR
+1. Descomprime el zip entero en una carpeta, por ejemplo Documentos\Jarvis.
+2. Abre Jarvis.exe. Si Windows avisa de que no conoce el programa: "Más información" y "Ejecutar de todas formas".
+3. Pulsa Ajustes, pega la clave de Google AI Studio (https://aistudio.google.com/apikey) y "Guardar y probar".
+4. La primera vez que pulses el micrófono, acepta el permiso.
+
+Hace falta Windows 10 u 11 de 64 bits con Microsoft Edge o Google Chrome.
+
+CADA ENCARGO
+1. Lee los códigos de Gestión de servicios IA con la webcam ("Leer encargo") o con un lector USB que lea QR.
+2. Lee el material y marca la casilla. Nada se envía antes.
+3. Jarvis redacta y repasa. Pídele cambios hablando o escribiendo.
+4. Di "saca los códigos" y léelos con el otro PC. Al final, "termina".
+
+QUÉ SALE A INTERNET
+- El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA de Google.
+- Tu voz se reconoce en este PC y no se guarda.
+- La clave se queda en tu usuario de Windows (AppData\Local\Jarvis). Quien use ese usuario puede usarla.
+- No digas ni escribas nombres ni datos reales.
+
+La voz se reconoce con Vosk y su modelo pequeño de español (licencia Apache 2.0).

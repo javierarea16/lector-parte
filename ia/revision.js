@@ -22,6 +22,13 @@ function sospechas(texto) {
   }
   return [...vistas].map(([texto, que]) => ({ que, texto }));
 }
+/** Lo dictado llega sin mayúsculas y con los números en letra: se busca de otra forma. */
+const CIFRA = '(?:cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\\S+|veint\\S+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|\\S+cientos|quinientos|mil|\\d+)';
+const VOZ_REGLAS = [
+  ['Posible nombre', new RegExp('(?<![\\wáéíóúñ])(?:(?:' + GRADOS + '|don|doña|señor|señora)|(?:se llama|me llamo))\\s+(?!(?:de|del|que|y|o|a|en|el|la|lo|los|las|al|con|para|por|es|está|no|se|un|una|primero|mayor|jefe)(?![\\wáéíóúñ]))[a-záéíóúñ]{3,}', 'gi')],
+  ['Número largo', new RegExp('(?<![\\wáéíóúñ])' + CIFRA + '(?:\\s+(?:y\\s+)?' + CIFRA + '){3,}', 'gi')]
+];
+function sospechasVoz(t) { return sospechas(t).concat(VOZ_REGLAS.flatMap(([que, re]) => (t.replace(/en general/gi, '').match(re) || []).map(texto => ({ que, texto })))); }
 const marcas = t => new Set(t.match(MARCA) || []);
 /** Arregla las marcas conocidas que la IA ha escrito con otros corchetes o con «\_». */
 function arreglar(texto, buenas) {
@@ -34,5 +41,5 @@ function comparar(a, despues) {
   const rotas = (despues.replace(MARCA, '').match(/\[+[^\[\]\n]{1,40}\]+/g) || []).filter(x => /[A-Z]{2,}.*\d/.test(x));
   return { faltan: [...a].filter(x => !d.has(x)), nuevas: [...d].filter(x => !a.has(x)).concat([...new Set(rotas)]) };
 }
-return { MARCA, sospechas, marcas, arreglar, comparar };
+return { MARCA, sospechas, sospechasVoz, marcas, arreglar, comparar };
 })();

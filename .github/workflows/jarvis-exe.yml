@@ -1,0 +1,85 @@
+name: Crear Jarvis.exe
+
+on:
+  push:
+    branches: [main, jarvis-pc]
+    paths: ["pc/**", "ia/**", "web/qr.js", ".github/workflows/jarvis-exe.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dependencias
+        run: python -m pip install vosk==0.3.45 pyinstaller pillow playwright
+
+      - name: Modelo de voz en español
+        shell: bash
+        run: |
+          curl -fsSL --retry 3 -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip
+          sha256sum m.zip
+          7z x m.zip > /dev/null && mv vosk-model-small-es-0.42 modelo_voz
+
+      - name: Compilar
+        shell: bash
+        run: |
+          python pc/icono.py
+          python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all vosk \
+            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "modelo_voz;modelo_voz" \
+            --add-data "vehiculos/estilos.css;vehiculos" --add-data "vehiculos/jsqr.js;vehiculos" --add-data "vehiculos/qrcode.js;vehiculos" \
+            --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/jarvis.py
+
+      - name: Voz de prueba
+        shell: bash
+        run: |
+          choco install espeak-ng -y --no-progress > /dev/null || true
+          "/c/Program Files/eSpeak NG/espeak-ng.exe" -v es -s 135 -w v22.wav "abre los ajustes"
+          python pc/prueba_wav.py v22.wav voz.wav
+
+      - name: Comprobar el programa compilado
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\Jarvis\Jarvis.exe -ArgumentList "--comprobar","$PWD\voz.wav" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "No termina" }
+          Get-Content comprobar.txt -Encoding utf8
+          if ($p.ExitCode -ne 0) { throw "Falla" }
+
+      - name: Prueba con Edge, micrófono y ventana
+        run: python pc/prueba_edge.py
+
+      - name: Empaquetar
+        id: z
+        shell: pwsh
+        run: |
+          $v = python -c "import re;print(re.search(r'VERSION = \x22([^\x22]+)', open('pc/jarvis.py',encoding='utf-8').read()).group(1))"
+          Copy-Item pc\LEEME.txt dist\Jarvis\
+          Compress-Archive dist\Jarvis "Jarvis_v$v.zip"
+          "v=$v" >> $env:GITHUB_OUTPUT
+          (Get-Item "Jarvis_v$v.zip").Length / 1MB
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prueba
+          path: |
+            Jarvis_v*.zip
+            *.png
+            comprobar.txt
+
+      - name: Publicar
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="jarvis-v${{ steps.z.outputs.v }}"; F="Jarvis_v${{ steps.z.outputs.v }}.zip"
+          if gh release view "$T" >/dev/null 2>&1; then gh release upload "$T" "$F" --clobber
+          else gh release create "$T" "$F" --title "Jarvis v${{ steps.z.outputs.v }}" --notes "Programa para Windows 10 y 11. Descomprime el zip entero y abre Jarvis.exe."; fi

@@ -1,0 +1,6 @@
+modelo_voz/
+dist/
+build/
+__pycache__/
+*.spec
+jarvis.ico

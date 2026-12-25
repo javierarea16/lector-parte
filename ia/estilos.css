@@ -27,3 +27,37 @@ textarea.alto { min-height: 260px; }
 .volver { background: none; border: 0; color: #7fa6ff; padding: 10px 0; }
 button:focus-visible, .cj:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 summary { cursor: pointer; padding: 4px 0; }
+
+/* ---------- escena de Jarvis ---------- */
+:root { --cian: #39c6ff; --barra: calc(74px + env(safe-area-inset-bottom)); }
+body { min-height: 100dvh; }
+.escena { position: fixed; inset: 0 0 var(--barra); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(26px + env(safe-area-inset-top)) 22px 76px; pointer-events: none; text-align: center; }
+#orbe { position: absolute; inset: 0 0 40px; width: 100%; height: calc(100% - 40px); }
+.dicho { position: relative; max-width: 620px; text-wrap: balance; text-shadow: 0 0 14px #000, 0 0 4px #000; }
+.dicho.yo { font-style: italic; color: #dfe6f5; font-size: 16px; min-height: 1.5em; }
+.dicho.el { color: #9fe3ff; font-size: 18px; line-height: 1.4; margin-top: auto; }
+.situacion { position: relative; color: var(--cian); font-size: 13.5px; min-height: 1.6em; margin-top: 8px; }
+.atajos { position: fixed; left: 0; right: 0; bottom: calc(var(--barra) + 6px); display: flex; gap: 8px; justify-content: center; padding: 0 12px; z-index: 5; }
+.atajos .b { padding: 10px 13px; font-size: 13.5px; }
+.barra { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 9px; align-items: center; justify-content: center; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.93); border-top: 1px solid #0d2230; }
+.barra .cj { max-width: 560px; border-radius: 24px; background: #07131b; border-color: #12384c; padding: 11px 17px; }
+.barra .redondo { width: 48px; height: 48px; flex: 0 0 48px; background: #07131b; border-color: #12384c; color: var(--cian); cursor: pointer; }
+.barra .redondo.on { background: var(--cian); color: #001019; }
+#manda.parar { background: var(--bad); border-color: var(--bad); color: #fff; }
+#manda.parar path { d: path("M8 8h8v8H8z"); fill: currentColor; }
+.cuerpo { padding-bottom: calc(var(--barra) + 24px); }
+.brindis { bottom: calc(var(--barra) + 14px); }
+/* Con un documento delante, la esfera se recoge: arriba en el móvil, a la izquierda en el PC */
+.panel .escena { position: sticky; top: 0; z-index: 10; height: 172px; inset: auto; top: 0; background: linear-gradient(#000 82%, transparent); padding: calc(8px + env(safe-area-inset-top)) 16px 14px; flex-direction: row; justify-content: flex-start; gap: 14px; text-align: left; }
+.panel #orbe { position: static; width: 120px; height: 120px; flex: 0 0 120px; }
+.panel .dicho.yo { display: none; }
+.panel .dicho.el { margin: 0; font-size: 15px; max-height: 130px; overflow: hidden; text-wrap: wrap; }
+.panel .situacion { position: absolute; left: 150px; top: calc(12px + env(safe-area-inset-top)); width: auto; margin: 0; text-align: center; font-size: 12px; }
+@media (min-width: 1000px) {
+  .panel .escena { position: fixed; top: 0; left: 0; bottom: var(--barra); width: 42vw; height: auto; background: none; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; padding: 34px 28px 30px; }
+  .panel #orbe { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .panel .dicho.yo { display: block; }
+  .panel .dicho.el { margin-top: auto; font-size: 18px; max-height: none; }
+  .panel .situacion { position: relative; left: 0; top: 0; width: auto; font-size: 13.5px; margin-top: 8px; }
+  .panel #raiz { margin-left: 42vw; }
+}

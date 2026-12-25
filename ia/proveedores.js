@@ -1,5 +1,5 @@
 /* Conexión con la IA. Para añadir otra IA basta con sumar una entrada a IAS:
-   { nombre, modelos: [[id, texto]], pedir(clave, modelo, sistema, texto) → Promise<texto> }
+   { nombre, modelos: [[id, texto]], pedir(clave, modelo, sistema, texto, json) → Promise<texto> }
    y permitir su dirección en la línea Content-Security-Policy de index.html. */
 window.IAS = (function () {
 'use strict';
@@ -29,10 +29,10 @@ function errorGemini(estado, datos) {
 const gemini = {
   nombre: 'Gemini (Google)',
   modelos: [['gemini-3.8-flash', 'Gemini 3.8 Flash: escribe mejor'], ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite: más sencillo y rápido']],
-  async pedir(clave, modelo, sistema, texto) {
+  async pedir(clave, modelo, sistema, texto, json) {
     const r = await llamar('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents: [{ role: 'user', parts: [{ text: texto }] }] })
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: json ? { responseMimeType: 'application/json' } : undefined })
     });
     if (!r.ok) throw new Error(errorGemini(r.estado, r.datos));
     const c = (r.datos.candidates || [])[0];

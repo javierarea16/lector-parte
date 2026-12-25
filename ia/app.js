@@ -20,13 +20,15 @@ const leer = (alm, k, d) => { try { return JSON.parse(alm.getItem(k)) || d; } ca
 const guardar = (alm, k, v) => { try { alm.setItem(k, JSON.stringify(v)); } catch (e) { /* navegación privada: sigue en memoria */ } };
 
 const PRIMERA = Object.keys(IAS)[0];
-let aj = Object.assign({ ia: PRIMERA, modelo: IAS[PRIMERA].modelos[0][0], claves: {} }, leer(localStorage, 'ia_ajustes', {}));
+let aj = Object.assign({ habla: true, gustos: [], ia: PRIMERA, modelo: IAS[PRIMERA].modelos[0][0], claves: {} }, leer(localStorage, 'ia_ajustes', {}));
 if (!IAS[aj.ia]) aj.ia = PRIMERA;
 if (!IAS[aj.ia].modelos.some(m => m[0] === aj.modelo)) aj.modelo = IAS[aj.ia].modelos[0][0];
-const VACIO = { paso: 1, enc: null, res: '', avisos: [], ok: false };
+const VACIO = { paso: 1, enc: null, res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false };
+let vista = '';                                      // en el paso 1: '' esfera, 'leer' cámara, 'pegar' texto
 let S = Object.assign({}, VACIO, leer(sessionStorage, 'ia_encargo', {}));
 let parar = null, turno = 0;
-const salvar = () => guardar(sessionStorage, 'ia_encargo', S);
+let pasoPrevio = 1;                                  // en Ajustes S.paso vale 0; al recargar se vuelve a este
+const salvar = () => guardar(sessionStorage, 'ia_encargo', Object.assign({}, S, { paso: S.paso || pasoPrevio }));
 const ir = p => { document.querySelectorAll('.brindis').forEach(x => x.remove()); S.paso = p; salvar(); pintar(); scrollTo(0, 0); };
 
 function brindis(t, mal) {
@@ -48,7 +50,6 @@ function peticion() {
   const e = S.enc;
   return ['QUÉ HAY QUE HACER', [(TIPOS[e.tipo] || TIPOS.LIBRE)[1], e.pide].filter(Boolean).join('\n'), '', 'TÍTULO', e.titulo || '(sin título)', '', 'MATERIAL', '<<<', e.texto, '>>>'].join('\n');
 }
-const peticionCambios = c => peticion() + '\n\nDOCUMENTO QUE YA TENEMOS\n<<<\n' + S.res + '\n>>>\n\nCAMBIOS QUE HAY QUE HACERLE\n' + c + '\n\nEntrega el documento completo con los cambios hechos.';
 const origen = () => [S.enc.titulo, S.enc.pide, S.enc.texto].join('\n');
 /** Guarda la respuesta: quita adornos, arregla las marcas y separa las dudas. */
 function aceptar(t) {
@@ -68,7 +69,10 @@ function recibir(d) {
   empezar({ id: String(d.id), titulo: String(d.titulo || ''), tipo: 'LIBRE', pide: String(d.pide || ''),
     texto: docs.length > 1 ? docs.map((x, i) => (x.n || 'Documento ' + (i + 1)).toUpperCase() + '\n' + x.x.trim()).join('\n\n') : docs.map(x => x.x.trim()).join('') });
 }
-function empezar(enc) { S = { paso: 2, enc, res: '', avisos: [], ok: false }; ir(2); }
+function empezar(enc) {
+  S = Object.assign({}, VACIO, { paso: 2, enc }); vista = ''; yo.textContent = ''; ir(2);
+  decir('Tengo el encargo' + (enc.titulo ? ': ' + enc.titulo.replace(/\.$/, '') : '') + '. Léelo y, si no lleva datos reales, me pongo con ello.', () => {});
+}
 async function pegado(t) {
   t = t.trim(); if (!t) return brindis('Pega primero el texto.', true);
   const L = QR.juntar(t.toUpperCase(), {});
@@ -106,25 +110,167 @@ function doc(t, buenas) {
 /* ---------- pantallas ---------- */
 function marco(html, titulo, atras) {
   const n = ['Leer', 'Revisar', 'Resultado', 'Devolver'];
-  raiz.innerHTML = '<div class="app"><main class="cuerpo"><header class="cab"><div style="flex:1"><h1>' + titulo + '</h1></div><div class="botones">' +
-    '<button class="b sec mini" data-aj>Ajustes</button></div></header>' +
+  document.body.classList.add('panel');
+  raiz.innerHTML = '<main class="cuerpo"><header class="cab"><div style="flex:1"><h1>' + titulo + '</h1></div></header>' +
     (S.paso ? '<ol class="pasos">' + n.map((x, i) => '<li class="' + (i + 1 < S.paso ? 'hecho' : i + 1 === S.paso ? 'on' : '') + '"' + (i + 1 === S.paso ? ' aria-current="step"' : '') + '>' + x + '</li>').join('') + '</ol>' : '') +
-    html + (atras ? '<button class="volver" data-atras>◀ ' + atras[0] + '</button>' : '') + '</main></div>';
-  if (S.paso) $('[data-aj]').onclick = ajustes; else $('[data-aj]').remove();
+    html + (atras ? '<button class="volver" data-atras>◀ ' + atras[0] + '</button>' : '') + '</main>';
   if (atras) $('[data-atras]').onclick = atras[1];
 }
 function pintar() {
-  turno++; if (parar) { parar(); parar = null; }
+  turno++; trabajando = false; if (parar) { parar(); parar = null; }
   if (!S.enc && S.paso > 1) S = Object.assign({}, VACIO);
-  [null, leerEncargo, revisar, resultado, devolver][S.paso]();
+  if (S.paso === 1 && !vista) inicio(); else [null, leerEncargo, revisar, resultado, devolver][S.paso]();
+  situar();
 }
+const ver = v => { vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
+
+/* ---------- Jarvis: lo que dice, lo que oye y lo que hace ---------- */
+const yo = document.getElementById('yo'), el = document.getElementById('el'), sit = document.getElementById('situacion'), caja = document.getElementById('orden'), mic = document.getElementById('mic');
+let trabajando = false, hablando = false, manos = false, pendiente = '';
+function situar(t) {
+  const oye = VOZ.oyendo();
+  ORBE.estado(oye ? 'escucha' : trabajando ? 'piensa' : hablando ? 'habla' : 'reposo');
+  sit.textContent = oye ? 'Te escucho' : trabajando ? t || sit.textContent || 'Pensando' : '';
+  mic.classList.toggle('on', oye); document.getElementById('manda').classList.toggle('parar', trabajando);
+  document.getElementById('manda').setAttribute('aria-label', trabajando ? 'Parar' : 'Enviar');
+}
+function decir(t, luego) {
+  el.textContent = t; S.charla = S.charla.concat({ q: 'el', t }).slice(-10); salvar();
+  hablando = true; situar();
+  const fin = () => { hablando = false; situar(); if (luego) luego(); else if (manos) escuchar(); };
+  if (aj.habla && VOZ.puedeHablar) VOZ.hablar(t, () => ORBE.golpe(), fin);
+  else { ORBE.golpe(); const mio = el.textContent; setTimeout(() => { if (el.textContent === mio) fin(); }, 1800); }
+}
+function callar() { VOZ.callar(); hablando = false; situar(); }
+function escuchar() {
+  if (!VOZ.puedeOir) return decir('Este navegador no reconoce la voz. Escríbeme, o usa el micrófono del teclado.');
+  if (!aj.avisoVoz) { aj.avisoVoz = true; guardar(localStorage, 'ia_ajustes', aj); brindis(VOZ.pc ? 'Tu voz se reconoce en este PC, pero lo que pidas se envía escrito a la IA: no digas nombres ni datos reales.' : 'Tu voz puede pasar por Apple o Google: no digas datos reales.'); }
+  hablando = false;
+  VOZ.oir(t => { yo.textContent = t; ORBE.golpe(); }, (t, error) => {
+    situar();
+    if (error) { manos = false; return decir(error); }
+    if (t) orden(t, true); else manos = false;             // silencio: deja de escuchar hasta que se vuelva a tocar
+  });
+  yo.textContent = ''; situar();
+}
+mic.onclick = () => {
+  VOZ.abrir();
+  if (VOZ.oyendo()) { manos = false; return VOZ.acabar(); }
+  if (trabajando) return;
+  manos = true; escuchar();
+};
+document.getElementById('barra').onsubmit = e => {
+  e.preventDefault(); VOZ.abrir();
+  if (trabajando) return detener();
+  const t = caja.value.trim(); if (!t) return;
+  manos = false; VOZ.dejar(); caja.value = ''; orden(t);
+};
+function detener() { turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
+
+const AYUDA = 'Puedo leer un encargo, redactar el documento, repasarlo, cambiarlo como me digas y sacar los QR. También recuerdo tus gustos si me dices «recuerda que…».';
+const resumen = () => S.res.split('\n').filter(x => !/^\s*\|?[\s:|-]+$/.test(x)).join('\n');
+/** Órdenes que se resuelven aquí, sin gastar peticiones ni enviar nada. Solo si la frase es corta. */
+const LOCALES = [
+  [/^(para|parate|calla|callate|silencio|detente|basta)( ya)?$/, () => { manos = false; callar(); el.textContent = ''; }],
+  [/\b(lee|leer|escanea|escanear|abre|abrir)\b.*\b(qr|codigos?|camara|encargo)\b/, () => { ver('leer'); abrirCamara(); decir('Enséñame los códigos.', () => {}); }],
+  [/\b(saca|sacar|sacame|ensena|ensename|muestra|devuelve|genera)\b.*\b(qr|codigos?)\b/, () => {
+    if (!S.res) return decir('Todavía no hay ningún documento.');
+    if (!S.enc.id) return decir('Este trabajo no vino por QR, así que no hay nada que devolver. Puedes copiar el texto.');
+    if (S.paso !== 3 && S.paso !== 4) { ir(3); return decir('Míralo antes. Si está bien, vuelve a pedirme los códigos.'); }
+    ir(4); decir('Aquí están los códigos. Léelos con el PC del trabajo.', () => {}); }],
+  [/^(leeme|lee|leemelo|lee en alto|leeme en alto)( el| ese)?( documento| informe| resultado| texto| resumen)?$/, () => { if (S.res) { hablando = true; situar(); VOZ.hablar(resumen(), () => ORBE.golpe(), () => { hablando = false; situar(); }); } else decir('Todavía no hay ningún documento.'); }],
+  [/\b(ensena|ensename|muestra|ver|abre)\b.*\b(documento|resultado|informe)\b/, () => { if (S.res) { ir(3); decir('Aquí lo tienes.'); } else decir('Todavía no hay ningún documento.'); }],
+  [/\b(ensena|ensename|muestra|ver|revisar)\b.*\b(encargo|material)\b/, () => { if (S.enc) { ir(2); decir('Este es el encargo.'); } else decir('No tengo ningún encargo.'); }],
+  [/^(copia|copiar|copialo)( el)?( texto| documento| resultado)?$/, () => { if (S.res) { copiar(S.res, 'Texto copiado.'); } else decir('Todavía no hay nada que copiar.'); }],
+  [/^(abre |abrir )?(los )?ajustes$/, () => ajustes()],
+  [/^(usa |pon |prueba |abre )?(con )?(el |un )?ejemplo$/, () => empezar(Object.assign({}, EJEMPLO))],
+  [/^(terminar?|hemos terminado|borra|borrar|termina y borra)( el| este)?( encargo| trabajo)?$/, () => { if (S.enc || S.charla.length) terminar(); else decir('No hay nada que borrar.'); }],
+  [/^(que recuerdas|que sabes de mi)$/, () => decir(aj.gustos.length ? 'Recuerdo esto: ' + aj.gustos.join('. ') + '.' : 'Todavía no me has pedido que recuerde nada.')],
+  [/^(ayuda|que puedes hacer|que sabes hacer)$/, () => decir(AYUDA)]
+];
+let usb = {};
+/** Un lector USB escribe cada código como si fuera un teclado, con Intro al final. */
+async function lectorUSB(t) {
+  const L = QR.juntar(t.toUpperCase(), usb); if (!L) return decir('Ese código no se ha leído bien. Pásalo otra vez.', () => {});
+  const van = Object.keys(L.t).length;
+  if (van < L.n) return decir('Código ' + van + ' de ' + L.n + '.', () => {});
+  usb = {};
+  try { recibir(await QR.decodificar(L)); } catch (e) { decir('Los códigos no se han leído bien. Vuelve a pasarlos.', () => {}); }
+}
+function orden(t, porVoz) {
+  if (/^\s*PM1 \d+ \d+ /i.test(t)) return lectorUSB(t);
+  callar(); yo.textContent = t; el.textContent = '';
+  const llano = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:]/g, '').replace(/^(oye |hola )?jarvis /, '').trim();
+  if (pendiente) {
+    const p = pendiente; pendiente = '';
+    if (/^(si|vale|envialo|sigue|adelante|no es|no lo es)\b/.test(llano)) { yo.textContent = p; return seguir(p); }
+    if (/^(no|dejalo|cancela|quitalo)\b/.test(llano)) return decir('De acuerdo, no lo envío. Dímelo sin ese dato.');
+  }
+  const g = t.match(/^(?:oye |hola )?(?:jarvis,? )?recuerda(?: siempre)? que (.+)$/i);
+  if (g) {
+    const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](g[1]);
+    if (s.length) return decir('Eso parece llevar un dato real, «' + s[0].texto + '», y lo que recuerdo se envía a la IA. No lo guardo.');
+    aj.gustos = aj.gustos.concat(g[1].replace(/\.$/, '')).slice(-20); guardar(localStorage, 'ia_ajustes', aj);
+    return decir('Apuntado. Lo tendré en cuenta en todos los documentos.');
+  }
+  if (llano.split(' ').length <= 8) for (const [re, f] of LOCALES) if (re.test(llano)) return f();
+  const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](t);
+  if (s.length) { pendiente = t; return decir('Un momento: «' + s[0].texto + '» parece un dato real. ¿Lo envío de todas formas?'); }
+  seguir(t);
+}
+function seguir(t) {
+  if (S.enc && !S.ok) {
+    S.enc.pide = [S.enc.pide, t].filter(Boolean).join('\n'); ir(2); yo.textContent = t;
+    return decir('Apuntado en las indicaciones. Lee el material y marca la casilla; no envío nada sin tu visto bueno.', () => {});
+  }
+  trabajar(t);
+}
+/** Una orden para la IA: puede acabar en pregunta, respuesta o documento ya repasado. */
+async function trabajar(t) {
+  if (trabajando) return;
+  if (!aj.claves[aj.ia]) { ajustes(); return decir('Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
+  const mio = ++turno, vivo = () => mio === turno, suelto = !S.enc;
+  trabajando = true; situar('Pensando'); bloquear(true);
+  const previa = S.charla.filter((x, i) => i || x.q === 'tu');
+  S.charla = S.charla.concat({ q: 'tu', t }).slice(-10); salvar();
+  const dichoAntes = suelto ? previa.concat({ t }).filter(x => x.q !== 'el').map(x => x.t).join('\n') : '';
+  const buenas = REVISION.marcas(suelto ? dichoAntes : origen() + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
+  try {
+    const r = await AGENTE.correr({
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto,
+      pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
+    }, (sis, txt) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, sis, txt, true), buenas, x => { if (vivo()) situar(x); }, vivo);
+    if (!vivo() || !r) return;
+    trabajando = false; S.pregunto = r.accion === 'preguntar';
+    if (r.accion === 'documento') {
+      if (suelto) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: dichoAntes };
+      S.ok = true; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); ir(3);
+    } else bloquear(false);
+    yo.textContent = t; decir(r.di);
+  } catch (e) {
+    if (!vivo()) return;
+    trabajando = false; manos = false; bloquear(false); decir(e.message, () => {});
+  }
+}
+function bloquear(si) { raiz.querySelectorAll('textarea,input,select,button').forEach(x => { if (si) { x.dataset.antes = x.disabled ? 1 : ''; x.disabled = true; } else if (x.dataset.antes !== undefined) x.disabled = !!x.dataset.antes; }); }
+
+function inicio() {
+  document.body.classList.remove('panel');
+  raiz.innerHTML = '<div class="atajos">' + '<button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button><button class="b sec" data-e>Ejemplo</button><button class="b sec" data-a>Ajustes</button></div>';
+  $('[data-l]').onclick = () => { VOZ.abrir(); ver('leer'); abrirCamara(); };
+  $('[data-p]').onclick = () => ver('pegar');
+  $('[data-e]').onclick = () => { VOZ.abrir(); empezar(Object.assign({}, EJEMPLO)); };
+  $('[data-a]').onclick = ajustes;
+  if (!el.textContent) el.textContent = S.charla.length ? '' : '¿En qué puedo ayudarte?';
+}
+const abrirCamara = () => { parar = QR.lector($('[data-cam]'), recibir); };
 
 function leerEncargo() {
   marco('<section class="bloque"><p style="margin-top:0">En el PC del trabajo, saca el encargo en códigos QR y léelos aquí.</p><div data-cam><button class="b azul" style="width:100%" data-abrir>Leer códigos con la cámara</button></div></section>' +
-    '<section class="bloque"><label class="et" for="peg">También puedes pegar un texto ya sin datos reales, o usar aquí un lector USB</label><textarea class="cj" id="peg"></textarea><div class="acciones"><button class="b sec" data-peg>Usar este texto</button><button class="b sec" data-ej>Probar con un ejemplo</button></div></section>', 'Encargos IA');
-  $('[data-abrir]').onclick = () => { parar = QR.lector($('[data-cam]'), recibir); };
+    '<section class="bloque"><label class="et" for="peg">También puedes pegar un texto ya sin datos reales, o usar aquí un lector USB</label><textarea class="cj" id="peg"></textarea><div class="acciones"><button class="b sec" data-peg>Usar este texto</button></div></section>', 'Leer un encargo', ['Volver', () => ver('')]);
+  $('[data-abrir]').onclick = abrirCamara;
   $('[data-peg]').onclick = () => pegado($('#peg').value);
-  $('[data-ej]').onclick = () => empezar(Object.assign({}, EJEMPLO));
+  if (vista === 'pegar') $('#peg').focus();
 }
 
 function revisar() {
@@ -134,8 +280,8 @@ function revisar() {
     '<label class="et" for="pid">Indicaciones</label><textarea class="cj" id="pid" placeholder="Por ejemplo: media página, tono formal">' + esc(e.pide) + '</textarea>' +
     '<label class="et" for="tex">Material que recibirá la IA</label><textarea class="cj alto" id="tex">' + esc(e.texto) + '</textarea><div data-sos></div>' +
     '<label class="casilla"><input type="checkbox" id="ok"' + (S.ok ? ' checked' : '') + '><span>Lo he leído entero y no lleva datos reales.</span></label>' +
-    '<div class="acciones"><button class="b azul" data-ia>' + (clave ? 'Pedir a ' + esc(IAS[aj.ia].nombre) : 'Conectar una IA') + '</button><button class="b sec" data-otra>Hacerlo con otra IA</button></div>' +
-    '<p class="nota" data-est role="status">«Hacerlo con otra IA» copia el encargo para que lo pegues en Claude, por ejemplo, y traigas aquí la respuesta.</p></section><div data-man></div>',
+    '<div class="acciones"><button class="b azul" data-ia>' + (clave ? 'Adelante, Jarvis' : 'Conectar una IA') + '</button><button class="b sec" data-otra>Hacerlo con otra IA</button></div>' +
+    '<p class="nota">' + (clave ? 'Jarvis enviará este texto a ' + esc(IAS[aj.ia].nombre) + '. ' : '') + '«Hacerlo con otra IA» copia el encargo para que lo pegues en Claude, por ejemplo, y traigas aquí la respuesta.</p></section><div data-man></div>',
     'Revisa el encargo', ['Dejar este encargo', terminar]);
   const sos = () => {
     const l = REVISION.sospechas([e.titulo, e.pide, e.texto].join('\n'));
@@ -149,38 +295,25 @@ function revisar() {
   const botones = () => { $('[data-ia]').disabled = !!clave && !S.ok; $('[data-otra]').disabled = !S.ok; };
   ['#tit', '#tip', '#pid', '#tex'].forEach(s => $(s).oninput = cambio);
   $('#ok').onchange = () => { S.ok = $('#ok').checked; botones(); salvar(); };
-  $('[data-ia]').onclick = () => clave ? pedir(peticion(), $('[data-ia]'), $('[data-est]')) : ajustes();
+  $('[data-ia]').onclick = () => { VOZ.abrir(); if (clave) { yo.textContent = ''; trabajar('Haz el encargo.'); } else ajustes(); };
   $('[data-otra]').onclick = () => { copiar(SISTEMA + '\n\n' + peticion(), 'Encargo copiado. Pégalo en la otra IA.'); manual(); };
   sos(); botones();
 }
 function manual() {
   $('[data-man]').innerHTML = '<section class="bloque"><label class="et" for="man">Pega aquí la respuesta de la otra IA</label><textarea class="cj alto" id="man"></textarea><div class="acciones"><button class="b azul" data-usar>Usar esta respuesta</button></div></section>';
-  $('[data-usar]').onclick = () => { if (!$('#man').value.trim()) return brindis('Pega primero la respuesta.', true); aceptar($('#man').value); ir(3); };
+  $('[data-usar]').onclick = () => { if (!$('#man').value.trim()) return brindis('Pega primero la respuesta.', true); S.cambios = []; aceptar($('#man').value); ir(3); };
 }
-async function pedir(texto, boton, estado) {
-  const mio = turno, rotulo = boton.textContent;
-  if (!texto.trim()) return;
-  boton.disabled = true; boton.textContent = 'Escribiendo…'; estado.textContent = 'Puede tardar un minuto. No cierres la página.';
-  raiz.querySelectorAll('textarea,input,select').forEach(x => { x.disabled = true; });
-  let r, fallo;
-  try { r = await IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, SISTEMA, texto); } catch (e) { fallo = e.message; }
-  if (mio !== turno) return;                       // se ha ido a otra pantalla o ha dejado el encargo
-  if (!fallo) { aceptar(r); return ir(3); }
-  raiz.querySelectorAll('textarea,input,select').forEach(x => { x.disabled = false; });
-  boton.disabled = false; boton.textContent = rotulo;
-  estado.innerHTML = '<span class="alerta mala" style="display:block">' + esc(fallo) + '</span>';
-}
-
 function resultado() {
   const buenas = REVISION.marcas(origen()), clave = aj.claves[aj.ia];
   marco('<section class="bloque"><div class="doc" data-doc></div><div data-com></div><details style="margin-top:14px"><summary>Corregir a mano</summary><textarea class="cj alto" id="res" aria-label="Resultado"></textarea></details>' +
     '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + '</div></section>' +
-    (clave ? '<section class="bloque"><label class="et" for="cam">¿Quieres que la IA cambie algo?</label><textarea class="cj" id="cam" placeholder="Por ejemplo: más corto y sin la conclusión"></textarea><div class="acciones"><button class="b sec" data-cam>Pedir cambios</button><button class="b sec" data-rep>Repetir desde cero</button></div><p class="nota" data-est role="status">No escribas datos reales aquí: esto también se envía a la IA.</p></section>' : ''),
+    (clave ? '<p class="nota">¿Quieres cambiar algo? Díselo a Jarvis: «más corto», «quita la conclusión»… Sin datos reales. <button class="volver" style="padding:0" data-rep>Repetir desde cero</button></p>' : ''),
     'Revisa el resultado', ['Volver al encargo', () => ir(2)]);
   const repaso = () => {
     $('[data-doc]').innerHTML = doc(S.res, buenas);
     const c = REVISION.comparar(buenas, S.res), li = l => l.map(x => '<code>' + esc(x) + '</code>').join(', ');
-    $('[data-com]').innerHTML = (S.avisos.length ? '<div class="alerta"><b>Dudas de la IA</b>' + S.avisos.map(esc).join('<br>') + '</div>' : '') +
+    $('[data-com]').innerHTML = (S.cambios.length ? '<div class="alerta buena"><b>Repaso de Jarvis</b>' + S.cambios.map(esc).join('<br>') + '</div>' : '') +
+      (S.avisos.length ? '<div class="alerta"><b>Dudas de la IA</b>' + S.avisos.map(esc).join('<br>') + '</div>' : '') +
       (c.nuevas.length ? '<div class="alerta mala"><b>Marcas que no estaban en el encargo</b>' + li(c.nuevas) + '. El PC del trabajo no sabrá qué poner ahí; corrígelas.</div>' : '') +
       (c.faltan.length ? '<div class="alerta"><b>No aparecen en el resultado</b>' + li(c.faltan) + '. Puede ser normal en un resumen; comprueba que no falte nada.</div>' : '') +
       (!c.nuevas.length && !c.faltan.length && buenas.size ? '<div class="alerta buena">Están todas las marcas del encargo. Comprueba también que los hechos sean correctos.</div>' : '');
@@ -189,13 +322,7 @@ function resultado() {
   const cop = () => copiar(S.res, 'Texto copiado.');
   $('[data-dev]').onclick = () => { if (!S.res.trim()) return brindis('El resultado está vacío.', true); if (S.enc.id) ir(4); else cop(); };
   if (S.enc.id) $('[data-cop]').onclick = cop;
-  if (clave) $('[data-rep]').onclick = () => pedir(peticion(), $('[data-rep]'), $('[data-est]'));
-  if (clave) $('[data-cam]').onclick = () => {
-    const c = $('#cam').value.trim(); if (!c) return brindis('Escribe qué quieres cambiar.', true);
-    const s = REVISION.sospechas(c);
-    if (s.length && $('[data-cam]').dataset.v !== c) { $('[data-cam]').dataset.v = c; $('[data-est]').innerHTML = '<span class="alerta" style="display:block">Esto parece un dato real: <code>' + s.map(x => esc(x.texto)).join('</code>, <code>') + '</code>. Quítalo, o pulsa otra vez si no lo es.</span>'; return; }
-    pedir(peticionCambios(c), $('[data-cam]'), $('[data-est]'));
-  };
+  if (clave) $('[data-rep]').onclick = () => { S.res = ''; yo.textContent = ''; trabajar('Haz el encargo otra vez desde cero, con otro enfoque.'); };
   repaso();
 }
 
@@ -213,18 +340,24 @@ async function devolver() {
 function terminar() {
   if (!confirm('Se borrará este encargo de aquí. ¿Seguimos?')) return;
   try { sessionStorage.removeItem('ia_encargo'); } catch (e) { /* nada guardado */ }
-  S = Object.assign({}, VACIO); pintar(); scrollTo(0, 0);
+  S = Object.assign({}, VACIO); vista = ''; yo.textContent = ''; el.textContent = ''; pendiente = ''; callar(); pintar(); scrollTo(0, 0);
 }
 
 function ajustes() {
-  turno++; if (parar) { parar(); parar = null; }
-  const paso = S.paso; S.paso = 0;
+  if (S.paso === 0) return;
+  turno++; trabajando = false; if (parar) { parar(); parar = null; }
+  const paso = pasoPrevio = S.paso; S.paso = 0;
   const volver = () => { S.paso = paso; pintar(); };
   marco('<section class="bloque"><label class="et" for="ia">IA</label><select class="cj" id="ia">' + Object.keys(IAS).map(k => '<option value="' + k + '"' + (k === aj.ia ? ' selected' : '') + '>' + esc(IAS[k].nombre) + '</option>').join('') + '</select>' +
     '<label class="et" for="mod">Modelo</label><select class="cj" id="mod">' + IAS[aj.ia].modelos.map(m => '<option value="' + m[0] + '"' + (m[0] === aj.modelo ? ' selected' : '') + '>' + esc(m[1]) + '</option>').join('') + '</select>' +
     '<label class="et" for="cla">Clave</label><input class="cj" id="cla" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(aj.claves[aj.ia] || '') + '">' +
     '<p class="nota">Se saca gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, con tu cuenta de Google. Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
-    '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></section>', 'Ajustes', ['Volver', volver]);
+    '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></section>' +
+    '<section class="bloque"><label class="casilla" style="margin-top:0"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Jarvis hable en voz alta</span></label>' +
+    '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
+  $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
+  raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
+  situar();
   const coger = () => { aj.ia = $('#ia').value; aj.modelo = $('#mod').value; };
   $('#ia').onchange = () => { aj.ia = $('#ia').value; aj.modelo = IAS[aj.ia].modelos[0][0]; S.paso = paso; ajustes(); };
   $('[data-bo]').onclick = () => { delete aj.claves[aj.ia]; guardar(localStorage, 'ia_ajustes', aj); $('#cla').value = ''; brindis('Clave borrada de este equipo.'); };
@@ -240,5 +373,7 @@ function ajustes() {
     est.innerHTML = t; $('[data-gu]').disabled = false;
   };
 }
+if (VOZ.pc) { caja.focus(); setInterval(() => fetch('/api/vivo').catch(() => {}), 20000); }
+ORBE.montar(document.getElementById('orbe'));
 pintar();
 })();
