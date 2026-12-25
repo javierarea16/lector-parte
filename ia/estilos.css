@@ -1,0 +1,29 @@
+/* Lo propio de Encargos IA; el resto sale de ../vehiculos/estilos.css */
+.cuerpo { max-width: 760px; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+.pasos { display: flex; gap: 6px; margin: 0 0 18px; padding: 0; list-style: none; }
+.pasos li { flex: 1; border-top: 3px solid var(--linea); padding-top: 7px; font-size: 12.5px; color: var(--dim); }
+.pasos li.hecho { border-color: var(--ok); }
+.pasos li.on { border-color: var(--acento); color: var(--txt); font-weight: 600; }
+.et { display: block; font-size: 13px; color: var(--dim); margin: 14px 0 6px; }
+.et:first-child { margin-top: 0; }
+.cj { width: 100%; background: var(--panel2); border: 1px solid var(--linea); border-radius: 10px; padding: 11px 12px; font-size: 16px; }
+textarea.cj { min-height: 110px; resize: vertical; line-height: 1.5; }
+textarea.alto { min-height: 260px; }
+.nota { color: var(--dim); font-size: 13.5px; margin: 10px 0 0; }
+.alerta { border: 1px solid #5b4720; background: #1b1508; border-radius: 10px; padding: 11px 13px; margin: 12px 0 0; font-size: 14px; }
+.alerta.mala { border-color: #5a2230; background: #1d0a10; }
+.alerta.buena { border-color: #1d5238; background: #08180f; }
+.alerta b { display: block; margin-bottom: 3px; }
+.alerta code { font: 600 13px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.casilla { display: flex; gap: 11px; align-items: flex-start; margin-top: 16px; }
+.casilla input { width: 22px; height: 22px; flex: 0 0 22px; accent-color: var(--acento); }
+.doc { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.doc h3, .doc h4 { margin: 18px 0 6px; line-height: 1.25; }
+.doc h3 { font-size: 19px; } .doc h4 { font-size: 16px; }
+.doc > :first-child { margin-top: 0; }
+.doc p { margin: 0 0 10px; } .doc ul, .doc ol { margin: 0 0 10px; padding-left: 22px; }
+.marca { background: #16234d; color: #a9c2ff; border-radius: 4px; padding: 1px 5px; font-size: .92em; white-space: nowrap; }
+.marca.rara { background: #4a1f2c; color: #ffb3c1; }
+.volver { background: none; border: 0; color: #7fa6ff; padding: 10px 0; }
+button:focus-visible, .cj:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+summary { cursor: pointer; padding: 4px 0; }
