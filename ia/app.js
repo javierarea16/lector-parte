@@ -22,6 +22,9 @@ const guardar = (alm, k, v) => { try { alm.setItem(k, JSON.stringify(v)); } catc
 const PRIMERA = Object.keys(IAS)[0];
 let aj = Object.assign({ habla: true, gustos: [], ia: PRIMERA, modelo: IAS[PRIMERA].modelos[0][0], claves: {} }, leer(localStorage, 'ia_ajustes', {}));
 if (!IAS[aj.ia]) aj.ia = PRIMERA;
+if (aj.serie !== 4) { if (aj.ia === PRIMERA) aj.modelo = IAS[PRIMERA].modelos[0][0]; aj.serie = 4; }          // al salir Gemini 4 se pasa a él una vez
+/** Hay con quién trabajar: la clave de Google o la IA instalada en este PC. */
+const conIA = () => LOCAL.lista || (aj.ia !== 'local' && !!aj.claves[aj.ia]), soloPC = () => aj.ia === 'local' || !aj.claves[aj.ia];
 if (!IAS[aj.ia].modelos.some(m => m[0] === aj.modelo)) aj.modelo = IAS[aj.ia].modelos[0][0];
 const VACIO = { paso: 1, enc: null, res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false };
 let vista = '';                                      // en el paso 1: '' esfera, 'leer' cámara, 'pegar' texto
@@ -180,18 +183,18 @@ const salirDeManejar = () => { objetivo = ''; if (apartado) { const p = apartado
 function verManejar() {
   marco('<section class="bloque"><label class="et" for="obj">Lo que voy a hacer</label><textarea class="cj" id="obj">' + esc(objetivo) + '</textarea>' +
     '<div class="acciones"><button class="b azul" data-txt>Empezar</button><button class="b sec" data-img>Empezar viendo la ventana</button></div>' +
-    '<p class="nota"><b>Empezar:</b> a la IA de Google le llegan los nombres de los botones y los textos de la ventana que use, con los DNI, teléfonos y nombres que reconozco tapados. No los reconozco todos.</p>' +
-    '<p class="nota"><b>Viendo la ventana:</b> le llega además una imagen, sin tapar nada. Acierta más en programas raros.</p>' +
+    (soloPC() ? '<p class="nota">Trabajará la IA de este PC: lo que vea no sale de aquí. Ver la ventana ayuda en programas raros, pero tarda más.</p>' : '<p class="nota"><b>Empezar:</b> a la IA de Google le llegan los nombres de los botones y los textos de la ventana que use, con los DNI, teléfonos y nombres que reconozco tapados. No los reconozco todos.</p>' +
+    '<p class="nota"><b>Viendo la ventana:</b> le llega además una imagen, sin tapar nada. Acierta más en programas raros.</p>') +
     '<div class="alerta">Cierra antes lo que lleve datos confidenciales. Pediré permiso para enviar, borrar, pagar o instalar. Para cortar, pulsa Esc.</div></section>', 'Manejar el ordenador', ['Dejarlo', salirDeManejar]);
   $('#obj').oninput = () => { objetivo = $('#obj').value; };
   $('[data-txt]').onclick = () => manejar(false); $('[data-img]').onclick = () => manejar(true);
 }
 async function manejar(imagen) {
   const o = objetivo.trim(); if (!o || trabajando) return;
-  if (!aj.claves[aj.ia]) { ajustes(); return decir('Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
+  if (!conIA()) { ajustes(); return decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : 'Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
   callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar('Manejando el ordenador'); bloquear(true);
   let r;
-  try { r = await CONTROL.correr({ objetivo: o, imagen, gustos: aj.gustos, pedir: (s, t, im) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, s, t, true, im), paso: t => { if (mio === turno) { el.textContent = t; } } }); }
+  try { r = await CONTROL.correr({ objetivo: o, imagen, dentro: soloPC(), gustos: aj.gustos, pedir: (s, t, im) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, s, t, true, im), paso: t => { if (mio === turno) { el.textContent = t; } } }); }
   catch (e) { r = { di: e.message, hecho: [] }; }
   if (mio !== turno) return;
   trabajando = false; bloquear(false); cuenta = r.hecho; seguirCon = r.pregunta ? o : '';
@@ -365,7 +368,7 @@ function seguir(t) {
 /** Una orden para la IA: puede acabar en pregunta, respuesta o documento ya repasado. */
 async function trabajar(t, delMaterial) {
   if (trabajando) return;
-  if (!aj.claves[aj.ia]) { ajustes(); return decir('Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
+  if (!conIA()) { ajustes(); return decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : 'Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
   const mio = ++turno, vivo = () => mio === turno, suelto = !S.enc;
   trabajando = true; situar('Pensando'); bloquear(true);
   const previa = S.charla.filter((x, i) => i || x.q === 'tu');
@@ -416,14 +419,14 @@ function leerEncargo() {
 }
 
 function revisar() {
-  const e = S.enc, clave = aj.claves[aj.ia];
+  const e = S.enc, clave = conIA();
   marco('<section class="bloque"><label class="et" for="tit">Título</label><input class="cj" id="tit" value="' + esc(e.titulo) + '">' +
     '<label class="et" for="tip">Qué quieres</label><select class="cj" id="tip">' + Object.keys(TIPOS).map(k => '<option value="' + k + '"' + (k === e.tipo ? ' selected' : '') + '>' + TIPOS[k][0] + '</option>').join('') + '</select>' +
     '<label class="et" for="pid">Indicaciones</label><textarea class="cj" id="pid" placeholder="Por ejemplo: media página, tono formal">' + esc(e.pide) + '</textarea>' +
     '<label class="et" for="tex">Material que recibirá la IA</label><textarea class="cj alto" id="tex">' + esc(e.texto) + '</textarea><div data-sos></div>' +
     '<label class="casilla"><input type="checkbox" id="ok"' + (S.ok ? ' checked' : '') + '><span>Lo he leído entero y no lleva datos reales.</span></label>' +
     '<div class="acciones"><button class="b azul" data-ia>' + (clave ? 'Adelante, Jarvis' : 'Conectar una IA') + '</button><button class="b sec" data-otra>Hacerlo con otra IA</button></div>' +
-    '<p class="nota">' + (clave ? 'Jarvis enviará este texto a ' + esc(IAS[aj.ia].nombre) + '. ' : '') + '«Hacerlo con otra IA» copia el encargo para que lo pegues en Claude, por ejemplo, y traigas aquí la respuesta.</p></section><div data-man></div>',
+    '<p class="nota">' + (clave ? (soloPC() ? 'Lo hará la IA de este PC, sin enviar nada. ' : 'Jarvis enviará este texto a ' + esc(IAS[aj.ia].nombre) + '. ') : '') + '«Hacerlo con otra IA» copia el encargo para que lo pegues en Claude, por ejemplo, y traigas aquí la respuesta.</p></section><div data-man></div>',
     'Revisa el encargo', ['Dejar este encargo', terminar]);
   const sos = () => {
     const l = REVISION.sospechas([e.titulo, e.pide, e.texto].join('\n'));
@@ -446,7 +449,7 @@ function manual() {
   $('[data-usar]').onclick = () => { if (!$('#man').value.trim()) return brindis('Pega primero la respuesta.', true); S.cambios = []; aceptar($('#man').value); ir(3); };
 }
 function resultado() {
-  const buenas = REVISION.marcas(origen()), clave = aj.claves[aj.ia];
+  const buenas = REVISION.marcas(origen()), clave = conIA();
   marco('<section class="bloque"><div class="doc" data-doc></div><div data-com></div><details style="margin-top:14px"><summary>Corregir a mano</summary><textarea class="cj alto" id="res" aria-label="Resultado"></textarea></details>' +
     '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + (VOZ.pc ? '<button class="b sec" data-word>Guardar en Word</button>' : '') + '</div></section>' +
     (clave ? '<p class="nota">¿Quieres cambiar algo? Díselo a Jarvis: «más corto», «quita la conclusión»… Sin datos reales. <button class="volver" style="padding:0" data-rep>Repetir desde cero</button></p>' : ''),
@@ -493,18 +496,19 @@ function ajustes() {
   const volver = () => { S.paso = paso; pintar(); };
   marco('<section class="bloque"><label class="et" for="ia">IA</label><select class="cj" id="ia">' + Object.keys(IAS).map(k => '<option value="' + k + '"' + (k === aj.ia ? ' selected' : '') + '>' + esc(IAS[k].nombre) + '</option>').join('') + '</select>' +
     '<label class="et" for="mod">Modelo</label><select class="cj" id="mod">' + IAS[aj.ia].modelos.map(m => '<option value="' + m[0] + '"' + (m[0] === aj.modelo ? ' selected' : '') + '>' + esc(m[1]) + '</option>').join('') + '</select>' +
-    '<label class="et" for="cla">Clave</label><input class="cj" id="cla" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(aj.claves[aj.ia] || '') + '">' +
+    (aj.ia === 'local' ? '<p class="nota">Todo se queda en este PC. Es menos inteligente que la de Google.</p>' : '') + '<div' + (aj.ia === 'local' ? ' hidden' : '') + '><label class="et" for="cla">Clave</label><input class="cj" id="cla" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(aj.claves[aj.ia] || '') + '">' +
     '<p class="nota">Se saca gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, con tu cuenta de Google. Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
-    '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></section>' +
+    '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></div></section>' +
     '<section class="bloque"><label class="casilla" style="margin-top:0"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Jarvis hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
     '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
   if (VOZ.pc) $('#muj').onchange = () => { aj.mujer = VOZ.mujer = $('#muj').checked; guardar(localStorage, 'ia_ajustes', aj); };
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
-  if (VOZ.pc) { const d = document.createElement('div'); $('.cuerpo').insertBefore(d, $('[data-atras]')); ajustesEquipo(d); }
+  if (VOZ.pc) { const d = document.createElement('div'); $('.cuerpo').insertBefore(d, $('[data-atras]')); ajustesEquipo(d);
+    const l = document.createElement('div'); $('.cuerpo').insertBefore(l, d); LOCAL.pintar(l, brindis); }
   situar();
   const coger = () => { aj.ia = $('#ia').value; aj.modelo = $('#mod').value; };
-  $('#ia').onchange = () => { aj.ia = $('#ia').value; aj.modelo = IAS[aj.ia].modelos[0][0]; S.paso = paso; ajustes(); };
+  $('#ia').onchange = () => { aj.ia = $('#ia').value; aj.modelo = IAS[aj.ia].modelos[0][0]; if (aj.ia === 'local' || aj.claves[aj.ia]) guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); };
   $('[data-bo]').onclick = () => { delete aj.claves[aj.ia]; guardar(localStorage, 'ia_ajustes', aj); $('#cla').value = ''; brindis('Clave borrada de este equipo.'); };
   $('[data-gu]').onclick = async () => {
     const c = $('#cla').value.trim(), est = $('[data-est]'), mio = turno;
@@ -512,7 +516,7 @@ function ajustes() {
     if (!/^[\x21-\x7e]+$/.test(c)) return brindis('Esa clave tiene caracteres raros. Cópiala otra vez.', true);
     coger(); $('[data-gu]').disabled = true; est.textContent = 'Probando…';
     let t;
-    try { await IAS[aj.ia].pedir(c, aj.modelo, 'Responde solo: OK', 'Prueba'); aj.claves[aj.ia] = c; guardar(localStorage, 'ia_ajustes', aj); t = '<span class="alerta buena" style="display:block">Funciona. Ya puedes volver.</span>'; }
+    try { await IAS[aj.ia].pedir(c, aj.modelo, 'Responde solo: OK', 'Prueba', false, '', true); aj.claves[aj.ia] = c; guardar(localStorage, 'ia_ajustes', aj); t = '<span class="alerta buena" style="display:block">Funciona. Ya puedes volver.</span>'; }
     catch (e) { t = '<span class="alerta mala" style="display:block">' + esc(e.message) + ' No se ha guardado.</span>'; }
     if (mio !== turno) return;
     est.innerHTML = t; $('[data-gu]').disabled = false;
@@ -520,6 +524,8 @@ function ajustes() {
 }
 VOZ.mujer = !!aj.mujer;
 if (VOZ.pc) { caja.focus(); setInterval(() => fetch('/api/vivo').catch(() => {}), 20000); }
+IAS.avisar = t => brindis(t);
+LOCAL.inicio.then(() => { if (LOCAL.lista && S.paso === 2 && !trabajando) pintar(); });
 ORBE.montar(document.getElementById('orbe'));
 pintar();
 })();

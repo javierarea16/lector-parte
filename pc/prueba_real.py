@@ -1,0 +1,44 @@
+"""En GitHub, solo en las ramas: sin nada simulado, la IA de este PC (la mediana, sin gráfica) maneja el Bloc de notas."""
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+URL = "http://127.0.0.1:47615"
+s = subprocess.Popen([str(Path("dist/Jarvis/Jarvis.exe").resolve()), "--servir"], env={**os.environ, "JARVIS_IA": "4B"})
+for _ in range(80):
+    try:
+        urllib.request.urlopen(URL + "/api/vivo", timeout=2)
+        break
+    except OSError:
+        time.sleep(.5)
+with sync_playwright() as p:
+    b = p.chromium.launch(channel="msedge")
+    g = b.new_page(viewport={"width": 1366, "height": 1500})
+    g.on("pageerror", lambda e: print("ERROR", e))
+    g.goto(URL + "/ia/")
+    g.fill("#orden", "ajustes")
+    g.press("#orden", "Enter")
+    g.select_option("#ia", "local")
+    g.click("[data-ia=instalar]")
+    g.wait_for_selector("text=Instalada: Qwen3.5 4B", timeout=300000)
+    g.screenshot(path="ajustes_local.png")
+    t = time.time()
+    g.fill("#orden", "maneja el ordenador para abrir Notepad y escribir una lista con los siete días de la semana")
+    g.press("#orden", "Enter")
+    g.click("[data-txt]")
+    try:
+        g.wait_for_selector("text=Lo que he hecho", timeout=600000)
+        g.wait_for_timeout(1500)
+    finally:
+        print("REAL: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
+        from PIL import ImageGrab
+        ImageGrab.grab().save("escritorio.png")
+    hecho = g.inner_text("#raiz").lower()
+    b.close()
+s.kill()
+sys.exit(0 if "domingo" in hecho or "lunes" in hecho else 1)

@@ -1,0 +1,264 @@
+"""La IA que corre dentro de este PC, con su tarjeta gráfica (llama.cpp + Qwen3.5). No envía nada a internet.
+
+El motor va con el programa. El modelo se descarga una sola vez, cuando la persona lo pide, y se comprueba por sha256."""
+import atexit
+import ctypes
+import hashlib
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HF = "https://huggingface.co/unsloth/Qwen3.5-%s-GGUF/resolve/main/"
+# tamaño: [(archivo, bytes, sha256), …]; el primero es el modelo y el segundo, lo que le permite ver imágenes
+MODELOS = {
+    "9B": [("Qwen3.5-9B-Q4_K_M.gguf", 5680522464, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
+           ("mmproj-F16.gguf", 918166080, "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f")],
+    "4B": [("Qwen3.5-4B-Q4_K_M.gguf", 2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
+           ("mmproj-F16.gguf", 672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")],
+    "0.8B": [("Qwen3.5-0.8B-Q4_K_M.gguf", 532517120, "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"),      # solo para las pruebas
+             ("mmproj-F16.gguf", 204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453")]}
+CONTEXTO, QUIETA = 12288, 600                      # palabras que caben, más o menos · segundos sin uso para soltar la gráfica
+OCULTO = 0x08000000 if sys.platform == "win32" else 0
+abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open       # lo local nunca pasa por un proxy
+
+
+class Error(Exception):
+    pass
+
+
+def grafica():
+    """→ (nombre, GB) de la NVIDIA con más memoria, o ('', 0)."""
+    exe = shutil.which("nvidia-smi") or r"C:\Windows\System32\nvidia-smi.exe"
+    try:
+        s = subprocess.run([exe, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15, creationflags=OCULTO).stdout
+        l = [x.rsplit(",", 1) for x in s.splitlines() if "," in x]
+        n, m = max(((a.strip(), float(b) / 1024) for a, b in l), key=lambda x: x[1])
+        return n, round(m, 1)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "", 0
+
+
+def memoria():
+    if sys.platform != "win32":
+        return round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1)
+
+    class M(ctypes.Structure):
+        _fields_ = [("n", ctypes.c_uint32), ("uso", ctypes.c_uint32)] + [("x%d" % i, ctypes.c_uint64) for i in range(7)]
+    m = M(n=ctypes.sizeof(M))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return round(m.x0 / 2**30, 1)
+
+
+def cual(vram, ram):
+    """El modelo más capaz que cabe entero en la gráfica; sin gráfica, el mediano si hay memoria de sobra."""
+    if vram >= 7.4:
+        return "9B"
+    if vram >= 3.5 or ram >= 15:
+        return "4B"
+    return ""
+
+
+def _atar(p):
+    """Si Jarvis se cierra de golpe, Windows cierra también el motor y suelta la gráfica."""
+    if sys.platform != "win32":
+        return None
+    k = ctypes.WinDLL("kernel32")
+    k.CreateJobObjectW.restype = ctypes.c_void_p
+    j = k.CreateJobObjectW(None, None)
+
+    class L(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_int64 * 2), ("flags", ctypes.c_uint32), ("b", ctypes.c_size_t * 2), ("c", ctypes.c_uint32), ("d", ctypes.c_size_t), ("e", ctypes.c_uint32 * 2),
+                    ("io", ctypes.c_uint64 * 6), ("m", ctypes.c_size_t * 4)]
+    x = L(flags=0x2000)
+    k.SetInformationJobObject(ctypes.c_void_p(j), 9, ctypes.byref(x), ctypes.sizeof(x))
+    k.AssignProcessToJobObject(ctypes.c_void_p(j), ctypes.c_void_p(int(p._handle)))
+    return j
+
+
+class Local:
+    def __init__(self, carpeta, motor):
+        self.base, self.motor = Path(carpeta) / "ia", Path(motor)
+        self.cerrojo, self.bajando, self.fallo, self.van, self.corta = threading.Lock(), False, "", 0, False
+        self.p, self.uso, self._pc = None, 0.0, None
+        atexit.register(self.parar)
+
+    @property
+    def pc(self):
+        if self._pc is None:
+            g, v = grafica()
+            m = memoria()
+            self._pc = {"grafica": g, "vram": v, "ram": m, "modelo": os.environ.get("JARVIS_IA") or cual(v, m)}
+        return self._pc
+
+    def _archivos(self):
+        m = self.pc["modelo"]
+        return [(self.base / m / n, t, sha, (HF % m) + n) for n, t, sha in MODELOS.get(m, [])]
+
+    @property
+    def lista(self):
+        a = self._archivos()
+        return bool(a) and not self.bajando and all(f.is_file() and f.stat().st_size == t for f, t, *_ in a)
+
+    def estado(self):
+        total = sum(x[1] for x in self._archivos())
+        return {**self.pc, "lista": self.lista, "bajando": self.bajando, "fallo": self.fallo, "total": total, "van": self.van}
+
+    # -------------------------------------------------------------- instalar
+    def instalar(self):
+        with self.cerrojo:
+            if self.bajando or self.lista:
+                return self.estado()
+            if not self.pc["modelo"]:
+                raise Error("Este PC no tiene memoria suficiente para una IA propia.")
+            self.base.mkdir(parents=True, exist_ok=True)
+            falta = sum(t for f, t, *_ in self._archivos() if not f.is_file())
+            if shutil.disk_usage(self.base).free < falta + 2 * 10**9:
+                raise Error("Falta sitio en el disco. Hacen falta %d GB libres." % (falta // 10**9 + 3))
+            self.bajando, self.fallo, self.van, self.corta = True, "", 0, False
+        threading.Thread(target=self._baja, daemon=True).start()
+        return self.estado()
+
+    def _baja(self):
+        try:
+            antes = 0
+            for f, t, sha, url in self._archivos():
+                if not (f.is_file() and f.stat().st_size == t):
+                    self._uno(f, t, sha, url, antes)
+                antes += t
+                self.van = antes
+        except Error as e:
+            self.fallo = str(e)
+        except OSError:
+            self.fallo = "Se ha cortado la descarga. Pulsa otra vez y seguirá por donde iba."
+        finally:
+            self.bajando = False
+
+    def _uno(self, f, t, sha, url, antes):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        parte = f.with_suffix(".parte")
+        h, n = hashlib.sha256(), 0
+        if parte.is_file():                          # sigue por donde iba
+            with open(parte, "rb") as fh:
+                while b := fh.read(1 << 22):
+                    h.update(b)
+                    n += len(b)
+                    self.van = antes + n
+        intentos = 0
+        while n < t:
+            try:
+                r = urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=%d-" % n} if n else {}), timeout=60)
+                if n and r.status != 206:
+                    h, n = hashlib.sha256(), 0
+                with r, open(parte, "ab" if n else "wb") as fh:
+                    while b := r.read(1 << 20):
+                        if self.corta:
+                            raise Error("Descarga parada.")
+                        fh.write(b)
+                        h.update(b)
+                        n += len(b)
+                        self.van, intentos = antes + n, 0
+            except OSError:
+                intentos += 1
+                if intentos > 5:
+                    raise
+                time.sleep(3 * intentos)
+        if n != t or h.hexdigest() != sha:
+            parte.unlink()
+            raise Error("El archivo descargado no es el esperado y lo he borrado. Prueba otra vez.")
+        os.replace(parte, f)
+
+    def cortar(self):
+        self.corta = True
+        return self.estado()
+
+    def quitar(self):
+        if self.bajando:
+            raise Error("Para antes la descarga.")
+        self.parar()
+        shutil.rmtree(self.base, ignore_errors=True)
+        self.van = 0
+        return self.estado()
+
+    # -------------------------------------------------------------- usar
+    def parar(self):
+        p, self.p = self.p, None
+        if p and p.poll() is None:
+            p.kill()
+            p.wait(10)
+
+    def _arranca(self):
+        if self.p and self.p.poll() is None:
+            return
+        m, v = (x[0] for x in self._archivos())
+        exe = self.motor / ("llama-server.exe" if sys.platform == "win32" else "llama-server")
+        if not exe.is_file():
+            raise Error("Falta el motor de la IA. Descomprime otra vez el zip entero.")
+        # el propio motor reparte entre gráfica y procesador lo que no quepa; si aun así falla, se le quita peso
+        for extra in ([], ["--no-mmproj-offload"], ["--no-mmproj-offload", "-ngl", "0"]):
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                puerto = s.getsockname()[1]
+            clave = secrets.token_hex(16)
+            # rutas relativas a la carpeta del modelo: así da igual que el usuario de Windows lleve acentos
+            with open(self.base / "motor.txt", "wb") as reg:
+                p = subprocess.Popen([str(exe), "-m", m.name, "--mmproj", v.name, "-c", str(CONTEXTO), "-np", "1", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--image-min-tokens", "1024",
+                                      "--reasoning", "off", "--no-webui", "--host", "127.0.0.1", "--port", str(puerto), *extra],
+                                     cwd=m.parent, env={**os.environ, "LLAMA_API_KEY": clave}, stdin=subprocess.DEVNULL, stdout=reg, stderr=reg, creationflags=OCULTO)
+            self._atado = _atar(p)
+            fin = time.monotonic() + 180
+            while p.poll() is None and time.monotonic() < fin:
+                try:
+                    if abrir("http://127.0.0.1:%d/health" % puerto, timeout=3).status == 200:
+                        self.p, self.url, self.clave = p, "http://127.0.0.1:%d" % puerto, clave
+                        threading.Thread(target=self._vigila, args=(p,), daemon=True).start()
+                        return
+                except OSError:
+                    time.sleep(.3)
+            if p.poll() is None:
+                p.kill()
+        raise Error("La IA de este PC no arranca. Actualiza el controlador de la gráfica y reinicia.")
+
+    def _vigila(self, p):
+        while p.poll() is None:
+            time.sleep(10)
+            if time.monotonic() - self.uso > QUIETA and self.cerrojo.acquire(blocking=False):
+                try:
+                    if self.p is p:
+                        self.parar()
+                finally:
+                    self.cerrojo.release()
+
+    def pedir(self, sistema, texto, en_json=False, imagen=""):
+        if not self.lista:
+            raise Error("La IA de este PC no está instalada.")
+        with self.cerrojo:
+            self.uso = time.monotonic() + QUIETA
+            try:
+                self._arranca()
+                partes = ([{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}}] if imagen else []) + [{"type": "text", "text": texto}]
+                d = {"messages": [{"role": "system", "content": sistema}, {"role": "user", "content": partes}], "max_tokens": 3000, "temperature": .3, "top_p": .9}
+                if en_json:
+                    d["response_format"] = {"type": "json_object"}
+                r = json.load(abrir(urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(d).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + self.clave}), timeout=600))
+            except urllib.error.HTTPError as e:
+                if b"context" in e.read():
+                    raise Error("Es demasiado texto para la IA de este PC. Usa la de Google o dale menos material.")
+                raise Error("La IA de este PC ha fallado. Prueba otra vez.")
+            except (OSError, ValueError):
+                self.parar()
+                raise Error("La IA de este PC se ha parado. Prueba otra vez.")
+            finally:
+                self.uso = time.monotonic()
+        c = r["choices"][0]
+        if c.get("finish_reason") == "length":
+            raise Error("La respuesta era demasiado larga y ha quedado cortada. Pide algo más breve.")
+        return (c["message"].get("content") or "").strip()

@@ -51,7 +51,7 @@ with sync_playwright() as p:
         x = cola.pop(0)
         r.fulfill(json={"candidates": [{"content": {"parts": [{"text": json.dumps(x(pedidas[-1]) if callable(x) else x)}]}}]}, headers={"access-control-allow-origin": "*"})
     g.route("https://generativelanguage.googleapis.com/**", ia)
-    g.evaluate("localStorage.setItem('ia_ajustes', JSON.stringify({claves: {gemini: 'X'}, habla: false}))")
+    g.evaluate("localStorage.setItem('ia_ajustes', JSON.stringify({claves: {gemini: 'X'}, habla: false, serie: 4}))")
     g.reload()
     campo = lambda t: int(re.search(r"^(\d+)\. (?:Document|Edit)", t, re.M)[1])
     cola += [{"hago": "Abro el Bloc de notas", "pasos": [{"a": "abrir", "nombre": "Notepad"}]},

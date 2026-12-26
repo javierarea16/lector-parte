@@ -11,7 +11,7 @@ permissions:
 jobs:
   exe:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,11 +25,18 @@ jobs:
         run: |
           mkdir tmp
           python pc/bajar_voz.py tmp voz
+          python pc/bajar_motor.py motor
 
       - name: Pruebas de archivos y programas
         run: |
           python pc/prueba_equipo.py
           python pc/prueba_reglas.py
+
+      - name: Prueba de la IA de este PC
+        run: python pc/prueba_local.py motor
+        timeout-minutes: 10
+        env:
+          PYTHONUTF8: "1"
 
       - name: Pruebas de manejo de ventanas
         run: python pc/prueba_control.py
@@ -40,7 +47,7 @@ jobs:
         run: |
           python pc/icono.py
           python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all sherpa_onnx --collect-all uiautomation --collect-submodules comtypes --hidden-import control --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx \
-            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "voz;voz" \
+            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "voz;voz" --add-data "motor;motor" \
             --add-data "vehiculos/estilos.css;vehiculos" --add-data "vehiculos/jsqr.js;vehiculos" --add-data "vehiculos/qrcode.js;vehiculos" \
             --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/jarvis.py
 
@@ -60,6 +67,13 @@ jobs:
       - name: Prueba con Edge, micrófono y ventana
         run: python pc/prueba_edge.py
         timeout-minutes: 8
+        env:
+          PYTHONUTF8: "1"
+
+      - name: La IA de verdad maneja el Bloc de notas
+        if: github.ref != 'refs/heads/main'
+        run: python pc/prueba_real.py
+        timeout-minutes: 18
         env:
           PYTHONUTF8: "1"
 

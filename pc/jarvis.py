@@ -1,7 +1,8 @@
 """Jarvis para Windows: abre la página «ia» en una ventana propia y reconoce la voz en este PC.
 
 La página se sirve solo a este ordenador (127.0.0.1). El sonido del micrófono se convierte aquí en texto
-sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA.
+sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA de Google. La IA de
+este PC (ia_local.py) no envía nada.
 
     Jarvis.exe                       abre el programa
     Jarvis.exe --servir              solo el servidor (pruebas)
@@ -22,16 +23,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import equipo
+import ia_local
 import reglas
 import voz_pc
 
-VERSION = "2.0"
+VERSION = "2.1"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
 CARPETA = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jarvis"
 CARPETAS_WEB = ("/ia/", "/web/", "/vehiculos/")
-MAX_SONIDO = 1_000_000
+MAX_SONIDO, MAX_IA = 1_000_000, 8_000_000
 
 ultimo_aviso = time.monotonic()
 cerrojo = threading.Lock()
@@ -40,6 +42,7 @@ voz = voz_pc.Voz(MODELO)
 control = None                       # se carga al usarlo
 pc = equipo.Equipo(CARPETA)
 eligiendo = threading.Lock()
+local = ia_local.Local(CARPETA, BASE / "motor")
 
 
 def orden_pc(d):
@@ -99,6 +102,16 @@ def orden_control(d):
     if que == "lanzar":
         return control.lanzar(str(d.get("nombre", "")))
     raise equipo.Error("No sé hacer eso.")
+
+
+def orden_ia(d):
+    """La IA que corre en este PC."""
+    que = str(d.get("que", ""))
+    if que == "pedir":
+        return {"texto": local.pedir(str(d.get("sistema", "")), str(d.get("texto", "")), bool(d.get("json")), str(d.get("imagen") or ""))}
+    if que in ("estado", "instalar", "cortar", "quitar"):
+        return getattr(local, que)()
+    raise ia_local.Error("No sé hacer eso.")
 
 
 def nuevo_oido():
@@ -178,17 +191,17 @@ class Servidor(SimpleHTTPRequestHandler):
         if not self.permitido():
             return
         n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_SONIDO:
+        if n > (MAX_IA if self.path == "/api/ia" else MAX_SONIDO):
             self.close_connection = True
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
-            if u.path in ("/api/pc", "/api/control"):
+            if u.path in ("/api/pc", "/api/control", "/api/ia"):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
-                    return self.json((orden_pc if u.path == "/api/pc" else orden_control)(json.loads(sonido)))
-                except (equipo.Error, reglas.Prohibido) as e:
+                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia}[u.path](json.loads(sonido)))
+                except (equipo.Error, reglas.Prohibido, ia_local.Error) as e:
                     return self.json({"error": str(e)}, 409)
             if u.path == "/api/voz/decir":
                 d = json.loads(sonido)
@@ -277,7 +290,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
@@ -286,6 +299,8 @@ def comprobar(wav):
             r = json.load(abrir(url + "/api/voz/" + clave, trozo))
             if r["fin"]:
                 break
+    if sys.platform == "win32":
+        assert (local.motor / "llama-server.exe").is_file()
     assert abrir(url + "/api/voz/decir", b'{"texto":"Hola"}').read(4) == b"RIFF"
     return r["texto"]
 

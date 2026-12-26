@@ -1,0 +1,48 @@
+"""En Windows: la IA de este PC, de la descarga a la respuesta, con el modelo más pequeño (en GitHub no hay gráfica)."""
+import base64
+import io
+import json
+import os
+import sys
+import tempfile
+import time
+
+os.environ["JARVIS_IA"] = "0.8B"
+from PIL import Image  # noqa: E402
+
+import ia_local  # noqa: E402
+
+assert [ia_local.cual(*x) for x in ((8, 16), (6, 16), (4, 8), (0, 16), (0, 8))] == ["9B", "4B", "4B", "4B", ""]
+d = os.path.join(tempfile.mkdtemp(), "Usuario ñandú")
+x = ia_local.Local(d, sys.argv[1])
+print(x.estado())
+x.instalar()
+time.sleep(2)
+x.cortar()                                             # cortar y seguir por donde iba
+while x.bajando:
+    time.sleep(.2)
+print("cortada:", x.fallo, x.van)
+x.instalar()
+while x.bajando:
+    time.sleep(.5)
+assert x.lista, x.fallo
+t = time.time()
+r = x.pedir('Responde solo con JSON: {"capital": "..."}', "¿Cuál es la capital de España?", True)
+print("texto: %.1f s" % (time.time() - t), r)
+assert "Madrid" in json.loads(r)["capital"]
+s = io.BytesIO()
+Image.new("RGB", (400, 300), (220, 20, 20)).save(s, "JPEG")
+t = time.time()
+r = x.pedir("Responde en una palabra.", "¿De qué color es la imagen?", False, base64.b64encode(s.getvalue()).decode())
+print("imagen: %.1f s" % (time.time() - t), r)
+assert "roj" in r.lower()
+try:
+    x.pedir("", "palabra " * 20000)
+    raise AssertionError("cabía")
+except ia_local.Error as e:
+    print("demasiado:", e)
+    assert "demasiado texto" in str(e)
+p = x.p
+x.quitar()
+assert p.poll() is not None and not x.lista
+print("IA de este PC: bien")
