@@ -8,6 +8,13 @@ INSTALAR
 
 Hace falta Windows 10 u 11 de 64 bits con Microsoft Edge o Google Chrome.
 
+LA IA DE ESTE PC
+Jarvis usa la IA de Google, que es la más inteligente. En Ajustes, "IA dentro de este PC", puedes instalar otra que corre en tu gráfica:
+- Jarvis mira tu gráfica y elige el tamaño: con 8 GB, Qwen3.5 9B (6,6 GB de descarga); con menos, Qwen3.5 4B (3,4 GB).
+- Entra sola cuando la de Google llega a su tope o no hay internet.
+- Si en "IA" eliges "La de este PC", nada de lo que hagas se envía a internet. Es menos inteligente: para lo difícil, la de Google.
+- La primera respuesta tarda más, porque carga la IA. Tras 10 minutos sin usarla, suelta la gráfica. Ten el portátil enchufado.
+
 CADA ENCARGO
 1. Lee los códigos de Gestión de servicios IA con la webcam ("Leer encargo") o con un lector USB que lea QR.
 2. Lee el material y marca la casilla. Nada se envía antes.
@@ -31,12 +38,13 @@ Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo
 - Puede equivocarse: míralo mientras trabaja. La clave gratis tiene un tope diario y una tarea larga puede gastarlo.
 
 QUÉ SALE A INTERNET
-- El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA de Google.
+- El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA de Google. Con la IA de este PC, no sale nada.
 - Cuando maneja el ordenador, lo que se ve en la ventana de delante y los títulos de las abiertas.
 - Tu voz se reconoce en este PC y no se guarda.
 - La clave se queda en tu usuario de Windows (AppData\Local\Jarvis). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
 
-LICENCIAS DE LA VOZ
+LICENCIAS
+Qwen3.5, de Alibaba, en la versión de Unsloth (Apache 2.0). llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
 Canary 180M Flash, de NVIDIA (CC BY 4.0). Voz "sharvard" de Piper, con el Sharvard Corpus de la Universidad de Edimburgo (CC BY 3.0).
 eSpeak NG (GPL 3): https://github.com/espeak-ng/espeak-ng. Silero VAD (MIT). sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx

@@ -17,11 +17,13 @@ d = os.path.join(tempfile.mkdtemp(), "Usuario ñandú")
 x = ia_local.Local(d, sys.argv[1])
 print(x.estado())
 x.instalar()
-time.sleep(2)
+while x.van < 50 << 20:
+    time.sleep(.02)
 x.cortar()                                             # cortar y seguir por donde iba
 while x.bajando:
     time.sleep(.2)
 print("cortada:", x.fallo, x.van)
+assert not x.lista and x.fallo
 x.instalar()
 while x.bajando:
     time.sleep(.5)

@@ -38,7 +38,11 @@ with sync_playwright() as p:
         print("REAL: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
         from PIL import ImageGrab
         ImageGrab.grab().save("escritorio.png")
-    hecho = g.inner_text("#raiz").lower()
+    import uiautomation as A
+    w = A.WindowControl(searchDepth=1, ClassName="Notepad")
+    c = w.EditControl() if w.EditControl().Exists(2) else w.DocumentControl()
+    hecho = c.GetValuePattern().Value.lower()
+    print("REAL en el Bloc de notas:", repr(hecho))
     b.close()
 s.kill()
-sys.exit(0 if "domingo" in hecho or "lunes" in hecho else 1)
+sys.exit(0 if hecho.count("domingo") == hecho.count("lunes") == 1 else 1)

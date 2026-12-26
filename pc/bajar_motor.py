@@ -8,7 +8,7 @@ import sys
 import urllib.request
 import zipfile
 
-VERSION, SHA = "b12939", ""
+VERSION, SHA = "b12939", "c12b1deb323c3ec7158d6c16184fcd701b7da2ec5ad1c7d929c50931d3c14edf"
 destino = sys.argv[1]
 b = urllib.request.urlopen("https://github.com/ggml-org/llama.cpp/releases/download/%s/llama-%s-bin-win-vulkan-x64.zip" % (VERSION, VERSION)).read()
 sha = hashlib.sha256(b).hexdigest()
