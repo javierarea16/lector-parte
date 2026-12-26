@@ -40,7 +40,7 @@ with sync_playwright() as p:
         ImageGrab.grab().save("escritorio.png")
     import uiautomation as A
     w = A.WindowControl(searchDepth=1, ClassName="Notepad")
-    c = w.EditControl() if w.EditControl().Exists(2) else w.DocumentControl()
+    c = w.EditControl(searchDepth=1) if w.EditControl(searchDepth=1).Exists(3) else w.DocumentControl()
     hecho = c.GetValuePattern().Value.lower()
     print("REAL en el Bloc de notas:", repr(hecho))
     b.close()
