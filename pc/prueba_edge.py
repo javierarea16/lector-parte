@@ -55,7 +55,7 @@ with sync_playwright() as p:
     g.reload()
     campo = lambda t: int(re.search(r"^(\d+)\. (?:Document|Edit)", t, re.M)[1])
     cola += [{"hago": "Abro el Bloc de notas", "pasos": [{"a": "abrir", "nombre": "Notepad"}]},
-             lambda t: {"hago": "Escribo", "pasos": [{"a": "escribir", "n": campo(t), "texto": "Hola, señor. ¿Qué tal?"}]},
+             lambda t: {"hago": "Escribo", "plan": ["Escribir", "Comprobar"], "voy": 1, "pasos": [{"a": "escribir", "n": campo(t), "texto": "Hola, señor. ¿Qué tal?"}]},
              lambda t: {"fin": True, "di": "Escrito." if "Hola, señor. ¿Qué tal?" in t else "NO SE VE"}]
     g.fill("#orden", "usa el ordenador para escribir un saludo")
     g.press("#orden", "Enter")

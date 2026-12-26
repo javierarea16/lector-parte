@@ -23,9 +23,10 @@ function sospechas(texto) {
   return [...vistas].map(([texto, que]) => ({ que, texto }));
 }
 /** Cambia por [dato tapado] lo que parece un dato real. Para lo que se lee en la pantalla del ordenador. */
+const DE_PROGRAMA = /^(?:(?:Text|Editor|Google|Chrome|Drive|Docs|Sheets|Microsoft|Edge|Word|Excel|Outlook|Office|Windows|Explorer|File|Mozilla|Firefox|Libre|Writer|Calc|Bloc|Notas|Explorador|Archivos|Panel|Control|Barra|Herramientas|Estado|Direcciones|Desplazamiento|Tareas|Libro|Hoja|Documento|Nuevo|Nueva|Guardar|Como|Abrir|Cerrar|Buscar|Pestaña|Ventana|Menú|Inicio|Insertar|Archivo|Configuración|Ajustes|Descargas|Documentos|Imágenes|Escritorio|Este|Equipo|de|del|la)(?: |$))+$/;
 function tapar(t) {
   if (!t) return t;
-  for (const s of sospechas(t).sort((a, b) => b.texto.length - a.texto.length)) t = t.split(s.texto).join('[dato tapado]');
+  for (const s of sospechas(t).filter(x => !DE_PROGRAMA.test(x.texto)).sort((a, b) => b.texto.length - a.texto.length)) t = t.split(s.texto).join('[dato tapado]');
   return t;
 }
 /** Lo dictado llega sin mayúsculas y con los números en letra: se busca de otra forma. */

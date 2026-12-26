@@ -11,20 +11,21 @@ async function pedir(u, body) { const r = await fetch(u, { method: 'POST', body 
 /** Mismo trato que SpeechRecognition, pero manda el sonido al programa que corre en este PC. */
 class Local {
   async start() {
-    let id = '', cola = Promise.resolve();
+    let id = '', nodo, antes = [], cola = Promise.resolve();
     try {
       this.flujo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       if (this.fuera) return this.cerrar();
       this.ctx = new AudioContext({ sampleRate: 16000 });
       await this.ctx.audioWorklet.addModule('micro.js');
+      nodo = new AudioWorkletNode(this.ctx, 'micro');
+      nodo.port.onmessage = e => antes.push(e.data);          // lo que se diga mientras arranca también cuenta
+      this.ctx.createMediaStreamSource(this.flujo).connect(nodo);
       id = (await pedir('/api/voz/nueva')).id;
       if (this.fuera) return this.cerrar();
     } catch (e) {
       this.cerrar(); if (this.fuera) return;
       this.onerror({ error: e.name === 'NotAllowedError' ? 'not-allowed' : e.name === 'NotFoundError' ? 'audio-capture' : 'local' }); return this.onend();
     }
-    const nodo = new AudioWorkletNode(this.ctx, 'micro');
-    this.ctx.createMediaStreamSource(this.flujo).connect(nodo);
     const mandar = (datos, fin) => { cola = cola.then(async () => {
       if (this.fuera || this.hecho) return;
       const r = await pedir('/api/voz/' + id + (fin ? '?fin=1' : ''), datos);
@@ -34,7 +35,7 @@ class Local {
       if (r.fin) this.acabar();
     }).catch(() => { if (!this.fuera && !this.hecho) { this.onerror({ error: 'local' }); this.acabar(); } }); };
     this.mandar = mandar;
-    nodo.port.onmessage = e => mandar(e.data, false);
+    antes.forEach(x => mandar(x, false)); nodo.port.onmessage = e => mandar(e.data, false);
   }
   cerrar() { if (this.flujo) this.flujo.getTracks().forEach(t => t.stop()); if (this.ctx && this.ctx.state !== 'closed') this.ctx.close(); }
   acabar() { if (this.hecho) return; this.hecho = true; this.cerrar(); this.onend(); }
