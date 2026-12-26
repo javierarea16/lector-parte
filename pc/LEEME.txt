@@ -27,4 +27,6 @@ QUÉ SALE A INTERNET
 - La clave se queda en tu usuario de Windows (AppData\Local\Jarvis). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
 
-Voz: NVIDIA Canary 180M Flash (CC-BY-4.0), Piper "sharvard" y Silero VAD, con sherpa-onnx (Apache 2.0).
+LICENCIAS DE LA VOZ
+Canary 180M Flash, de NVIDIA (CC BY 4.0). Voz "sharvard" de Piper, con el Sharvard Corpus de la Universidad de Edimburgo (CC BY 3.0).
+eSpeak NG (GPL 3): https://github.com/espeak-ng/espeak-ng. Silero VAD (MIT). sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx

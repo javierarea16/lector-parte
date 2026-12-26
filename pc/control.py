@@ -258,8 +258,10 @@ class Control:
         return {}
 
     def _vigila(self):
+        u32.GetAsyncKeyState(VK["esc"])                          # olvida lo pulsado antes de empezar
         while self.activo:
-            if u32.GetAsyncKeyState(VK["esc"]) & 0x8000 and time.monotonic() > self._mio:
+            # el bit bajo recoge también un toque tan corto que no coincide con ninguna mirada
+            if u32.GetAsyncKeyState(VK["esc"]) & 0x8001 and time.monotonic() > self._mio:
                 self.parado.set()
             time.sleep(.03)
 
@@ -429,7 +431,11 @@ class Control:
                 self._clic(punto, "clic")
                 time.sleep(.15)
                 if paso.get("borrar"):
-                    self._combina(("ctrl", "a"))
+                    if f and f["tipo"] == "Edit":                # Ctrl+A no funciona en todas las casillas de Windows
+                        self._combina(("ctrl", "inicio"))
+                        self._combina(("ctrl", "shift", "fin"))
+                    else:                                        # en una celda de Excel, Ctrl+Inicio cambiaría de celda
+                        self._combina(("ctrl", "a"))
             self._escribe(str(paso.get("texto", "")))
             if paso.get("enter"):
                 self._combina(("enter",))
