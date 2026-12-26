@@ -1,5 +1,6 @@
 """En GitHub: habla al programa compilado por un micrófono simulado y comprueba que la ventana se abre y se cierra bien."""
-import os
+import json
+import re
 import subprocess
 import time
 import urllib.request
@@ -30,19 +31,42 @@ def esperar(f, s=40):
 s = subprocess.Popen([EXE, "--servir"])
 assert esperar(vivo), "el servidor no arranca"
 with sync_playwright() as p:
-    b = p.chromium.launch(channel="msedge", args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
-                          "--use-file-for-fake-audio-capture=" + str(Path("voz.wav").resolve())])
+    b = p.chromium.launch(channel="msedge", args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required",
+                          "--use-file-for-fake-audio-capture=" + str(Path("orden.wav").resolve())])
     g = b.new_page(viewport={"width": 1366, "height": 768})
     errores = []
     g.on("pageerror", lambda e: errores.append(str(e)))
     g.goto(URL + "/ia/")
-    print("voces:", g.evaluate("new Promise(r=>setTimeout(()=>r(speechSynthesis.getVoices().map(v=>v.lang+' '+v.name+' '+v.localService).slice(0,40)),1500))"))
     g.click("#mic")
     g.wait_for_timeout(1200)
     g.screenshot(path="escuchando.png")
     g.wait_for_selector("#cla", timeout=40000)          # ha entendido «abre los ajustes»
     print("oído:", g.inner_text("#yo"))
     g.screenshot(path="ajustes.png")
+    # manejar el ordenador de principio a fin, con las respuestas de la IA simuladas y el Bloc de notas de verdad
+    cola, pedidas = [], []
+
+    def ia(r):
+        pedidas.append(r.request.post_data_json["contents"][0]["parts"][-1]["text"])
+        x = cola.pop(0)
+        r.fulfill(json={"candidates": [{"content": {"parts": [{"text": json.dumps(x(pedidas[-1]) if callable(x) else x)}]}}]}, headers={"access-control-allow-origin": "*"})
+    g.route("https://generativelanguage.googleapis.com/**", ia)
+    g.evaluate("localStorage.setItem('ia_ajustes', JSON.stringify({claves: {gemini: 'X'}, habla: false}))")
+    g.reload()
+    campo = lambda t: int(re.search(r"^(\d+)\. (?:Document|Edit)", t, re.M)[1])
+    cola += [{"hago": "Abro el Bloc de notas", "pasos": [{"a": "abrir", "nombre": "Notepad"}]},
+             lambda t: {"hago": "Escribo", "pasos": [{"a": "escribir", "n": campo(t), "texto": "Hola, señor. ¿Qué tal?"}]},
+             lambda t: {"fin": True, "di": "Escrito." if "Hola, señor. ¿Qué tal?" in t else "NO SE VE"}]
+    g.fill("#orden", "usa el ordenador para escribir un saludo")
+    g.press("#orden", "Enter")
+    g.click("[data-txt]")
+    try:
+        g.wait_for_function("/Escrito|NO SE VE|No |He |Windows/.test(document.getElementById('el').textContent) && document.querySelector('h1')?.textContent === 'Lo que he hecho'", timeout=60000)
+    finally:
+        print("dice:", g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
+        print(pedidas[-1][-1500:] if pedidas else "nada")
+        g.screenshot(path="manejar.png")
+    assert g.inner_text("#el") == "Escrito."
     assert not errores, errores
     b.close()
 s.kill()

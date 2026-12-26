@@ -27,4 +27,4 @@ QUÉ SALE A INTERNET
 - La clave se queda en tu usuario de Windows (AppData\Local\Jarvis). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
 
-La voz se reconoce con Vosk y su modelo pequeño de español (licencia Apache 2.0).
+Voz: NVIDIA Canary 180M Flash (CC-BY-4.0), Piper "sharvard" y Silero VAD, con sherpa-onnx (Apache 2.0).

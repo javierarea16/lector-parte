@@ -1,7 +1,7 @@
 """Jarvis para Windows: abre la página «ia» en una ventana propia y reconoce la voz en este PC.
 
 La página se sirve solo a este ordenador (127.0.0.1). El sonido del micrófono se convierte aquí en texto
-con Vosk, sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA.
+sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA.
 
     Jarvis.exe                       abre el programa
     Jarvis.exe --servir              solo el servidor (pruebas)
@@ -22,19 +22,22 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import equipo
+import reglas
+import voz_pc
 
-VERSION = "1.1"
+VERSION = "2.0"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-MODELO = BASE / "modelo_voz"
+MODELO = BASE / "voz"
 CARPETA = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jarvis"
 CARPETAS_WEB = ("/ia/", "/web/", "/vehiculos/")
 MAX_SONIDO = 1_000_000
 
 ultimo_aviso = time.monotonic()
 cerrojo = threading.Lock()
-oidos = {}                           # id -> [reconocedor, frases ya cerradas, última vez]
-modelo = None
+oidos = {}                           # id -> frase que se está oyendo
+voz = voz_pc.Voz(MODELO)
+control = None                       # se carga al usarlo
 pc = equipo.Equipo(CARPETA)
 eligiendo = threading.Lock()
 
@@ -76,42 +79,46 @@ def orden_pc(d):
     raise equipo.Error("No sé hacer eso.")
 
 
-def cargar_modelo():
-    global modelo
-    with cerrojo:
-        if modelo is None:
-            import vosk
-            vosk.SetLogLevel(-1)
-            modelo = vosk.Model(str(MODELO))
-    return modelo
+def orden_control(d):
+    """Manejar el ordenador. Los límites están en reglas.py y se comprueban en cada paso."""
+    global control
+    if sys.platform != "win32" and control is None:
+        raise equipo.Error("Eso solo funciona en Windows.")
+    if control is None:
+        import control as c
+        control = c.Control()
+    que = str(d.get("que", ""))
+    if que == "empezar":
+        return control.empezar(str(d.get("objetivo", "")), bool(d.get("imagen")))
+    if que == "mirar":
+        return control.mirar()
+    if que == "hacer":
+        return control.hacer(dict(d.get("paso") or {}), str(d.get("dice", "")))
+    if que == "terminar":
+        return control.terminar()
+    if que == "lanzar":
+        return control.lanzar(str(d.get("nombre", "")))
+    raise equipo.Error("No sé hacer eso.")
 
 
 def nuevo_oido():
-    import vosk
-    m = cargar_modelo()
     ahora, clave = time.monotonic(), uuid.uuid4().hex
+    f = voz.nuevo()
     with cerrojo:
-        for k in [k for k, v in oidos.items() if ahora - v[2] > 60]:
+        for k in [k for k, v in oidos.items() if ahora - v.vista > 60]:
             del oidos[k]
-        oidos[clave] = [vosk.KaldiRecognizer(m, 16000), "", ahora]
+        oidos[clave] = f
     return clave
 
 
 def oir(clave, sonido, fin):
-    """Añade sonido y devuelve lo entendido. «fin»: ha habido un silencio después de hablar."""
     with cerrojo:
-        o = oidos[clave]
-    r, o[2] = o[0], time.monotonic()
-    cerrada = bool(sonido) and r.AcceptWaveform(sonido)
-    if fin or cerrada:
-        o[1] = (o[1] + " " + json.loads(r.FinalResult() if fin else r.Result())["text"]).strip()
-        parcial = ""
-    else:
-        parcial = json.loads(r.PartialResult())["partial"]
-    if fin:
+        f = oidos[clave]
+    r = f.oir(sonido, fin)
+    if r["fin"]:
         with cerrojo:
             oidos.pop(clave, None)
-    return {"texto": (o[1] + " " + parcial).strip(), "fin": bool(fin or (cerrada and o[1]))}
+    return r
 
 
 class Servidor(SimpleHTTPRequestHandler):
@@ -176,13 +183,21 @@ class Servidor(SimpleHTTPRequestHandler):
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
-            if u.path == "/api/pc":
+            if u.path in ("/api/pc", "/api/control"):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
-                    return self.json(orden_pc(json.loads(sonido)))
-                except equipo.Error as e:
+                    return self.json((orden_pc if u.path == "/api/pc" else orden_control)(json.loads(sonido)))
+                except (equipo.Error, reglas.Prohibido) as e:
                     return self.json({"error": str(e)}, 409)
+            if u.path == "/api/voz/decir":
+                d = json.loads(sonido)
+                b = voz.decir(str(d.get("texto", "")), bool(d.get("mujer")))
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                return self.wfile.write(b)
             if u.path == "/api/voz/nueva":
                 return self.json({"id": nuevo_oido()})
             if u.path.startswith("/api/voz/"):
@@ -190,7 +205,9 @@ class Servidor(SimpleHTTPRequestHandler):
         except KeyError:
             return self.json({"error": "caducado"}, 410)
         except Exception as e:       # falta el modelo o no carga: la página lo dice y se puede seguir escribiendo
-            return self.json({"error": type(e).__name__}, 500)
+            if type(e).__name__ == "Parado":
+                return self.json({"error": "parado"}, 409)
+            return self.json({"error": "No he podido hacerlo (%s)." % type(e).__name__}, 500)
         self.send_error(404)
 
 
@@ -234,7 +251,8 @@ def abrir_ventana(direccion):
         return None
     CARPETA.mkdir(parents=True, exist_ok=True)
     return subprocess.Popen([str(exe), "--app=" + direccion, "--user-data-dir=" + str(CARPETA / "navegador"), "--start-maximized",
-                             "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+                             "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+                             "--disable-backgrounding-occluded-windows",
                              "--autoplay-policy=no-user-gesture-required"])
 
 
@@ -253,17 +271,23 @@ def esperar_cierre(ventana):
 
 def comprobar(wav):
     import docx, openpyxl, pypdf, tkinter  # noqa: E401,F401  (que estén dentro del .exe)
+    if sys.platform == "win32":
+        import control, uiautomation  # noqa: E401,F401
+        from PIL import ImageGrab  # noqa: F401
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2), "el wav debe ser 16 kHz, mono, 16 bits"
         while trozo := w.readframes(4000):
-            abrir(url + "/api/voz/" + clave, trozo).read()
-    return json.load(abrir(url + "/api/voz/" + clave + "?fin=1", b""))["texto"]
+            r = json.load(abrir(url + "/api/voz/" + clave, trozo))
+            if r["fin"]:
+                break
+    assert abrir(url + "/api/voz/decir", b'{"texto":"Hola"}').read(4) == b"RIFF"
+    return r["texto"]
 
 
 def aviso(texto):
@@ -273,12 +297,19 @@ def aviso(texto):
 
 
 def main():
+    if sys.platform == "win32":
+        import control as c
+        c.nitido()
+    salida = Path("comprobar.txt").resolve()
+    wav = str(Path(sys.argv[-1]).resolve())
+    if MODELO.is_dir():
+        os.chdir(MODELO)             # con rutas relativas da igual que la carpeta lleve acentos
     if "--comprobar" in sys.argv:
         try:
-            t, malo = "TEXTO: " + comprobar(sys.argv[-1]), 0
+            t, malo = "TEXTO: " + comprobar(wav), 0
         except Exception:
             t, malo = traceback.format_exc(), 1
-        Path("comprobar.txt").write_text(t, encoding="utf-8")
+        salida.write_text(t, encoding="utf-8")
         return malo
     servidor, puerto = arrancar()
     if "--servir" in sys.argv:
@@ -286,7 +317,7 @@ def main():
             time.sleep(3600)
         return 0
     if servidor:
-        threading.Thread(target=lambda: MODELO.is_dir() and cargar_modelo(), daemon=True).start()   # así la primera frase no espera
+        threading.Thread(target=lambda: MODELO.is_dir() and voz.preparar(), daemon=True).start()   # así la primera frase no espera
     ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
     if servidor:
         esperar_cierre(ventana)

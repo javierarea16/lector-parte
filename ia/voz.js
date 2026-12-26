@@ -23,14 +23,15 @@ class Local {
       this.cerrar(); if (this.fuera) return;
       this.onerror({ error: e.name === 'NotAllowedError' ? 'not-allowed' : e.name === 'NotFoundError' ? 'audio-capture' : 'local' }); return this.onend();
     }
-    const nodo = new AudioWorkletNode(this.ctx, 'micro'), empezo = Date.now(); let oido = false, ultimo = '';
+    const nodo = new AudioWorkletNode(this.ctx, 'micro');
     this.ctx.createMediaStreamSource(this.flujo).connect(nodo);
     const mandar = (datos, fin) => { cola = cola.then(async () => {
       if (this.fuera || this.hecho) return;
       const r = await pedir('/api/voz/' + id + (fin ? '?fin=1' : ''), datos);
       if (this.fuera) return;
-      if (r.texto && r.texto !== ultimo) { oido = true; ultimo = r.texto; this.onresult({ results: [[{ transcript: r.texto }]] }); }
-      if (r.fin && (oido || fin) || (!oido && Date.now() - empezo > 8000)) this.acabar();
+      if (r.habla && this.onvoz) this.onvoz();
+      if (r.texto) this.onresult({ results: [[{ transcript: r.texto }]] });
+      if (r.fin) this.acabar();
     }).catch(() => { if (!this.fuera && !this.hecho) { this.onerror({ error: 'local' }); this.acabar(); } }); };
     this.mandar = mandar;
     nodo.port.onmessage = e => mandar(e.data, false);
@@ -49,6 +50,7 @@ function oir(parcial, fin) {
   const r = rec = new Oido(); let dicho = '', error = '';
   r.lang = 'es-ES'; r.interimResults = true; r.continuous = false;
   r.onresult = e => { dicho = Array.from(e.results, x => x[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); parcial(dicho); };
+  r.onvoz = () => parcial(dicho);
   r.onerror = e => { error = ERRORES[e.error] || ''; };
   r.onend = () => { if (rec !== r) return; rec = null; fin(dicho, error); };
   try { r.start(); } catch (e) { rec = null; fin('', 'No he podido abrir el micrófono.'); }
@@ -61,7 +63,26 @@ function voz() {
   return v.sort((a, b) => p(b) - p(a))[0];
 }
 const decible = t => t.replace(/\[\[([A-Z_]+)_(\d+)\]\]/g, (_, a, n) => a.toLowerCase().replace(/_/g, ' ') + ' ' + n).replace(/^[-*]\s+/gm, '').replace(/[#*|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+/** Voz del programa de Windows: la frase siguiente se prepara mientras suena la anterior. */
+let sonando = null;
+async function hablarPC(texto, palabra, fin) {
+  callar();
+  const mio = turno, frases = decible(texto).match(/[^.!?:\n]+[.!?:]*/g) || [];
+  const pedirla = async t => { const r = await fetch('/api/voz/decir', { method: 'POST', body: JSON.stringify({ texto: t.trim(), mujer: api.mujer }) }); if (!r.ok) throw new Error(r.status); return URL.createObjectURL(await r.blob()); };
+  let sig = frases.length ? pedirla(frases[0]) : null; if (sig) sig.catch(() => {});
+  try {
+    for (let i = 0; i < frases.length; i++) {
+      const url = await sig; if (mio !== turno) return URL.revokeObjectURL(url);
+      if (i + 1 < frases.length) { sig = pedirla(frases[i + 1]); sig.catch(() => {}); }
+      const a = sonando = new Audio(url), pulso = setInterval(palabra, 230);
+      try { await new Promise((ok, mal) => { a.onended = a.onpause = ok; a.onerror = mal; a.play().catch(mal); }); } finally { clearInterval(pulso); URL.revokeObjectURL(url); }
+      if (mio !== turno) return;
+    }
+  } catch (e) { /* sin altavoces o sin modelo: se queda escrito */ }
+  if (mio === turno) fin();
+}
 function hablar(texto, palabra, fin) {
+  if (PC) return hablarPC(texto, palabra, fin);
   callar();
   const mio = turno, trozos = decible(texto).match(/[^.!?\n]+[.!?]*/g) || [], v = voz();   // por frases: algunos navegadores cortan los textos largos
   const listo = () => { if (mio === turno) fin(); };
@@ -76,10 +97,11 @@ function hablar(texto, palabra, fin) {
     tts.speak(u);
   })(0);
 }
-function callar() { turno++; if (tts) tts.cancel(); }
+function callar() { turno++; if (sonando) { sonando.pause(); sonando = null; } if (tts) tts.cancel(); }
 /** iPhone solo deja hablar después de un toque: se llama al tocar. */
 let abierta = false;
 function abrir() { if (!abierta && tts) { abierta = true; tts.speak(new SpeechSynthesisUtterance('')); } }
 if (tts) tts.getVoices();
-return { pc: PC, puedeOir: !!Oido, puedeHablar: !!tts, sinVoz: () => !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir };
+const api = { mujer: false, pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir };
+return api;
 })();

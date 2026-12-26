@@ -2,7 +2,7 @@ name: Crear Jarvis.exe
 
 on:
   push:
-    branches: [main, jarvis-pc]
+    branches: [main, jarvis-pc, jarvis-control]
     paths: ["pc/**", "ia/**", "web/qr.js", ".github/workflows/jarvis-exe.yml"]
 
 permissions:
@@ -19,44 +19,49 @@ jobs:
           python-version: "3.12"
 
       - name: Dependencias
-        run: python -m pip install vosk==0.3.45 python-docx openpyxl pypdf pyinstaller pillow playwright
+        run: python -m pip install sherpa-onnx==1.13.8 numpy uiautomation comtypes python-docx openpyxl pypdf pyinstaller pillow playwright
 
-      - name: Modelo de voz en español
-        shell: bash
+      - name: Modelos de voz (los comprobados, por sha256)
         run: |
-          curl -fsSL --retry 3 -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip
-          sha256sum m.zip
-          7z x m.zip > /dev/null && mv vosk-model-small-es-0.42 modelo_voz
+          mkdir tmp
+          python pc/bajar_voz.py tmp voz
 
       - name: Pruebas de archivos y programas
-        run: python pc/prueba_equipo.py
+        run: |
+          python pc/prueba_equipo.py
+          python pc/prueba_reglas.py
+
+      - name: Pruebas de manejo de ventanas
+        run: python pc/prueba_control.py
+        timeout-minutes: 5
 
       - name: Compilar
         shell: bash
         run: |
           python pc/icono.py
-          python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all vosk --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx \
-            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "modelo_voz;modelo_voz" \
+          python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all sherpa_onnx --collect-all uiautomation --collect-submodules comtypes --hidden-import control --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx \
+            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "voz;voz" \
             --add-data "vehiculos/estilos.css;vehiculos" --add-data "vehiculos/jsqr.js;vehiculos" --add-data "vehiculos/qrcode.js;vehiculos" \
             --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/jarvis.py
 
-      - name: Voz de prueba
-        shell: bash
-        run: |
-          choco install espeak-ng -y --no-progress > /dev/null || true
-          "/c/Program Files/eSpeak NG/espeak-ng.exe" -v es -s 135 -w v22.wav "abre los ajustes"
-          python pc/prueba_wav.py v22.wav voz.wav
-
-      - name: Comprobar el programa compilado
+      - name: Comprobar el programa compilado, en una carpeta con acentos
         shell: pwsh
         run: |
-          $p = Start-Process dist\Jarvis\Jarvis.exe -ArgumentList "--comprobar","$PWD\voz.wav" -PassThru
+          python pc/prueba_voz.py voz orden.wav "Abre los ajustes."
+          $d = "$PWD\Prueba ñandú"
+          New-Item -ItemType Directory $d | Out-Null
+          Copy-Item -Recurse dist\Jarvis $d
+          $p = Start-Process "$d\Jarvis\Jarvis.exe" -ArgumentList "--comprobar","$PWD\orden.wav" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "No termina" }
           Get-Content comprobar.txt -Encoding utf8
           if ($p.ExitCode -ne 0) { throw "Falla" }
+          if (-not (Select-String -Path comprobar.txt -Pattern "ajustes" -Quiet)) { throw "No ha entendido la frase" }
 
       - name: Prueba con Edge, micrófono y ventana
         run: python pc/prueba_edge.py
+        timeout-minutes: 8
+        env:
+          PYTHONUTF8: "1"
 
       - name: Empaquetar
         id: z

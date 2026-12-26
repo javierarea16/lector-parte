@@ -22,8 +22,9 @@ function abrir(t) {
 }
 const bloque = (n, t) => t ? n + '\n<<<\n' + t + '\n>>>\n\n' : '';
 /** c: { material, pide, titulo, doc, charla:[{q,t}], orden, gustos:[], yaPregunto }.  pedir(sistema, texto) → texto.  vivo() = nadie lo ha parado. */
-const EQUIPO = '\n- ordenador: si te pide algo de sus archivos o programas. Pon en "orden" una de estas frases, tal cual, con los huecos rellenos: ' +
-  '«busca X», «abre el N», «usa el N», «abre X» (programa), «crea la carpeta X», «mueve el N a la carpeta X», «copia el N a la carpeta X», «cambia el nombre del N a X», «guarda el documento», «deshaz». N es el número en la lista que ve la persona; tú no ves la lista, así que si no lo dice, busca primero.';
+const EQUIPO = '\n- ordenador: si basta con una de estas órdenes sencillas sobre sus archivos. Pon en "orden" una de estas frases, tal cual, con los huecos rellenos: ' +
+  '«busca X», «abre el N», «usa el N», «abre X» (programa), «crea la carpeta X», «mueve el N a la carpeta X», «copia el N a la carpeta X», «cambia el nombre del N a X», «guarda el documento», «deshaz». N es el número en la lista que ve la persona; tú no ves la lista, así que si no lo dice, busca primero.' +
+  '\n- manejar: si hay que usar programas o páginas web del ordenador: buscar algo en internet, rellenar, consultar, configurar. Pon en "objetivo" qué hay que conseguir, completo y claro, con todos los datos que ha dado la persona. Úsalo también cuando la respuesta dependa de información actual.';
 async function correr(c, pedir, buenas, paso, vivo) {
   const sis = BASE + (c.gustos.length ? '\n\nCosas que la persona te ha pedido recordar:\n- ' + c.gustos.join('\n- ') : '');
   const fondo = bloque('TÍTULO', c.titulo) + bloque('MATERIAL', c.material) + bloque('ENCARGO', c.pide);
@@ -35,6 +36,7 @@ async function correr(c, pedir, buenas, paso, vivo) {
   const r = abrir(crudo);
   if (!r) return { accion: 'responder', di: /^\s*[{[]/.test(crudo) ? 'No he entendido mi propia respuesta. Pídemelo otra vez.' : crudo.trim() };
   if (c.equipo && r.accion === 'ordenador' && typeof r.orden === 'string') return { accion: 'ordenador', orden: r.orden.trim() };
+  if (c.equipo && r.accion === 'manejar' && typeof r.objetivo === 'string' && r.objetivo.trim()) return { accion: 'manejar', objetivo: r.objetivo.trim() };
   if (r.accion !== 'documento' || typeof r.documento !== 'string' || !r.documento.trim()) return { accion: r.accion === 'preguntar' ? 'preguntar' : 'responder', di: String(r.di || 'No sé qué decirte. ¿Me lo pides de otra forma?') };
   let doc = REVISION.arreglar(r.documento, buenas), cambios = [], aviso = '';
   for (let n = 1; n < MAX; n++) {

@@ -1,4 +1,5 @@
-modelo_voz/
+voz/
+tmp/
 dist/
 build/
 __pycache__/

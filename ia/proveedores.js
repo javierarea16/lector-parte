@@ -21,7 +21,7 @@ function errorGemini(estado, datos) {
   if (/API_KEY_INVALID/.test(motivo) || estado === 401) return 'La clave no es válida. Cópiala otra vez en Ajustes.';
   if (estado === 403) return 'Google no deja usar esta clave. Revisa en Google AI Studio que esté activa.';
   if (estado === 404) return 'Ese modelo ya no está disponible. Elige otro en Ajustes.';
-  if (estado === 429) return 'Has llegado al límite gratuito de este modelo. Espera un poco, cambia de modelo en Ajustes o usa «Hacerlo con otra IA».';
+  if (estado === 429) return 'Has llegado al límite gratuito de hoy o de este minuto. Espera un poco o usa «Hacerlo con otra IA».';
   if (estado >= 500) return 'La IA está saturada ahora mismo. Prueba dentro de un minuto.';
   return 'La IA ha respondido con un error (' + estado + '). ' + (e.message || '');
 }
@@ -29,12 +29,22 @@ function errorGemini(estado, datos) {
 const gemini = {
   nombre: 'Gemini (Google)',
   modelos: [['gemini-3.8-flash', 'Gemini 3.8 Flash: escribe mejor'], ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite: más sencillo y rápido']],
-  async pedir(clave, modelo, sistema, texto, json) {
+  /** Si el modelo elegido ha gastado su límite gratuito, se sigue con el siguiente de la lista. */
+  async pedir(clave, modelo, sistema, texto, json, imagen) {
+    const orden = [modelo].concat(this.modelos.map(m => m[0]).filter(m => m !== modelo && !(this.agotados[m] > Date.now())));
+    for (const m of this.agotados[modelo] > Date.now() && orden.length > 1 ? orden.slice(1) : orden) {
+      try { return await this.uno(clave, m, sistema, texto, json, imagen); }
+      catch (e) { if (!e.limite) throw e; this.agotados[m] = Date.now() + 90000; var ultimo = e; }
+    }
+    throw ultimo;
+  },
+  agotados: {},
+  async uno(clave, modelo, sistema, texto, json, imagen) {
     const r = await llamar('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], generationConfig: json ? { responseMimeType: 'application/json' } : undefined })
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents: [{ role: 'user', parts: (imagen ? [{ inlineData: { mimeType: 'image/jpeg', data: imagen } }] : []).concat({ text: texto }) }], generationConfig: json ? { responseMimeType: 'application/json' } : undefined })
     });
-    if (!r.ok) throw new Error(errorGemini(r.estado, r.datos));
+    if (!r.ok) throw Object.assign(new Error(errorGemini(r.estado, r.datos)), { limite: r.estado === 429 });
     const c = (r.datos.candidates || [])[0];
     const t = c && c.content && (c.content.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
     if (!t) throw new Error('La IA no ha querido o no ha podido responder a este encargo. Prueba a pedirlo de otra forma.');
