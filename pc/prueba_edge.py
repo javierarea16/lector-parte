@@ -61,7 +61,8 @@ with sync_playwright() as p:
     g.press("#orden", "Enter")
     g.click("[data-txt]")
     try:
-        g.wait_for_function("/Escrito|NO SE VE|No |He |Windows/.test(document.getElementById('el').textContent) && document.querySelector('h1')?.textContent === 'Lo que he hecho'", timeout=60000)
+        g.wait_for_selector("text=Lo que he hecho", timeout=60000)      # wait_for_function no: la CSP no deja evaluar textos
+        g.wait_for_timeout(1500)
     finally:
         print("dice:", g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
         print(pedidas[-1][-1500:] if pedidas else "nada")
