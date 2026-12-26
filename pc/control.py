@@ -4,6 +4,7 @@ La IA propone pasos; aquí se comprueba cada uno con reglas.py, se pide permiso 
 trabaja hay un aviso siempre a la vista, y Esc o «Parar» lo cortan al momento."""
 import base64
 import ctypes
+import gc
 import io
 import json
 import os
@@ -145,6 +146,14 @@ class Aviso(threading.Thread):
         self.listo.wait(10)
 
     def run(self):
+        try:
+            self._ventana()
+        finally:
+            # si otro hilo soltara estos objetos, Tcl cerraría el programa entero
+            self.v = self.t = self.bp = self.bs = self.bn = None
+            gc.collect()
+
+    def _ventana(self):
         import tkinter as tk
         v = self.v = tk.Tk()
         v.overrideredirect(True)

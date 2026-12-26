@@ -1,4 +1,5 @@
 """En Windows: control.py con una ventana de prueba y el Bloc de notas."""
+import gc
 import subprocess
 import sys
 import threading
@@ -100,6 +101,12 @@ try:
     except control.Parado:
         bien("Esc para", True)
     bien("termina", c.terminar() == {"parado": True})
+    for i in range(4):                                       # varias tareas seguidas, y el aviso se cierra bien
+        c.empezar("otra %d" % i, False)
+        c.mirar()
+        c.terminar()
+        gc.collect()
+    bien("varias tareas seguidas", not c.aviso.is_alive() and c.aviso.v is None)
     print("programas:", [x[0] for x in c.apps()][:60])
     bien("no abre consolas", lanza(c.lanzar, "Windows PowerShell") and lanza(c.lanzar, "Command Prompt"))
 finally:

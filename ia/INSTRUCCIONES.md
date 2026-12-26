@@ -19,7 +19,7 @@ Sin clave, usa **Hacerlo con otra IA**: copia el encargo, lo pegas en Claude u o
 Se le habla con el micrófono o se le escribe: «más corto», «saca los códigos», «recuerda que…», «termina».
 
 ## Programa de Windows
-`pc/` lo convierte en `Jarvis.exe`: voz reconocida en el propio PC, archivos de carpetas elegidas y programas de una lista. Lo compila, lo prueba y lo publica `.github/workflows/jarvis-exe.yml`.
+`pc/` lo convierte en `Jarvis.exe`: voz reconocida en el propio PC, archivos de carpetas elegidas, programas de una lista y manejo del ordenador con permisos (`control.py`; lo que nunca puede hacer está en `reglas.py`). Lo compila, lo prueba y lo publica `.github/workflows/jarvis-exe.yml`.
 
 ## Para quien toque el código
 - `app.js`: pantallas y órdenes. `agente.js`: decide, redacta y repasa. `voz.js`: oír y hablar. `orbe.js`: la esfera.

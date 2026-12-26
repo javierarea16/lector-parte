@@ -10,7 +10,7 @@ PROHIBIDOS = {"cmd", "powershell", "powershell_ise", "pwsh", "windowsterminal", 
               "securityhealthhost", "sechealthui", "keepass", "keepassxc", "1password", "bitwarden", "dashlane", "protonpass", "diskpart", "python", "pythonw", "node"}
 NOMBRES_PROHIBIDOS = re.compile(r"\b(simbolo del sistema|command prompt|powershell|terminal|editor del registro|registry editor|administrador de tareas|task manager|"
                                 r"seguridad de windows|windows security|administracion de equipos|computer management|directiva de (grupo|seguridad)|programador de tareas|task scheduler|"
-                                r"git (bash|cmd)|wsl|ubuntu|keepass\w*|1password|bitwarden)\b")
+                                r"git (bash|cmd)|(anaconda|miniconda|miniforge) prompt|idle|python|wsl|ubuntu|keepass\w*|1password|bitwarden)\b")
 VENTANAS_PROHIBIDAS = re.compile(r"^(ejecutar|run|seguridad de windows|windows security|control de cuentas de usuario|user account control)$")
 CONFIDENCIALES = re.compile(r"\b(gestion ?(de )?servicios(ia)?|control ?(de )?accesos)\b")
 MENSAJES = re.compile(r"\b(whatsapp|telegram|signal|teams|outlook|thunderbird|gmail|correo|mail|messenger|slack|discord|instagram|facebook|twitter|linkedin|mensajes?)\b")

@@ -18,11 +18,21 @@ ARCHIVOS Y PROGRAMAS
 En Ajustes eliges las carpetas que puede usar y los programas o webs que puede abrir. Fuera de eso no ve nada.
 - "busca cuadrante", "abre el 2", "usa el 1", "guarda el documento"
 - "mueve el 2 a la carpeta Informes", "cambia el nombre del 3 a Novedades": pregunta antes, y "deshaz" lo revierte.
-- "abre" y el nombre de un programa de tu lista. Lo abre, pero no lo maneja por dentro.
+- "abre" y el nombre de un programa de tu lista.
 No borra ni pisa archivos. Los nombres y el contenido no se envían a la IA hasta que tú apruebas el texto.
+
+MANEJAR EL ORDENADOR
+Di "maneja el ordenador para..." y lo que quieres. Antes de empezar eliges qué ve la IA de Google:
+- Solo el texto de la ventana de delante: tapa DNI, teléfonos y correos, pero puede escaparse algún nombre.
+- También la imagen de la ventana: acierta más, pero va tal cual, sin tapar nada.
+Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo: "Parar" o la tecla Esc lo cortan.
+- Pide permiso antes de enviar, publicar, borrar, comprar, instalar, imprimir o cerrar.
+- No escribe contraseñas ni toca consolas, el registro, los avisos de seguridad, gestores de contraseñas, Gestión de servicios ni Control de Accesos.
+- Puede equivocarse: míralo mientras trabaja. La clave gratis tiene un tope diario y una tarea larga puede gastarlo.
 
 QUÉ SALE A INTERNET
 - El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA de Google.
+- Cuando maneja el ordenador, lo que se ve en la ventana de delante y los títulos de las abiertas.
 - Tu voz se reconoce en este PC y no se guarda.
 - La clave se queda en tu usuario de Windows (AppData\Local\Jarvis). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
