@@ -144,7 +144,7 @@ class Local:
 
     def estado(self):
         total = sum(x[1] for x in self._archivos())
-        return {**self.pc, "modelo": self.modelo, "mejor": self.pc["modelo"], "nombre": NOMBRES.get(self.modelo, ""), "opciones": [{"id": m, "nombre": NOMBRES[m], "peso": sum(x[1] for x in MODELOS[m]), "lista": self._entero(m)} for m in MODELOS if m != "0.8B"],
+        return {**self.pc, "modelo": self.modelo, "mejor": self.pc["modelo"], "nombre": NOMBRES.get(self.modelo, "").replace("-", " "), "opciones": [{"id": m, "nombre": NOMBRES[m].replace("-", " "), "peso": sum(x[1] for x in MODELOS[m]), "lista": self._entero(m)} for m in MODELOS if m != "0.8B"],
                 "lista": self.lista, "bajando": self.bajando, "fallo": self.fallo, "total": total, "van": self.van}
 
     # -------------------------------------------------------------- instalar
