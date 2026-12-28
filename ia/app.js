@@ -342,8 +342,21 @@ async function consultarMemoria(d) {
     brindis('Esa carpeta es privada: contesta la IA de este PC, y sigo con ella hasta que digas «termina».');
   }
   if (!r.trozos.length) return { di: 'En la memoria no encuentro nada sobre eso.' + (r.leyendo ? ' Todavía estoy leyendo archivos nuevos; prueba dentro de un rato.' : '') };
-  return { pedir, cortado: r.cortado, trozos: r.trozos.map(t => { const de = t.nombre + (t.donde ? ', ' + t.donde : ''); return { clave: t.ruta + '#' + t.n, titulo: t.carpeta + ' / ' + de, de, texto: t.texto }; }) };
+  return { pedir, cortado: r.cortado, trozos: r.trozos.map(trozo) };
 }
+const VACIAS = /^(cual|cuales|cuando|cuanto|cuanta|cuantos|cuantas|como|donde|quien|quienes|porque|para|sobre|tiene|tengo|tienen|esta|este|esto|estan|segun|dice|dime|sabes|puedes|puede|quiero|necesito|hazme|haz|hola|jarvis|desde|hasta|entre|todo|todos|toda|todas|algo|unos|unas|cada|dentro|memoria|archivos|carpeta|dias|cosas)$/;
+/** Antes de preguntar a la IA: ¿lo que pide está claramente en un trozo de la memoria que esa IA puede leer? Si no lo está, decide ella si busca. */
+async function adelantarMemoria(orden) {
+  const pal = [...new Set(sinTildes(orden).split(/[^a-z0-9]+/).filter(p => (p.length > 3 || /^\d+$/.test(p)) && !VACIAS.test(p)))].map(p => p.length > 6 ? p.slice(0, -2) : p.length > 4 ? p.slice(0, -1) : p);
+  if (pal.length < 2 || pal.length > 12) return null;
+  const pc = soloPC() || S.privado; let r;
+  try { r = await MEMORIA.orden({ que: 'consultar', buscar: orden, dentro: pc, tope: pc ? 5000 : 15000 }); } catch (e) { return null; }
+  const casa = t => { const x = sinTildes(t.carpeta + ' ' + t.nombre + ' ' + t.texto); return pal.filter(p => x.includes(p)).length; };
+  if (r.privadas.length || !r.trozos.some(t => casa(t) >= Math.max(2, Math.ceil(pal.length * .6)))) return null;
+  return r.trozos.map(trozo);
+}
+const sinTildes = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const trozo = t => { const de = t.nombre + (t.donde ? ', ' + t.donde : ''); return { clave: t.ruta + '#' + t.n, titulo: t.carpeta + ' / ' + de, de, texto: t.texto }; };
 const deDonde = l => !l || !l.length ? '' : ' Sale de ' + l.slice(0, 2).map(x => x.replace(/\.\w+(?=,|$)/, '').replace('pág.', 'página')).join(' y de ') + (l.length > 2 ? ', entre otros' : '') + '.';
 function verArchivos() {
   const l = archivos ? archivos.archivos : [];
@@ -465,7 +478,7 @@ async function trabajar(t, delMaterial) {
   const buenas = REVISION.marcas(suelto ? dichoAntes : origen() + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
   try {
     const r = await AGENTE.correr({
-      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria,
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adelantarMemoria,
       memoria: ficha && ficha.hay ? { carpetas: todo ? ficha.todas : ficha.carpetas, mas: !todo && ficha.todas.length > ficha.carpetas.length } : null,
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
     }, (sis, txt, nivel) => pedirIA(sis.replace(/Jarvis/g, nombre()), txt, true, '', nivel), buenas, x => { if (vivo()) situar(x); }, vivo);
