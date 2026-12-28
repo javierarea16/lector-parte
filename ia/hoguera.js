@@ -227,7 +227,7 @@ function pintaCampo(g, t, dt) {
 const luces = [0, 0, 0, 0];
 let N, I, hecho = '', colHecho = null, cuandoHecho = 0;               // las dos capas quietas y con qué se pintaron
 function capas(w, h, ahora) {
-  const ver = al > 130 && w > 420; N.style.display = I.style.display = ver ? '' : 'none'; if (!ver) return false;
+  const ver = al > 90 && h > 420; N.style.display = I.style.display = ver ? '' : 'none'; if (!ver) return false;
   const k = Math.min(devicePixelRatio || 1, 1.5), f = [w, h, k, cx, sy, al, JSON.stringify(campo)].join(), igual = f === hecho;
   if (igual && Math.max(...col.map((v, i) => Math.abs(v - colHecho[i]))) < .012) return true;
   if (igual && ahora - cuandoHecho < 140) return true; cuandoHecho = ahora; colHecho = col.slice();

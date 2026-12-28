@@ -138,3 +138,4 @@ body:not(.panel) .dicho.yo { min-height: 0; color: #ffd9b8; font-size: 18px; } b
 #campo button, #carpetas button { transition: opacity .35s, color .3s; } [data-modo=habla] #campo .td, [data-modo=escucha] #campo .td, [data-modo=escucha] #carpetas, [data-modo=escucha] #cielo { opacity: .12; } #cielo { transition: opacity .35s; }
 #version p { margin: 4px 0 9px; line-height: 1.25; } #version .b { width: 100%; } .m.uno { grid-template-columns: 1fr; margin-bottom: 9px; } [data-modo=habla] #campo .fg { opacity: 0; }
 @media (min-width: 1000px) { .panel .dicho.yo { margin-top: auto; } .panel .dicho.el { margin-top: 6px; } .panel .dicho:not(:empty) { background: radial-gradient(closest-side, rgba(8,5,9,.85) 60%, rgba(8,5,9,0)); padding: 4px 30px; } }
+[hidden] { display: none !important; }
