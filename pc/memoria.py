@@ -10,6 +10,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -374,6 +375,31 @@ def libre(p):
         k += 1
         d = p.with_name("%s (%d)%s" % (p.stem, k, p.suffix))
     return d
+
+
+def leer_suelto(nombre, flujo, largo):
+    """Un archivo soltado en la ventana, solo para leerlo: no se guarda en ningún sitio → {nombre, texto, cortado}."""
+    n = nombre_valido(nombre)
+    if largo > equipo.MAX_ARCHIVO:
+        raise Error("Ese archivo es demasiado grande para leerlo así. Guárdalo en la memoria y pregúntame por él.")
+    with tempfile.TemporaryDirectory(prefix="orion") as d:
+        p = Path(d) / n
+        with open(p, "wb") as f:
+            while largo > 0:
+                b = flujo.read(min(largo, 1 << 20))
+                if not b:
+                    raise Error("Se ha cortado la lectura.")
+                f.write(b)
+                largo -= len(b)
+        try:
+            t = "\n".join(x for _, x in trocear(p)).strip()
+        except Error as e:
+            raise Error({"no se busca dentro": "Solo sé leer Word, Excel, PDF, texto e imágenes.", "escaneado, sin texto": "Es un escaneado y no consigo leerlo.", "imagen sin texto": "No veo texto en esa imagen."}.get(str(e), str(e)))
+        except Exception:
+            raise Error("No he podido leer ese archivo. Puede estar dañado o tener contraseña.")
+    if not t:
+        raise Error("Ese archivo no tiene texto.")
+    return {"nombre": n, "texto": t[:equipo.MAX_TEXTO], "cortado": len(t) > equipo.MAX_TEXTO}
 
 
 def trocear(p):

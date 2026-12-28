@@ -121,7 +121,7 @@ function marco(html, titulo, atras) {
   const n = ['Leer', 'Revisar', 'Resultado', 'Devolver'];
   document.body.classList.add('panel');
   raiz.innerHTML = '<main class="cuerpo"><header class="cab"><div style="flex:1"><h1>' + titulo + '</h1></div></header>' +
-    (S.paso && !['archivos', 'manejar', 'cuenta', 'memoria', 'torre', 'lista'].includes(vista) ? '<ol class="pasos">' + n.map((x, i) => '<li class="' + (i + 1 < S.paso ? 'hecho' : i + 1 === S.paso ? 'on' : '') + '"' + (i + 1 === S.paso ? ' aria-current="step"' : '') + '>' + x + '</li>').join('') + '</ol>' : '') +
+    (S.paso && !['archivos', 'manejar', 'cuenta', 'memoria', 'torre', 'lista', 'ejemplos'].includes(vista) ? '<ol class="pasos">' + n.map((x, i) => '<li class="' + (i + 1 < S.paso ? 'hecho' : i + 1 === S.paso ? 'on' : '') + '"' + (i + 1 === S.paso ? ' aria-current="step"' : '') + '>' + x + '</li>').join('') + '</ol>' : '') +
     html + (atras ? '<button class="volver" data-atras>◀ ' + atras[0] + '</button>' : '') + '</main>';
   if (atras) $('[data-atras]').onclick = atras[1];
 }
@@ -131,7 +131,7 @@ function pintar() {
   if (S.paso === 1 && !vista) inicio(); else [null, leerEncargo, revisar, resultado, devolver][S.paso]();
   situar();
 }
-const ver = v => { if (S.enc && ['archivos', 'memoria', 'torre', 'lista'].includes(v) && !apartado) apartado = S.paso || pasoPrevio; vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
+const ver = v => { if (S.enc && ['archivos', 'memoria', 'torre', 'lista', 'ejemplos'].includes(v) && !apartado) apartado = S.paso || pasoPrevio; vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
 
 /* ---------- Orión: lo que dice, lo que oye y lo que hace ---------- */
 const yo = document.getElementById('yo'), el = document.getElementById('el'), sit = document.getElementById('situacion'), caja = document.getElementById('orden'), mic = document.getElementById('mic');
@@ -322,8 +322,8 @@ async function buscar(t) {
   archivos = r; if (S.paso === 0) S.paso = pasoPrevio; ver('archivos');
   decir(!r.total ? 'No encuentro nada con ese nombre.' : r.total === 1 ? 'He encontrado uno.' : 'He encontrado ' + r.total + '. Dime cuál, por ejemplo «usa el 1».');
 }
-async function usar(n) {
-  const r = await equipo({ que: 'leer', n });
+async function usar(n) { trabajarCon(await equipo({ que: 'leer', n })); }
+function trabajarCon(r) {
   if (S.res && !confirm('Se quitará el trabajo que tienes abierto. ¿Seguimos?')) return;
   empezar({ id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: r.texto });
   decir('He leído ' + r.nombre + (r.cortado ? ', pero es muy largo y solo tengo el principio' : '') + '. Todavía no ha salido de aquí. Tapa los datos reales antes de darme el visto bueno.', () => {});
@@ -431,7 +431,7 @@ const LOCALES = [
   [/^(usa |pon |prueba |abre )?(con )?(el |un )?ejemplo$/, () => empezar(Object.assign({}, EJEMPLO))],
   [/^(terminar?|hemos terminado|borra|borrar|termina y borra)( el| este)?( encargo| trabajo)?$/, () => { if (S.enc || S.charla.length) terminar(); else decir('No hay nada que borrar.'); }],
   [/^(que recuerdas|que sabes de mi)$/, () => decir(aj.gustos.length ? 'Recuerdo esto: ' + aj.gustos.join('. ') + '.' : 'Todavía no me has pedido que recuerde nada.')],
-  [/^(ayuda|que puedes hacer|que sabes hacer)$/, () => decir(AYUDA)]
+  [/^(ayuda|que puedes hacer|que sabes hacer|ejemplos)$/, () => { if (VOZ.pc) { verEjemplos(); decir('Toca uno y lo hago.'); } else decir(AYUDA); }]
 ];
 let usb = {};
 /** Un lector USB escribe cada código como si fuera un teclado, con Intro al final. */
@@ -533,10 +533,10 @@ function bloquear(si) { raiz.querySelectorAll('textarea,input,select,button').fo
 
 function inicio() {
   document.body.classList.remove('panel'); refrescarIA(); if (VOZ.pc) refrescarCielo();
-  raiz.innerHTML = '<div class="atajos">' + '<button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button>' + (VOZ.pc ? '<button class="b sec" data-m>Memoria</button>' : '<button class="b sec" data-e>Ejemplo</button>') + '<button class="b sec" data-a>Ajustes</button></div>';
+  raiz.innerHTML = '<div class="atajos">' + '<button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button>' + (VOZ.pc ? '<button class="b sec" data-m>Memoria</button><button class="b sec" data-j>Ejemplos</button>' : '<button class="b sec" data-e>Ejemplo</button>') + '<button class="b sec" data-a>Ajustes</button></div>';
   $('[data-l]').onclick = () => { VOZ.abrir(); ver('leer'); abrirCamara(); };
   $('[data-p]').onclick = () => ver('pegar');
-  if (VOZ.pc) $('[data-m]').onclick = () => { MEMORIA.busqueda = null; ver('memoria'); };
+  if (VOZ.pc) { $('[data-m]').onclick = () => { MEMORIA.busqueda = null; ver('memoria'); }; $('[data-j]').onclick = verEjemplos; }
   else $('[data-e]').onclick = () => { VOZ.abrir(); empezar(Object.assign({}, EJEMPLO)); };
   $('[data-a]').onclick = ajustes;
   ESCENA.propuestas(aj.propuestas || []);
@@ -544,7 +544,9 @@ function inicio() {
 }
 const abrirCamara = () => { parar = QR.lector($('[data-cam]'), recibir); };
 
+const verEjemplos = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('ejemplos'); };
 function leerEncargo() {
+  if (vista === 'ejemplos') { marco('<div data-to></div>', 'Qué me puedes pedir', ['Volver', salirApartado]); return CAMPO.pintarEjemplos($('[data-to]'), t => { VOZ.abrir(); if (!trabajando) orden(t); }); }
   if (vista === 'archivos') return verArchivos();
   if (vista === 'manejar') return verManejar();
   if (vista === 'memoria') return verMemoria();
@@ -582,6 +584,13 @@ function revisar() {
   $('#ok').onchange = () => { S.ok = $('#ok').checked; botones(); salvar(); };
   $('[data-ia]').onclick = () => { VOZ.abrir(); if (clave) { yo.textContent = ''; trabajar('Haz el encargo.', true); } else ajustes(); };
   $('[data-otra]').onclick = () => { copiar(SISTEMA + '\n\n' + peticion(), 'Encargo copiado. Pégalo en la otra IA.'); manual(); };
+  if (!e.id) {                                         // un documento suelto: lo más habitual, a un toque
+    const d = document.createElement('div'); d.className = 'chips'; d.style.margin = '8px 0 0';
+    d.innerHTML = [['Resumir', 'Resume el texto en pocas líneas y después da los puntos importantes en una lista.'], ['Explicar', 'Explica el texto con palabras sencillas, para quien no conoce el tema.'], ['Esquema', 'Haz un esquema del texto con títulos y listas.'], ['Mejorar', 'Mejora la redacción y la ortografía del texto sin cambiar lo que dice.'], ['Fechas y tareas', 'Saca en una tabla las fechas, los plazos y lo que hay que hacer, con quién lo hace si lo pone.']]
+      .map(x => '<button type="button" class="b sec mini" data-que="' + esc(x[1]) + '">' + x[0] + '</button>').join('');
+    d.onclick = x => { const q = x.target.dataset.que; if (q) { $('#pid').value = q; const ok = S.ok; cambio(); if (ok) { S.ok = $('#ok').checked = true; botones(); salvar(); } } };
+    $('#pid').after(d);
+  }
   sos(); botones();
 }
 function manual() {
@@ -598,7 +607,7 @@ function resultado() {
     $('[data-doc]').innerHTML = doc(S.res, buenas);
     const c = REVISION.comparar(buenas, S.res), li = l => l.map(x => '<code>' + esc(x) + '</code>').join(', ');
     $('[data-com]').innerHTML = (S.cambios.length ? '<div class="alerta buena"><b>Repaso de Orión</b>' + S.cambios.map(esc).join('<br>') + '</div>' : '') +
-      (S.avisos.length ? '<div class="alerta"><b>Dudas de la IA</b>' + S.avisos.map(esc).join('<br>') + '</div>' : '') +
+      (S.avisos.length ? '<div class="alerta"><b>Por comprobar</b>' + S.avisos.map(esc).join('<br>') + '</div>' : '') +
       (c.nuevas.length ? '<div class="alerta mala"><b>Marcas que no estaban en el encargo</b>' + li(c.nuevas) + '. El PC del trabajo no sabrá qué poner ahí; corrígelas.</div>' : '') +
       (c.faltan.length ? '<div class="alerta"><b>No aparecen en el resultado</b>' + li(c.faltan) + '. Puede ser normal en un resumen; comprueba que no falte nada.</div>' : '') +
       (!c.nuevas.length && !c.faltan.length && buenas.size ? '<div class="alerta buena">Están todas las marcas del encargo. Comprueba también que los hechos sean correctos.</div>' : '');
@@ -720,6 +729,14 @@ ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
   crear: enMemoria(async n => { const r = await MEMORIA.orden({ que: 'crear', nombre: n, ruta: '' }); MEMORIA.busqueda = null; MEMORIA.carpeta = r.nueva; ver('memoria'); }),
   soltar: enMemoria(async (ruta, l) => { let n = 0; for (const f of l) { brindis('Guardando ' + (n + 1) + ' de ' + l.length + ': ' + f.name); await MEMORIA.subir(ruta, f); n++; } if (n) brindis(n === 1 ? 'Guardado en la memoria.' : 'Guardados ' + n + ' archivos en la memoria.'); }) }); refrescarIA();
 if (VOZ.pc) {
+  // soltar un archivo en cualquier sitio que no sea la memoria: lo lee, sin guardarlo
+  const enOtro = e => e.defaultPrevented || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files') || document.querySelector('[data-mem]');
+  addEventListener('dragover', e => { if (!enOtro(e)) e.preventDefault(); });
+  addEventListener('drop', async e => {
+    if (enOtro(e)) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f || trabajando) return;
+    if (e.dataTransfer.files.length > 1) return decir('De uno en uno. Para guardar varios, suéltalos en una carpeta de la memoria.');
+    brindis('Leyendo ' + f.name + '…'); try { trabajarCon(await MEMORIA.leer(f)); } catch (x) { decir(x.message); }
+  });
   /* ---------- la torre, las rutinas, la voz, el móvil y la miniatura ---------- */
   CAMPO.rutinas = aj.rutinas || {}; CAMPO.guardar = () => { aj.rutinas = CAMPO.rutinas; guardar(localStorage, 'ia_ajustes', aj); };
   CAMPO.abrir = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('torre'); };

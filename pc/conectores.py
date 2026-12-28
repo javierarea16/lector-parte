@@ -126,7 +126,7 @@ class Conectores:
         try:
             return self.pedir(url, datos, cabeceras, plazo)
         except urllib.error.HTTPError as e:
-            raise Error(malo or "Ese servicio ha contestado con un error (%d)." % e.code) from None
+            raise Error("Ese servicio está saturado. Prueba más tarde." if e.code == 429 else malo or "Ese servicio ha contestado con un error (%d)." % e.code) from None
         except (OSError, ValueError):
             raise Error("No hay conexión con ese servicio.") from None
 

@@ -11,6 +11,7 @@ async function pedir(url, opciones) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'No he podido hacerlo.'); return j;
 }
 api.orden = d => pedir('/api/memoria', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+api.leer = f => pedir('/api/memoria/leer?nombre=' + encodeURIComponent(f.name), { headers: { 'Content-Type': 'application/octet-stream' }, body: f });
 api.subir = (carpeta, f) => pedir('/api/memoria/subir?carpeta=' + encodeURIComponent(carpeta) + '&nombre=' + encodeURIComponent(f.name), { headers: { 'Content-Type': 'application/octet-stream' }, body: f });
 
 /** Pinta la memoria en «donde». aviso(texto, mal) enseña un mensaje. */

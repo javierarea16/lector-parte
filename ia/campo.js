@@ -69,6 +69,28 @@ const YA = [
   [/^(?:borra|quita|olvida)(?: la)? rutina (.+)$/, m => { if (!api.rutinas[m[1]]) return 'No tengo esa rutina.'; delete api.rutinas[m[1]]; api.guardar(); return 'Olvidada.'; }],
   [/^(?:haz |pon |empieza |ejecuta )?(?:la )?(?:rutina|modo) (?:de )?(.+)$/, m => { const l = api.rutinas[m[1]]; if (!l) return /^\S*\s*rutina/.test(m[0]) ? 'No tengo ninguna rutina que se llame así.' : null; return api.correr(l); }]
 ];
+/* webs que se abren por su nombre, y buscar en ellas */
+const WEBS = { youtube: 'www.youtube.com', gmail: 'mail.google.com', correo: 'mail.google.com', google: 'www.google.com', maps: 'www.google.com/maps', 'google maps': 'www.google.com/maps', drive: 'drive.google.com', 'google drive': 'drive.google.com', calendar: 'calendar.google.com', 'google calendar': 'calendar.google.com', wikipedia: 'es.wikipedia.org', whatsapp: 'web.whatsapp.com', 'whatsapp web': 'web.whatsapp.com', telegram: 'web.telegram.org', twitch: 'www.twitch.tv', netflix: 'www.netflix.com', amazon: 'www.amazon.es', facebook: 'www.facebook.com', instagram: 'www.instagram.com', twitter: 'x.com', x: 'x.com', spotify: 'open.spotify.com', outlook: 'outlook.live.com', claude: 'claude.ai', chatgpt: 'chatgpt.com', gemini: 'gemini.google.com', notion: 'www.notion.so', marca: 'www.marca.com', aemet: 'www.aemet.es', boe: 'www.boe.es' };
+const BUSCA = { google: 'www.google.com/search?q=', internet: 'www.google.com/search?q=', youtube: 'www.youtube.com/results?search_query=', wikipedia: 'es.wikipedia.org/w/index.php?search=', maps: 'www.google.com/maps/search/', 'google maps': 'www.google.com/maps/search/', amazon: 'www.amazon.es/s?k=' };
+const web = async u => { await api.orden({ que: 'web', url: 'https://' + u }); };
+const SITIO = '(' + Object.keys(WEBS).sort((a, b) => b.length - a.length).join('|') + ')', DONDE = '(' + Object.keys(BUSCA).sort((a, b) => b.length - a.length).join('|') + ')';
+const quitaFin = (real, re) => { const m = re.exec(real); return m ? m[1].trim() : ''; };
+YA.push(
+  [re('(?:abre|abreme|ve a|entra en|pon)(?: el| la| mi)?(?: (?:web|pagina)(?: de)?)? ' + SITIO), async m => {
+    const r = await mandar('/api/pc', { que: 'programa', valor: m[1] }); if (!r.no) return 'Abro ' + r.nombre + '.'; await web(WEBS[m[1]]); return 'Abro ' + m[1][0].toUpperCase() + m[1].slice(1) + '.'; }],
+  [re('(?:busca|buscame|pon|ponme) en ' + DONDE + ' (.+)'), async (m, real) => { const q = quitaFin(real, new RegExp('^\\S+ en (?:google maps|\\S+) (.+)$', 'i')) || m[2]; await web(BUSCA[m[1]] + encodeURIComponent(q)); return 'Aquí lo tienes.'; }],
+  [re('(?:busca|buscame|pon|ponme) (.+) en ' + DONDE), async (m, real) => { const q = quitaFin(real, /^\S+ (.+) en (?:google maps|\S+)$/i) || m[1]; await web(BUSCA[m[2]] + encodeURIComponent(q)); return 'Aquí lo tienes.'; }]
+);
+/** Para pulsar y no tener que adivinar qué se le puede pedir. */
+const EJEMPLOS = [['Al instante', ['Pon el volumen al 30', 'Abre YouTube', 'Busca recetas de lentejas en internet', '¿Cómo está el ordenador?', '¿Qué ocupa más sitio?']],
+  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Noticias', 'Recuérdame en diez minutos que mire el horno', 'Vigila la carpeta Descargas']],
+  ['Tus papeles', ['Busca factura', 'Abre la memoria', 'Apunta que el martes viene el técnico', '¿Qué has hecho hoy?']],
+  ['Que trabaje él', ['Escribe una carta para pedir un presupuesto de pintura', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
+  ['Quién piensa', ['Usa Gemini', 'Alterna entre las tres', 'Trabaja sin internet', 'Aprende mi voz']]];
+api.pintarEjemplos = function (d, mandarla) {
+  d.innerHTML = EJEMPLOS.map(([t, l]) => '<section class="bloque"><p class="et">' + t + '</p><div class="chips">' + l.map(x => '<button type="button" class="b sec" data-ej>' + esc(x) + '</button>').join('') + '</div></section>').join('') + '<p class="nota">Puedes decirlo con tus palabras. También puedes soltar un Word, un PDF o una foto encima de la hoguera para que lo lea.</p>';
+  d.querySelectorAll('[data-ej]').forEach(b => { b.onclick = () => mandarla(b.textContent); });
+};
 const llano = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:«»"]/g, '').replace(/\s+/g, ' ').trim();
 /** → una promesa con lo que hay que decir ('' si nada), o null si la frase no es de estas. */
 api.ya = function (t) {

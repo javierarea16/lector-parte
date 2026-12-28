@@ -24,6 +24,8 @@ LA PANTALLA
 SIN ESPERAR A NINGUNA IA
 - "sube el volumen", "pon el volumen al 30", "pausa la música", "siguiente canción", "baja el brillo", "bloquea el PC", "enséñame el escritorio".
 - "¿qué hora es?", "¿cuánta batería queda?", "¿cómo está el ordenador?", "¿qué ocupa más sitio?". No borra nada: "libera espacio" abre la limpieza de Windows.
+- "abre YouTube", "abre Gmail", "busca recetas de lentejas en internet", "pon Paco de Lucía en YouTube".
+- "Ejemplos", en la pantalla principal, trae frases para pulsar.
 - Rutinas: "crea la rutina trabajo: abre Word, pon el volumen al 20". Luego, "rutina trabajo".
 
 LA TORRE: AVISOS Y VIGILANCIAS
@@ -106,6 +108,7 @@ CADA ENCARGO
 
 ARCHIVOS Y PROGRAMAS
 En Ajustes eliges las carpetas que puede usar y los programas o webs que puede abrir. Fuera de eso no ve nada.
+- Suelta un Word, un PDF o una foto encima de la hoguera: lo lee sin guardarlo, lo revisas y luego dices "resúmelo" o lo que quieras.
 - "busca cuadrante", "abre el 2", "usa el 1", "guarda el documento"
 - "mueve el 2 a la carpeta Informes", "cambia el nombre del 3 a Novedades": pregunta antes, y "deshaz" lo revierte.
 - "abre" y el nombre de un programa de tu lista.

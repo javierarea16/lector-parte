@@ -10,6 +10,7 @@ este PC (ia_local.py) no envía nada.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -195,6 +196,12 @@ def orden_campo(d):
         return {**av.vencidos(), "mensajes": fuera.recoger()}
     if que == "estado":
         return {**av.estado(), "conexiones": fuera.estado(), "voz": voz.quien.sabe}
+    if que == "web":
+        u = t("url")
+        if not re.fullmatch(r"https://[^\s\"'<>\\]{4,2000}", u):
+            raise equipo.Error("Esa dirección no vale.")
+        pc.abrir_con(u)
+        return {}
     if que == "hecho":
         return hechos.apuntar("pc", t("objetivo"), list(d.get("pasos") or []), bool(d.get("bien")))
     if que == "diario":
@@ -324,13 +331,15 @@ class Servidor(SimpleHTTPRequestHandler):
         if not self.permitido():
             return
         n = int(self.headers.get("Content-Length") or 0)
-        if urlsplit(self.path).path == "/api/memoria/subir" and self.headers.get("Origin"):
+        if urlsplit(self.path).path in ("/api/memoria/subir", "/api/memoria/leer") and self.headers.get("Origin"):
             q = parse_qs(urlsplit(self.path).query)
             try:
+                if urlsplit(self.path).path.endswith("/leer"):
+                    return self.json(memoria.leer_suelto(q.get("nombre", [""])[0], self.rfile, n))
                 return self.json(mem.recibir(q.get("carpeta", [""])[0], q.get("nombre", [""])[0], self.rfile, n))
             except (equipo.Error, OSError) as e:
                 self.close_connection = True                 # puede quedar parte del archivo sin leer
-                return self.json({"error": str(e) if isinstance(e, equipo.Error) else "No he podido guardar ese archivo."}, 409)
+                return self.json({"error": str(e) if isinstance(e, equipo.Error) else "No he podido con ese archivo."}, 409)
         if n > (MAX_IA if self.path in ("/api/ia", "/api/nube") else MAX_SONIDO):
             self.close_connection = True
             return self.send_error(413)

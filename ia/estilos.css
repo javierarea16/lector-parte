@@ -123,3 +123,4 @@ html, body { font-size: 17px; }
 #campo .fg i { display: none; }
 .prop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .prop p { grid-column: 1 / -1; margin: 4px 0 0; line-height: 1.2; } .prop .b { padding: 7px; }
 details[data-con] { border-top: 1px solid var(--linea); padding: 9px 0; } details[data-con] summary { min-height: 30px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips .b { width: auto; flex: 0 1 auto; text-align: left; }
