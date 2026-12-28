@@ -16,7 +16,7 @@ Jarvis usa la IA de Google, que es la más inteligente. En Ajustes, "IA dentro d
 - La primera respuesta tarda más, porque carga la IA. Tras 10 minutos sin usarla, suelta la gráfica. Ten el portátil enchufado.
 
 ESCUCHAR SIEMPRE
-El botón rojo de al lado del micrófono lo deja escuchando hasta que lo apagues. Apagado de fábrica.
+El botón de la oreja, al lado del micrófono, lo deja escuchando hasta que lo vuelvas a pulsar. Encendido se ve en rojo.
 - Solo hace caso si dices "Jarvis" al principio o al final: "Jarvis, abre Excel". Lo demás se tira, no se enseña ni se guarda.
 - Todo se transcribe en este PC. La orden que le das sí puede ir, escrita, a la IA de Google.
 - Si dices solo "Jarvis", contesta y te escucha 8 segundos. "Jarvis, para" lo corta aunque esté trabajando.

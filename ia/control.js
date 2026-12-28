@@ -76,7 +76,7 @@ async function correr(o) {
         if (marca && (escrito.has(marca) || v.controles.some(c => (c.valor || '').includes(String(p.texto).trim())))) q = { cambio: 'ese texto ya está escrito. No lo repitas: sigue con lo que falte o acaba' };
         else try { q = await llamar({ que: 'hacer', paso: p, dice }); }
         catch (e) { if (e.parado) throw e; q = { cambio: e.message }; }
-        if (q.hecho) { if (marca) escrito.add(marca); hecho.push(n + ': HECHO'); cuenta.push(n); continue; }
+        if (q.hecho) { if (marca) escrito.add(marca); hecho.push(n + ': HECHO'); cuenta.push(n); if (['abrir', 'web', 'ventana'].includes(p.a)) break; continue; }      // lo siguiente se decide viendo la ventana nueva
         hecho.push(n + ': ' + (q.rechazado ? 'NO HECHO, la persona ha dicho que no. No lo intentes de otra forma.' : 'NO HECHO, ' + q.cambio)); cuenta.push(n + (q.rechazado ? ' (no lo has permitido)' : ' (no se ha podido)')); bien = false;
         break;
       }
