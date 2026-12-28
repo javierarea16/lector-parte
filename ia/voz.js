@@ -42,6 +42,53 @@ class Local {
   stop() { if (this.mandar) { this.cerrar(); this.mandar(new ArrayBuffer(0), true); } else { this.abort(); this.onend(); } }
   abort() { this.fuera = true; this.cerrar(); }
 }
+/** Micrófono abierto hasta que se apaga (solo en el programa: todo se transcribe en este PC). Cada frase va a frase(texto, cuándo empezó).
+    Mientras atiende() sea false no se escucha: así no se oye a sí mismo. */
+let abierto = null;
+async function siempre(frase, atiende, voz, fallo) {
+  apagar();
+  const yo = abierto = { flujo: null, ctx: null }, vale = () => abierto === yo;
+  const cae = e => { if (!vale()) return; apagar(); fallo(e && e.name === 'NotAllowedError' ? ERRORES['not-allowed'] : e && e.name === 'NotFoundError' ? ERRORES['audio-capture'] : ERRORES.local); };
+  let id = '', antes = [], cola = Promise.resolve(), empezo = 0, sordo = false;
+  const cerrarYo = () => { if (yo.flujo) yo.flujo.getTracks().forEach(t => t.stop()); if (yo.ctx && yo.ctx.state !== 'closed') yo.ctx.close(); };
+  yo.cerrar = cerrarYo;
+  const mandar = datos => { cola = cola.then(async () => {
+    if (!vale()) return;
+    if (!id) id = (await pedir('/api/voz/nueva?siempre=1')).id;
+    let r; try { r = await pedir('/api/voz/' + id, datos); } catch (e) { if (e.message !== '410') throw e; id = ''; return; }      // el PC ha estado suspendido
+    if (!vale()) return;
+    if (r.habla) { if (!empezo) empezo = Date.now(); voz(); }
+    if (r.fin) { id = ''; const t0 = empezo; empezo = 0; if (r.texto && atiende()) frase(r.texto, t0); }
+  }).catch(cae); };
+  try {
+    yo.flujo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (!vale()) return cerrarYo();
+    yo.flujo.getTracks()[0].onended = () => cae({ name: 'NotFoundError' });
+    yo.ctx = new AudioContext({ sampleRate: 16000 });
+    await yo.ctx.audioWorklet.addModule('micro.js');
+    if (!vale()) return cerrarYo();
+    const nodo = new AudioWorkletNode(yo.ctx, 'micro');
+    nodo.port.onmessage = e => { if (atiende()) { sordo = false; mandar(e.data); } else if (!sordo) { sordo = true; cola = cola.then(() => { id = ''; empezo = 0; }); } };
+    yo.ctx.createMediaStreamSource(yo.flujo).connect(nodo);
+  } catch (e) { cae(e); }
+}
+function apagar() { const a = abierto; abierto = null; if (a && a.cerrar) a.cerrar(); }
+/** ¿Le hablan a él? → lo que han dicho sin el nombre ('' si solo lo han llamado) o null. Se compara por cómo suena. */
+const suena = s => s.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').replace(/^(?:ch|ll|y|g(?=[aeiou])|h|j)/, 'j').replace(/v/g, 'b').replace(/z|c(?=[ei])/g, 's').replace(/ck|qu|c/g, 'k').replace(/h/g, '').replace(/y/g, 'i').replace(/(.)\1/g, '$1');
+function lejos(a, b) {
+  let f = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const g = [i]; for (let j = 1; j <= b.length; j++) g[j] = Math.min(f[j] + 1, g[j - 1] + 1, f[j - 1] + (a[i - 1] !== b[j - 1])); f = g; }
+  return f[b.length];
+}
+function llamada(t, nombre) {
+  const p = t.trim().split(/\s+/), n = suena(nombre), es = s => { const x = suena(s); return x === n || (n.length > 4 && Math.abs(x.length - n.length) < 2 && x.slice(1, 3) === n.slice(1, 3) && lejos(x, n) < 2); };
+  const limpio = l => l.join(' ').replace(/^[\s,.;:¡!-]+|[\s,;:-]+$/g, '');
+  for (let i = 0; i < p.length; i++) for (const k of n.length > 5 ? [1, 2] : [1]) {                 // «Jar vis» también vale
+    const fin = i + k === p.length; if (i + k > p.length || (i > 2 && !fin) || !es(p.slice(i, i + k).join(''))) continue;
+    return fin && i ? (/^(oye|hola|eh|ey|hey|a ver|venga)[,.]?$/i.test(limpio(p.slice(0, i))) ? '' : limpio(p.slice(0, i))) : limpio(p.slice(i + k));
+  }
+  return null;
+}
 const Oido = PC ? Local : SR;
 const ERRORES = { 'not-allowed': 'No tengo permiso para usar el micrófono.', 'service-not-allowed': 'El dictado está apagado en este equipo. En el iPhone se activa en Ajustes, General, Teclado.', 'audio-capture': 'No encuentro ningún micrófono.', local: 'No funciona el reconocimiento de voz de este PC. Puedes escribirme.', network: 'El reconocimiento de voz no tiene conexión.' };
 
@@ -103,6 +150,6 @@ function callar() { turno++; if (sonando) { sonando.pause(); sonando = null; } i
 let abierta = false;
 function abrir() { if (!abierta && tts) { abierta = true; tts.speak(new SpeechSynthesisUtterance('')); } }
 if (tts) tts.getVoices();
-const api = { mujer: false, pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir };
+const api = { mujer: false, pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
 return api;
 })();

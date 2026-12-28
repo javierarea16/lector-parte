@@ -134,14 +134,41 @@ let trabajando = false, hablando = false, manos = false, pendiente = '';
 function situar(t) {
   const oye = VOZ.oyendo();
   ORBE.estado(oye ? 'escucha' : trabajando ? 'piensa' : hablando ? 'habla' : 'reposo');
-  sit.textContent = oye ? 'Te escucho' : trabajando ? t || sit.textContent || 'Pensando' : '';
+  sit.textContent = oye || llamado() ? 'Te escucho' : trabajando ? t || sit.textContent || 'Pensando' : VOZ.abierto() && !hablando ? 'Di «' + nombre() + '»' : '';
   mic.classList.toggle('on', oye); document.getElementById('manda').classList.toggle('parar', trabajando);
   document.getElementById('manda').setAttribute('aria-label', trabajando ? 'Parar' : 'Enviar');
+}
+/* ---------- escuchar siempre: solo en el programa de Windows ---------- */
+const nombre = () => aj.nombre || 'Jarvis';
+let ventana = 0;                                     // hasta cuándo se le puede hablar sin decir su nombre
+const llamado = () => VOZ.abierto() && !trabajando && !hablando && Date.now() < ventana;
+const abrirVentana = () => { ventana = Date.now() + 8000; situar(); setTimeout(situar, 8100); };
+function oirFrase(t, cuando) {
+  const suya = VOZ.llamada(t, nombre());
+  if (trabajando) { if (suya !== null && /^(para|parate|detente|calla|callate|basta|cancela)\b/i.test(suya.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) detener(); return; }
+  const vale = cuando && cuando < ventana;
+  if (suya === null && !vale) return;                // no va con él: se tira
+  const o = suya === null ? t : suya; ventana = 0;
+  if (o) { ORBE.golpe(); return orden(o, true); }
+  el.textContent = '¿Sí?'; hablando = true; situar();
+  const fin = () => { hablando = false; abrirVentana(); };
+  if (aj.habla) VOZ.hablar('¿Sí?', () => ORBE.golpe(), fin); else fin();
+}
+function escucharSiempre(si) {
+  const b = document.getElementById('siempre'); aj.siempre = si; guardar(localStorage, 'ia_ajustes', aj);
+  b.classList.toggle('on', si); b.setAttribute('aria-pressed', si); manos = false; VOZ.dejar();
+  if (!si) VOZ.apagar();
+  else VOZ.siempre(oirFrase, () => !hablando && !VOZ.oyendo(), () => { if (llamado()) ORBE.golpe(); }, e => { escucharSiempre(false); brindis(e, true); });
+  situar();
+}
+if (VOZ.pc) {
+  const b = document.getElementById('siempre'); b.hidden = false;
+  b.onclick = () => { VOZ.abrir(); const si = !VOZ.abierto(); escucharSiempre(si); brindis(si ? 'Escucho todo el rato, sin que salga de este PC. Solo hago caso si dices «' + nombre() + '»; esa orden sí puede ir a la IA de Google.' : 'Ya no escucho.'); };
 }
 function decir(t, luego) {
   el.textContent = t; S.charla = S.charla.concat({ q: 'el', t }).slice(-10); salvar();
   hablando = true; situar();
-  const fin = () => { hablando = false; situar(); if (luego) luego(); else if (manos) escuchar(); };
+  const fin = () => { hablando = false; situar(); if (luego) luego(); else if (manos) escuchar(); if (VOZ.abierto() && t.includes('?')) abrirVentana(); };
   if (aj.habla && VOZ.puedeHablar && !VOZ.sinVoz()) VOZ.hablar(t, () => ORBE.golpe(), fin);
   else { ORBE.golpe(); const mio = el.textContent; setTimeout(() => { if (el.textContent === mio) fin(); }, 1800); }
 }
@@ -159,6 +186,7 @@ function escuchar() {
 }
 mic.onclick = () => {
   VOZ.abrir();
+  if (VOZ.abierto()) { if (!trabajando) { callar(); abrirVentana(); } return; }
   if (VOZ.oyendo()) { manos = false; return VOZ.acabar(); }
   if (trabajando) return;
   manos = true; escuchar();
@@ -169,7 +197,7 @@ document.getElementById('barra').onsubmit = e => {
   const t = caja.value.trim(); if (!t) return;
   manos = false; VOZ.dejar(); caja.value = ''; orden(t);
 };
-function detener() { turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
+function detener() { if (trabajando && vista === 'manejar') CONTROL.llamar({ que: 'parar' }).catch(() => {}); turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
 
 /* ---------- archivos y programas: solo en el programa de Windows ---------- */
 let archivos = null, porHacer = null, objetivo = '', cuenta = [], seguirCon = '', tiempo = null;
@@ -333,6 +361,11 @@ function orden(t, porVoz) {
   if (/^\s*PM1 \d+ \d+ /i.test(t)) return lectorUSB(t);
   callar(); yo.textContent = t; el.textContent = '';
   const llano = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:]/g, '').replace(/^(oye |hola )?jarvis /, '').trim();
+  const ll = llano.match(/^(?:ahora )?(?:llamate|te llamas|te vas a llamar|quiero que te llames) ([a-z]+)$/);
+  if (ll && VOZ.pc) {
+    if (ll[1].length < 4) return decir('Ese nombre es muy corto y lo oiría por error. Dime uno de cuatro letras o más.');
+    aj.nombre = t.replace(/[.!\s]+$/, '').split(/\s+/).pop().replace(/^./, c => c.toUpperCase()); guardar(localStorage, 'ia_ajustes', aj); return decir('Hecho. Ahora me llamo ' + aj.nombre + '.');
+  }
   if (pendiente) {
     const p = pendiente; pendiente = '';
     if (/^(si|vale|envialo|sigue|adelante|no es|no lo es)\b/.test(llano)) { yo.textContent = p; return seguir(p); }
@@ -382,7 +415,7 @@ async function trabajar(t, delMaterial) {
     const r = await AGENTE.correr({
       titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial, redacta: !soloPC(),
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
-    }, (sis, txt, nivel) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, sis, txt, true, '', false, nivel), buenas, x => { if (vivo()) situar(x); }, vivo);
+    }, (sis, txt, nivel) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, sis.replace(/Jarvis/g, nombre()), txt, true, '', false, nivel), buenas, x => { if (vivo()) situar(x); }, vivo);
     if (!vivo() || !r) return;
     trabajando = false; S.pregunto = r.accion === 'preguntar';
     if (r.accion === 'manejar') { bloquear(false); yo.textContent = t; return proponerManejo(r.objetivo); }
@@ -530,6 +563,7 @@ VOZ.mujer = !!aj.mujer;
 if (VOZ.pc) { caja.focus(); setInterval(() => fetch('/api/vivo').catch(() => {}), 20000); }
 IAS.avisar = t => brindis(t);
 LOCAL.inicio.then(() => { if (LOCAL.lista && S.paso === 2 && !trabajando) pintar(); });
+if (VOZ.pc && aj.siempre) escucharSiempre(true);
 ORBE.montar(document.getElementById('orbe'));
 pintar();
 })();

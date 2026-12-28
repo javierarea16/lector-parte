@@ -20,6 +20,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(channel="msedge")
     g = b.new_page(viewport={"width": 1366, "height": 1500})
     g.on("pageerror", lambda e: print("ERROR", e))
+    subprocess.run(["taskkill", "/F", "/IM", "notepad.exe"], capture_output=True)      # el de la prueba anterior
     g.goto(URL + "/ia/")
     g.fill("#orden", "ajustes")
     g.press("#orden", "Enter")

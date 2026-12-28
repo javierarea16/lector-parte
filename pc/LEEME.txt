@@ -15,6 +15,17 @@ Jarvis usa la IA de Google, que es la más inteligente. En Ajustes, "IA dentro d
 - Si en "IA" eliges "La de este PC", nada de lo que hagas se envía a internet. Es menos inteligente: para lo difícil, la de Google.
 - La primera respuesta tarda más, porque carga la IA. Tras 10 minutos sin usarla, suelta la gráfica. Ten el portátil enchufado.
 
+ESCUCHAR SIEMPRE
+El botón rojo de al lado del micrófono lo deja escuchando hasta que lo apagues. Apagado de fábrica.
+- Solo hace caso si dices "Jarvis" al principio o al final: "Jarvis, abre Excel". Lo demás se tira, no se enseña ni se guarda.
+- Todo se transcribe en este PC. La orden que le das sí puede ir, escrita, a la IA de Google.
+- Si dices solo "Jarvis", contesta y te escucha 8 segundos. "Jarvis, para" lo corta aunque esté trabajando.
+- Para cambiarle el nombre: "llámate Nova".
+
+VELOCIDAD
+En Ajustes, "Modelo": Automático usa una IA rápida para lo fácil y la más lista para planear y redactar. "Siempre el más listo" tarda bastante más.
+Al acabar una tarea en el ordenador dice cuánto ha tardado la IA y cuánto el PC.
+
 CADA ENCARGO
 1. Lee los códigos de Gestión de servicios IA con la webcam ("Leer encargo") o con un lector USB que lea QR.
 2. Lee el material y marca la casilla. Nada se envía antes.

@@ -99,6 +99,9 @@ def orden_control(d):
         return control.hacer(dict(d.get("paso") or {}), str(d.get("dice", "")))
     if que == "terminar":
         return control.terminar()
+    if que == "parar":
+        control.parado.set()
+        return {}
     if que == "lanzar":
         return control.lanzar(str(d.get("nombre", "")))
     raise equipo.Error("No sé hacer eso.")
@@ -114,9 +117,9 @@ def orden_ia(d):
     raise ia_local.Error("No sé hacer eso.")
 
 
-def nuevo_oido():
+def nuevo_oido(siempre=False):
     ahora, clave = time.monotonic(), uuid.uuid4().hex
-    f = voz.nuevo()
+    f = voz.nuevo(siempre)
     with cerrojo:
         for k in [k for k, v in oidos.items() if ahora - v.vista > 60]:
             del oidos[k]
@@ -212,7 +215,7 @@ class Servidor(SimpleHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(b)
             if u.path == "/api/voz/nueva":
-                return self.json({"id": nuevo_oido()})
+                return self.json({"id": nuevo_oido(u.query == "siempre=1")})
             if u.path.startswith("/api/voz/"):
                 return self.json(oir(u.path.rsplit("/", 1)[1], sonido, u.query == "fin=1"))
         except KeyError:

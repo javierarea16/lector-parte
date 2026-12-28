@@ -43,6 +43,7 @@ body { min-height: 100dvh; }
 .barra .cj { max-width: 560px; border-radius: 24px; background: #07131b; border-color: #12384c; padding: 11px 17px; }
 .barra .redondo { width: 48px; height: 48px; flex: 0 0 48px; background: #07131b; border-color: #12384c; color: var(--cian); cursor: pointer; }
 .barra .redondo.on { background: var(--cian); color: #001019; }
+.barra #siempre.on { background: #ff4d6d; border-color: #ff4d6d; color: #fff; }
 #manda.parar { background: var(--bad); border-color: var(--bad); color: #fff; }
 #manda.parar path { d: path("M8 8h8v8H8z"); fill: currentColor; }
 .cuerpo { padding-bottom: calc(var(--barra) + 24px); }

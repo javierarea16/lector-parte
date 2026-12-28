@@ -72,6 +72,7 @@ async function correr(o) {
       t0 = Date.now(); let bien = true;
       for (const p of pasos) {
         const n = nombrar(p, v), marca = p.a === 'escribir' && String(p.texto || '').trim().length > 11 && !p.borrar ? v.ventana && v.ventana.programa + '|' + String(p.texto).trim() : ''; let q;
+        if (p.a === 'teclas' || p.borrar) escrito.clear();               // puede haber deshecho o quitado lo de antes
         if (marca && (escrito.has(marca) || v.controles.some(c => (c.valor || '').includes(String(p.texto).trim())))) q = { cambio: 'ese texto ya está escrito. No lo repitas: sigue con lo que falte o acaba' };
         else try { q = await llamar({ que: 'hacer', paso: p, dice }); }
         catch (e) { if (e.parado) throw e; q = { cambio: e.message }; }

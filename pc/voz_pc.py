@@ -47,8 +47,8 @@ class Voz:
         self._carga_oido()
         self._carga_habla()
 
-    def nuevo(self):
-        return Frase(self, self._carga_oido())
+    def nuevo(self, siempre=False):
+        return Frase(self, self._carga_oido(), siempre)
 
     def decir(self, texto, mujer=False):
         """→ wav"""
@@ -67,11 +67,11 @@ class Voz:
 
 
 class Frase:
-    """Lo que se dice hasta el primer silencio."""
+    """Lo que se dice hasta el primer silencio. Con «siempre» espera a que alguien hable todo lo que haga falta."""
 
-    def __init__(self, voz, S):
+    def __init__(self, voz, S, siempre=False):
         import numpy as np
-        self.np, self.voz, self.vista = np, voz, time.monotonic()
+        self.np, self.voz, self.vista, self.siempre, self.quitado = np, voz, time.monotonic(), siempre, 0
         c = S.VadModelConfig()
         c.silero_vad.model = str(voz.c / "silencio.onnx")
         c.silero_vad.threshold, c.silero_vad.min_silence_duration, c.silero_vad.min_speech_duration = .45, .25, .12
@@ -95,13 +95,15 @@ class Frase:
                 self.ini = self.n if self.ini is None else self.ini
             while not self.vad.empty():
                 self.vad.pop()
+        while self.ini is None and self.siempre and self.n - self.quitado > 3 * SR and len(self.todo) > 1:
+            self.quitado += len(self.todo.pop(0))       # el silencio no se acumula
         habla = self.ini is not None and self.n - self.ult < SR * .3
-        acaba = fin or self.n > MAXIMO * SR or (self.ini is not None and self.n - self.ult > CALLA * SR) or (self.ini is None and self.n > ESPERA * SR)
+        acaba = fin or self.n - (self.ini or self.n if self.siempre else 0) > MAXIMO * SR or (self.ini is not None and self.n - self.ult > CALLA * SR) or (self.ini is None and not self.siempre and self.n > ESPERA * SR)
         if not acaba:
             return {"habla": habla, "fin": False, "texto": ""}
         if self.ini is None:
             return {"habla": False, "fin": True, "texto": ""}
-        x = np.concatenate(self.todo)[max(0, self.ini - int(.7 * SR)):]
+        x = np.concatenate(self.todo)[max(0, self.ini - self.quitado - int(.7 * SR)):]
         x = np.concatenate([np.zeros(SR // 5, np.float32), x * min(.7 / (float(np.abs(x).max()) or 1), 20), np.zeros(SR // 5, np.float32)]).astype(np.float32)
         with self.voz.cerrojo:
             s = self.voz.oido.create_stream()
