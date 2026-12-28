@@ -124,3 +124,17 @@ html, body { font-size: 17px; }
 .prop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .prop p { grid-column: 1 / -1; margin: 4px 0 0; line-height: 1.2; } .prop .b { padding: 7px; }
 details[data-con] { border-top: 1px solid var(--linea); padding: 9px 0; } details[data-con] summary { min-height: 30px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips .b { width: auto; flex: 0 1 auto; text-align: left; }
+
+/* ---------- 3.1: lo que se dice va en su sitio, debajo del campamento, con fondo para leerlo bien ---------- */
+.escena canvas.fondo { z-index: 0; } .escena > * { flex: none; }
+.atajos .b { background: rgba(24,12,12,.94); border: 1px solid rgba(255,190,140,.30); color: #fff; font-size: 16px; } .atajos .b:hover { border-color: rgba(255,190,140,.75); }
+.barra .cj { color: #fff; font-size: 18px; } .barra .redondo { background: rgba(34,18,17,.96); }
+.barra .redondo.on { background: #e5383b; border-color: #e5383b; color: #fff; }
+.tablon::before { background: rgba(12,8,13,.86); } .tablon h2 { font-size: 21px; } .rec small, .m, #campo small, #carpetas small, #quien small { color: #d9c2b8; }
+body:not(.panel) .escena { justify-content: flex-end; } body:not(.panel) .dicho.el { margin-top: 0; } body:not(.panel) .dicho.yo { margin-top: auto; }
+body:not(.panel) .dicho { max-width: min(860px, 94vw); text-shadow: 0 1px 3px #000, 0 0 10px #000; }
+body:not(.panel) .dicho:not(:empty) { background: radial-gradient(closest-side, rgba(8,5,9,.88) 55%, rgba(8,5,9,0)); padding: 5px 60px; }
+body:not(.panel) .dicho.yo { min-height: 0; color: #ffd9b8; font-size: 18px; } body:not(.panel) .dicho.yo:not(:empty)::before { content: '«'; } body:not(.panel) .dicho.yo:not(:empty)::after { content: '»'; }
+#campo button, #carpetas button { transition: opacity .35s, color .3s; } [data-modo=habla] #campo .td, [data-modo=escucha] #campo .td, [data-modo=escucha] #carpetas, [data-modo=escucha] #cielo { opacity: .12; } #cielo { transition: opacity .35s; }
+#version p { margin: 4px 0 9px; line-height: 1.25; } #version .b { width: 100%; } .m.uno { grid-template-columns: 1fr; margin-bottom: 9px; } [data-modo=habla] #campo .fg { opacity: 0; }
+@media (min-width: 1000px) { .panel .dicho.yo { margin-top: auto; } .panel .dicho.el { margin-top: 6px; } .panel .dicho:not(:empty) { background: radial-gradient(closest-side, rgba(8,5,9,.85) 60%, rgba(8,5,9,0)); padding: 4px 30px; } }

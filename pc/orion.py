@@ -7,6 +7,8 @@ este PC (ia_local.py) no envía nada.
     Orion.exe                       abre el programa
     Orion.exe --servir              solo el servidor (pruebas)
     Orion.exe --comprobar voz.wav   comprueba que está completo; el resultado queda en comprobar.txt
+    Orion.exe --poner carpeta n     pone esta versión en esa carpeta cuando se cierre el proceso n (actualizar.py)
+    Orion.exe --seguir              se acaba de actualizar: usa la ventana que ya está abierta
 """
 import json
 import os
@@ -23,6 +25,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import actualizar
+if len(sys.argv) == 4 and sys.argv[1] == "--poner":        # antes de cargar lo demás, que crearía carpetas donde no toca
+    _t = actualizar.poner(*sys.argv[2:])
+    if _t and sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, _t, "Orión", 0x10)
+    os._exit(1 if _t else 0)
+
 import avisos
 import conectores
 import equipo
@@ -37,7 +47,7 @@ import sitio
 import voz_pc
 import ya
 
-VERSION = "3.0"
+VERSION = "3.1"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -63,9 +73,38 @@ av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
 fuera = conectores.Conectores(CARPETA, av)
 
 
+def soltar():
+    """Antes de actualizar: que no quede nada usando los archivos del programa."""
+    for x in (local, significado):
+        try:
+            x.parar()
+        except Exception:
+            pass
+    try:
+        mem.cerrar()
+    except Exception:
+        pass
+
+
+act = actualizar.Actualizar(RAIZ, VERSION, soltar)
+
+
 def orden_pc(d):
     """Lo que la página puede pedir sobre archivos y programas. Los límites están en equipo.py."""
     que, n, valor = str(d.get("que", "")), int(d.get("n") or 0), str(d.get("valor", ""))
+    if que == "version":
+        accion = str(d.get("accion") or "estado")
+        if accion == "archivo":
+            if not eligiendo.acquire(blocking=False):
+                raise equipo.Error("Ya hay una ventana abierta para elegir. Búscala en la barra de tareas.")
+            try:
+                ruta = os.environ.get("ORION_ZIP_PRUEBA") or equipo.elegir("version")
+            finally:
+                eligiendo.release()
+            return act.de_archivo(ruta) if ruta else act.estado()
+        if accion not in ("estado", "buscar", "instalar", "cortar", "aplicar"):
+            raise equipo.Error("No sé hacer eso.")
+        return getattr(act, accion)()
     if que in ("elegir_carpeta", "elegir_programa"):
         if not eligiendo.acquire(blocking=False):
             raise equipo.Error("Ya hay una ventana abierta para elegir. Búscala en la barra de tareas.")
@@ -105,7 +144,7 @@ def orden_pc(d):
         if que == "deshacer":
             return pc.deshacer()
         if que == "guardar":
-            r = pc.guardar(str(d.get("nombre", "")), valor)
+            r = pc.guardar(str(d.get("nombre", "")), valor, str(d.get("en") or ""))
             hechos.apuntar("documento", "Guardar el documento %s en %s" % (r["nombre"], r["donde"]))
             return r
     raise equipo.Error("No sé hacer eso.")
@@ -350,7 +389,7 @@ class Servidor(SimpleHTTPRequestHandler):
                     return self.json({"error": "origen"}, 403)
                 try:
                     return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo}[u.path](json.loads(sonido)))
-                except (equipo.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
+                except (equipo.Error, actualizar.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
                     return self.json({"error": str(e), "limite": getattr(e, "limite", False)}, 409)
             if u.path == "/api/voz/decir":
                 d = json.loads(sonido)
@@ -418,7 +457,7 @@ def abrir_ventana(direccion):
     return subprocess.Popen([str(exe), "--app=" + direccion, "--user-data-dir=" + str(CARPETA / "navegador"), "--start-maximized",
                              "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                              "--disable-backgrounding-occluded-windows",
-                             "--autoplay-policy=no-user-gesture-required"])
+                             "--autoplay-policy=no-user-gesture-required"], cwd=str(CARPETA))
 
 
 def esperar_cierre(ventana):
@@ -495,7 +534,18 @@ def main():
         av.velar()
         fuera.atender()
         threading.Thread(target=lambda: MODELO.is_dir() and voz.preparar(), daemon=True).start()   # así la primera frase no espera
-    ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
+        threading.Thread(target=act.limpiar, daemon=True).start()
+    ventana = None
+    if "--seguir" in sys.argv and servidor:          # la página de antes sigue abierta y se recarga sola
+        inicio = ultimo_aviso
+        for _ in range(100):
+            if ultimo_aviso != inicio:
+                break
+            time.sleep(.2)
+        else:
+            ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
+    else:
+        ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
     if servidor:
         esperar_cierre(ventana)
     return 0

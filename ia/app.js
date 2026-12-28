@@ -293,6 +293,7 @@ const PC_ORDENES = [
   [new RegExp('^(mueve|pasa|copia) ' + N + ' a(?: la)?(?: carpeta)?(?: de)? (.+)$'), m => proponer(m(1) === 'copia' ? 'copiar' : 'mover', num(m(2)), m(3))],
   [new RegExp('^(?:cambia(?:le)?(?: el)? nombre|renombra) (?:a |de )?' + N + ' (?:a|por|como) (.+)$'), m => proponer('renombrar', num(m(1)), m(2))],
   [/^guarda(?:lo|r)?(?: el| ese| este)?(?: documento| resultado| informe| texto)?(?: en word)?$/, () => guardarDocumento()],
+  [/^(?:guarda|deja|pon|mete)(?:lo|r|me)?(?: el| ese| este)?(?: documento| resultado| informe| texto| archivo)?(?: en word)? en (?:el |mi |mis |la carpeta (?:de )?)?(escritorio|documentos|descargas)$/, async m => decir(S.res ? await guardarEn(m(1)) : 'Todavía no hay ningún documento.')],
   [/^(?:deshaz|deshazlo|deshacer)(?: eso| lo ultimo)?$/, async () => { const r = await equipo({ que: 'deshacer' }); ver(''); archivos = null; decir('Deshecho: ' + r.nombre + ' vuelve a estar como antes.'); }],
   [/^(?:borra|elimina)(?: (?:el|la|los|las|ese|esa))? (?:(?:archivos?|carpetas?)\b.*|\d+)$/, () => decir('Yo no borro archivos. Eso hazlo tú en Windows.')],
   [/^(?:abre|abreme|inicia|lanza|ejecuta)(?: el| la)?(?: programa| aplicacion| web| pagina)?(?: de)? (.+)$/, async m => {
@@ -339,6 +340,12 @@ async function confirmado() {
   decir(r.deshacer ? 'Hecho. Si te arrepientes, dime «deshaz».' : 'Hecho.');
 }
 const tituloDoc = () => S.enc.titulo || (S.res.match(/^#+\s+(.+)$/m) || [])[1] || '';
+/** «…y guárdalo en mi escritorio»: el sitio que ha dicho la persona, si lo ha dicho. */
+const dondeGuardar = t => (llanear(t).match(/\b(?:guard|dej|pon|met|archiv)[a-z]*\b.{0,60}?\b(?:en|a|de) (?:el |la |mi |mis |los )?(?:carpeta (?:de )?)?(escritorio|documentos|descargas)\b/) || [])[1] || '';
+async function guardarEn(en) {
+  const r = await equipo({ que: 'guardar', nombre: tituloDoc(), valor: S.res, en });
+  return 'Lo he guardado en Word en ' + { escritorio: 'tu escritorio', documentos: 'tus documentos', descargas: 'tus descargas' }[en] + ', con el nombre ' + r.nombre.replace(/\.docx$/, '') + '.';
+}
 async function guardarDocumento() {
   if (!S.res) return decir('Todavía no hay ningún documento.');
   const r = await equipo({ que: 'guardar', nombre: tituloDoc(), valor: S.res });
@@ -522,6 +529,7 @@ async function trabajar(t, delMaterial) {
     if (r.accion === 'documento') {
       if (suelto) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: dichoAntes };
       S.ok = true; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); S.fuentes = r.fuentes || []; ir(3);
+      const en = VOZ.pc && dondeGuardar(t); if (en) try { r.di = r.di.replace(/\s*$/, ' ') + await guardarEn(en); } catch (e) { r.di += ' ' + e.message; }
     } else bloquear(false);
     ultimaFuente = (r.fuentes || []).map(f => rutas[f]).find(Boolean) || ''; yo.textContent = t; decir(r.di + deDonde(r.fuentes));
   } catch (e) {
@@ -533,10 +541,10 @@ function bloquear(si) { raiz.querySelectorAll('textarea,input,select,button').fo
 
 function inicio() {
   document.body.classList.remove('panel'); refrescarIA(); if (VOZ.pc) refrescarCielo();
-  raiz.innerHTML = '<div class="atajos">' + '<button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button>' + (VOZ.pc ? '<button class="b sec" data-m>Memoria</button><button class="b sec" data-j>Ejemplos</button>' : '<button class="b sec" data-e>Ejemplo</button>') + '<button class="b sec" data-a>Ajustes</button></div>';
+  raiz.innerHTML = '<div class="atajos">' + '<button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button>' + (VOZ.pc ? '<button class="b sec" data-j>Ejemplos</button>' : '<button class="b sec" data-e>Ejemplo</button>') + '<button class="b sec" data-a>Ajustes</button></div>';
   $('[data-l]').onclick = () => { VOZ.abrir(); ver('leer'); abrirCamara(); };
   $('[data-p]').onclick = () => ver('pegar');
-  if (VOZ.pc) { $('[data-m]').onclick = () => { MEMORIA.busqueda = null; ver('memoria'); }; $('[data-j]').onclick = verEjemplos; }
+  if (VOZ.pc) { $('[data-j]').onclick = verEjemplos; }
   else $('[data-e]').onclick = () => { VOZ.abrir(); empezar(Object.assign({}, EJEMPLO)); };
   $('[data-a]').onclick = ajustes;
   ESCENA.propuestas(aj.propuestas || []);
@@ -660,7 +668,8 @@ function ajustes() {
     const otra = () => { if (S.paso === 0 && IAS[aj.ia].cuenta) { S.paso = paso; ajustes(); } };
     const l = document.createElement('div'); $('.cuerpo').insertBefore(l, d); LOCAL.pintar(l, brindis);
     const u = document.createElement('div'); $('.cuerpo').insertBefore(u, l); NUBE.pintar(u, brindis, otra);
-    const co = document.createElement('div'); $('.cuerpo').insertBefore(co, d); CAMPO.pintarConexiones(co, brindis).catch(e => brindis(e.message, true)); }
+    const co = document.createElement('div'); $('.cuerpo').insertBefore(co, d); CAMPO.pintarConexiones(co, brindis).catch(e => brindis(e.message, true));
+    const ve = document.createElement('section'); ve.className = 'bloque'; $('.cuerpo').insertBefore(ve, $('[data-atras]')); CAMPO.pintarVersion(ve).catch(e => brindis(e.message, true)); }
   situar();
   const coger = () => { aj.ia = $('#ia').value; aj.modelo = $('#mod').value; };
   $('#ia').onchange = () => { aj.ia = $('#ia').value; aj.modelo = IAS[aj.ia].modelos[0][0]; if (aj.ia === 'local' || hay(aj.ia)) guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); };
@@ -738,6 +747,7 @@ if (VOZ.pc) {
     brindis('Leyendo ' + f.name + '…'); try { trabajarCon(await MEMORIA.leer(f)); } catch (x) { decir(x.message); }
   });
   /* ---------- la torre, las rutinas, la voz, el móvil y la miniatura ---------- */
+  CAMPO.brindis = brindis; CAMPO.ocupado = () => trabajando || hablando; setTimeout(CAMPO.mirarVersion, 6000); setInterval(CAMPO.mirarVersion, 36e5);
   CAMPO.rutinas = aj.rutinas || {}; CAMPO.guardar = () => { aj.rutinas = CAMPO.rutinas; guardar(localStorage, 'ia_ajustes', aj); };
   CAMPO.abrir = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('torre'); };
   CAMPO.lista = (t, l) => { listado = { t, l }; if (S.paso === 0) S.paso = pasoPrevio; ver('lista'); };

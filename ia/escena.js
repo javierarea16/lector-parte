@@ -58,11 +58,11 @@ function medir() {
   const panel = document.body.classList.contains('panel'), chica = panel && estrecho.matches;
   if (!pc || panel) { HOGUERA.campo(null); $('#campo').innerHTML = ''; }
   if (chica) { HOGUERA.sitio(62, h - 26, Math.min(96, h * .62)); $('#cielo').innerHTML = $('#carpetas').innerHTML = ''; sitios = []; return; }
-  const arriba = panel ? 20 : estrecho.matches ? 74 : 40, alto = h - arriba - (panel ? 200 : 210), cx = w / 2, al = Math.min(alto * (pc && !panel ? .60 : .66), w * .50), suelo = arriba + alto - al * (pc && !panel ? .22 : .16);
+  const arriba = panel ? 20 : estrecho.matches ? 74 : 26, alto = h - arriba - (panel ? 200 : 206), cx = w / 2, al = Math.min(alto * (pc && !panel ? .60 : .66), w * .50), suelo = arriba + alto - al * (pc && !panel ? .22 : .16);
   HOGUERA.sitio(cx, suelo, al); if (pc && !panel) acampar(w, h, cx, suelo, al);
   const an = Math.min(w, 760), e = w < 600 ? .9 : 1;
   sitios = LUGAR.map(l => ({ x: cx + l[0] * an * e, y: arriba + 14 + l[1] * alto * .92 }));
-  const b = [-1, 0, 1].map(i => [cx + i * an * .075, arriba + alto * .17 - i * alto * .028]), p = sitios.map(v => [v.x, v.y]), linea = (a, z, n) => '<path data-l="' + n + '" d="M' + a + 'L' + z + '"/>';
+  const b = [-1, 0, 1].map(i => [cx + i * an * .075, arriba + alto * .13 - i * alto * .028]), p = sitios.map(v => [v.x, v.y]), linea = (a, z, n) => '<path data-l="' + n + '" d="M' + a + 'L' + z + '"/>';
   $('#cielo').innerHTML = linea(p[0], b[0], 0) + linea(p[1], b[2], 1) + linea(p[2], b[2], 2) + linea(p[3], b[0], 3) + linea(p[0], p[1], 4) + linea(b[0], b[1], 5) + linea(b[1], b[2], 6) +
     p.map((v, i) => astro(v[0], v[1], carpetas[i] ? 3 + Math.min(2, carpetas[i].archivos / 12) : 1.8, '#ffe9cf')).join('') + b.map((v, i) => '<g data-e="' + CINTO[i] + '">' + astro(v[0], v[1], 4.6, 'rgb(' + IA[CINTO[i]][1] + ')') + '</g>').join('');
   $('#carpetas').innerHTML = panel ? '' : carpetas.map((c, i) => '<button type="button" data-s="' + i + '" style="left:' + sitios[i].x + 'px;top:' + sitios[i].y + 'px">' + esc(c.nombre) + '<small>' + (c.archivos === 1 ? '1 archivo' : c.archivos + ' archivos') + '</small></button>').join('');
@@ -85,7 +85,7 @@ const api = {
     if (!window.documentPictureInPicture) throw new Error('Tu navegador no deja abrir la miniatura. Actualiza Edge o Chrome.');
     if (api.pequena) { api.pequena.close(); return; }
     let v; try { v = await documentPictureInPicture.requestWindow({ width: 260, height: 330 }); } catch (e) { throw new Error('Toca el botón de la miniatura: por voz no me dejan abrirla.'); }
-    api.pequena = v; v.document.title = 'Miniatura'; v.document.body.style.cssText = 'margin:0;background:#070203;overflow:hidden'; const f = v.document.createElement('iframe'); f.src = new URL('mini.html?v=1', location.href).href; f.allow = 'microphone'; f.style.cssText = 'border:0;width:100vw;height:100vh;display:block'; v.document.body.append(f);
+    api.pequena = v; v.document.title = 'Miniatura'; v.document.body.style.cssText = 'margin:0;background:#070203;overflow:hidden'; const f = v.document.createElement('iframe'); f.src = new URL('mini.html?v=2', location.href).href; f.allow = 'microphone'; f.style.cssText = 'border:0;width:100vw;height:100vh;display:block'; v.document.body.append(f);
     v.addEventListener('pagehide', () => { api.pequena = null; });
   },
   cerrarMini() { if (api.pequena) api.pequena.close(); },
@@ -97,7 +97,7 @@ const api = {
   },
   /** En qué se trabaja ('' = en nada) y si alguien vigila desde la torre. */
   puesto(p) { if (p !== puesto) { puesto = p; pinta(); } }, guardia(si) { if (si !== guardia) { guardia = si; pinta(); } },
-  estado(m) { if (m !== modo) { modo = m; if (!entrando || m !== 'reposo') { entrando = false; HOGUERA.estado(m); } } contar(); },
+  estado(m) { document.body.dataset.modo = m; if (m !== modo) { modo = m; if (!entrando || m !== 'reposo') { entrando = false; HOGUERA.estado(m); } } contar(); },
   ia(k, c) { elegida = IA[k] ? k : 'gemini'; con = c; piensa = ''; if (viva !== false || o.elegir) { quien(); pinta(); } },
   /** La IA que contesta de verdad en cada momento, que puede no ser la elegida. */
   turno(k) { piensa = k; pinta(); },

@@ -28,6 +28,34 @@ async function vigilar(real) {
   const r = await api.orden(c ? { que: 'vigilar', carpeta: c[1].replace(/ y av[ií]same.*$/i, '') } : { que: 'vigilar', donde: m[1], si: (m[2] || '').replace(/[«»"]/g, '') });
   return c ? 'Vigilo esa carpeta. Te aviso cuando llegue algo nuevo.' : r.ya ? 'Eso ya sale en la página. Te avisaré si deja de salir y vuelve.' : 'La miro cada media hora y te aviso' + (m[2] ? ' cuando salga «' + m[2] + '».' : ' si cambia.');
 }
+/* ---------- actualizar el programa (pc/actualizar.py) ---------- */
+const version = accion => mandar('/api/pc', { que: 'version', accion });
+let V = null, mirando = 0;
+async function actualizar(ya) {
+  const v = await version('buscar'); verVersion(v);
+  if (!v.nueva) return v.fase ? 'Estoy en ello.' : 'Tienes la última versión, la ' + v.version + '.';
+  if (!v.puede || !ya) return 'Tengo la ' + v.version + ' y ya está la ' + v.nueva + '. ' + (v.puede ? 'Di «actualízate» y la pongo.' : 'Descárgala de la página del programa.');
+  verVersion(await version('instalar')); return 'Descargo la ' + v.nueva + '. Cuando esté, me cierro y vuelvo a abrirme solo. Tu memoria no se toca.';
+}
+const MB = n => Math.round(n / 1e6) + ' MB';
+/** Pinta la versión en la pantalla principal, si hay algo que decir, y en Ajustes. Mientras prepara una, sigue mirando cómo va. */
+function verVersion(v) {
+  V = v; const en = { bajando: 'Descargando la ' + v.nueva + ': ' + MB(v.van) + ' de ' + MB(v.total), preparando: 'Preparando la versión nueva', lista: 'Lista. Me cierro y vuelvo en un momento', cambiando: 'Cambiando de versión. No apagues el PC' }[v.fase];
+  const barra = v.fase ? '<p role="status">' + esc(en) + '</p><div class="m uno"><u style="--v:' + (v.fase === 'bajando' ? Math.round(v.van / (v.total || 1) * 100) : 100) + '%"></u></div>' + (v.fase === 'bajando' ? '<button type="button" class="b sec" data-v="cortar">Cancelar</button>' : '') : '';
+  const fallo = v.fallo ? '<p class="alerta mala">' + esc(v.fallo) + '</p>' : '', p = document.getElementById('version'), a = document.querySelector('[data-version]');
+  p.hidden = !(v.fase || v.fallo || (v.nueva && v.puede)); p.innerHTML = '<h2>Versión nueva</h2>' + (barra || fallo + (v.nueva ? '<p>Ya está la ' + esc(v.nueva) + '. Se descarga y se instala sola, y tu memoria no se toca.</p><button type="button" class="b azul" data-v="instalar">Actualizar</button>' : ''));
+  if (a) a.innerHTML = '<p class="et" style="margin-top:0">Versión de Orión</p><p>Tienes la ' + esc(v.version) + (v.nueva ? ' y ya está la ' + esc(v.nueva) + '.' : '.') + '</p>' + (barra || fallo + '<div class="acciones">' + (v.nueva && v.puede ? '<button type="button" class="b azul" data-v="instalar">Actualizar a la ' + esc(v.nueva) + '</button>' : '<button type="button" class="b sec" data-v="buscar">Buscar actualización</button>') + '<button type="button" class="b sec" data-v="archivo">Actualizar desde un archivo…</button></div>') +
+    '<p class="nota">Una vez al día mira si hay versión nueva en la página de descargas. No envía nada tuyo. Al actualizar, el programa se cierra y se vuelve a abrir solo; Memoria, Datos e IA se quedan como están.</p>';
+  for (const s of [p, a]) if (s) s.querySelectorAll('[data-v]').forEach(b => { b.onclick = async () => { b.disabled = true; try { const r = await version(b.dataset.v); verVersion(r); if (b.dataset.v === 'buscar' && !r.nueva) api.brindis('Tienes la última versión.'); } catch (e) { b.disabled = false; api.brindis(e.message, true); } }; });
+  clearTimeout(mirando); if (v.fase === 'cambiando') volver(); else if (v.fase) mirando = setTimeout(async () => { try { verVersion(await version(V.fase === 'lista' && !api.ocupado() ? 'aplicar' : 'estado')); } catch (e) { mirando = setTimeout(() => verVersion(V), 2000); } }, 800);
+}
+/** El programa se está cerrando: se espera a que conteste el nuevo y se recarga la página. */
+async function volver() {
+  let caido = false;
+  for (let i = 0; i < 400; i++) { await new Promise(r => setTimeout(r, 700)); try { const v = await (await fetch('/api/vivo')).json(); if (caido || v.orion !== V.version) return location.reload(); } catch (e) { caido = true; } }
+}
+api.pintarVersion = d => { d.dataset.version = ''; return version('estado').then(verVersion); };
+api.mirarVersion = async () => { try { const v = await version(Date.now() - (+localStorage.orion_mirada || 0) > 72e6 ? 'buscar' : 'estado'); if (!v.fase) localStorage.orion_mirada = v.nueva ? 0 : Date.now(); verVersion(v); } catch (e) { /* sin internet se mira otro día */ } };
 /** [frase sin tildes ni signos, qué hacer]. Lo que devuelven es lo que se dice. */
 const YA = [
   [re('(sube|baja)(?:le)?(?: un poco)?' + EL + ' (?:volumen|sonido)'), async m => { await ya(m[1]); return m[1] === 'sube' ? 'Más alto.' : 'Más bajo.'; }],
@@ -56,6 +84,8 @@ const YA = [
   [re('(?:repite|haz|vuelve a hacer)(?: la misma tarea| la tarea| lo mismo| lo)?(?: (?:de|del|que))?(?: hiciste)? ' + ANTES), m => api.repetir(m[1], '')],
   [re('(.{4,}?) (?:igual que|como|lo mismo que)(?: hiciste| lo hiciste)? ' + ANTES), async m => { try { return await api.repetir(m[2], m[1]); } catch (e) { return null; } }],
   [/^(?:repite|vuelve a hacer|haz otra vez)(?: la)?(?: ultima)? (?:tarea|lo ultimo)$/, () => api.repetir('la ultima vez', '')],
+  [/^(?:actualizate|actualiza(?: el programa| orion)?|instala la (?:version nueva|nueva version|actualizacion))$/, () => actualizar(true)],
+  [/^(?:busca|hay|mira si hay|comprueba si hay|tienes)(?: alguna| una)? (?:actualizaciones|actualizacion|version nueva|nueva version)$|^(?:que version (?:eres|tienes)|que version es esta)$/, () => actualizar(false)],
   [/^vigila .+/, (m, real) => vigilar(real)],
   [/^(?:recuerdame|avisame|(?:pon|ponme|crea|creame) (?:una? )?(?:alarma|recordatorio|aviso|temporizador)|despiertame|temporizador|(?:todos los|cada|de lunes) .+ (?:recuerdame|avisame)) ?.*/, async (m, real) => {
     if (/^avisame (?:si|cuando)\b/.test(m[0])) return 'Para eso dime «vigila», y la página o la carpeta. Por ejemplo, «vigila la carpeta Descargas».';

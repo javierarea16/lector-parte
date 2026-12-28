@@ -27,6 +27,20 @@ class Error(Exception):
     """Mensaje que se puede enseñar tal cual."""
 
 
+def conocida(d):
+    """Escritorio, Documentos o Descargas donde Windows los tenga de verdad: con OneDrive o a mano se cambian de sitio."""
+    if os.name == "nt":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                v = winreg.QueryValueEx(k, {"Desktop": "Desktop", "Documents": "Personal", "Downloads": "{374DE290-123F-4565-9164-39C4925E467B}"}[d])[0]
+            if Path(os.path.expandvars(v)).is_dir():
+                return Path(os.path.expandvars(v))
+        except OSError:
+            pass
+    return Path.home() / d
+
+
 def llano(s):
     s = unicodedata.normalize("NFD", s.lower())
     return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in s if not unicodedata.combining(c))).strip()
@@ -200,8 +214,8 @@ class Equipo:
     def carpeta_de(self, nombre):
         """Una carpeta para vigilar: de las permitidas, o las de siempre de Windows. Solo se miran los nombres de lo que hay."""
         for v, d in (("descargas", "Downloads"), ("escritorio", "Desktop"), ("documentos", "Documents")):
-            if llano(nombre) == v and (Path.home() / d).is_dir():
-                return Path.home() / d
+            if llano(nombre) == v and conocida(d).is_dir():
+                return conocida(d)
         return Path(self._carpeta(nombre))
 
     def preparar(self, que, n=0, valor=""):
@@ -258,18 +272,22 @@ class Equipo:
         self.vistos = [antes if v == ahora else v for v in self.vistos]
         return {"nombre": Path(antes).name}
 
-    def guardar(self, titulo, texto):
-        if not self.carpetas:
+    def guardar(self, titulo, texto, en=""):
+        """Guarda el documento en Word: en la primera carpeta permitida, o en la que diga la persona (Escritorio, Documentos, Descargas o una suya)."""
+        donde = self.carpeta_de(en) if en else None
+        if not donde and not self.carpetas:
             raise Error("Todavía no me has dado ninguna carpeta. Añádela en Ajustes.")
         base = nombre_valido(titulo or "Documento de Orión")
         for k in range(1, 100):
-            d = Path(self.carpetas[0]) / (base + ("" if k == 1 else " (%d)" % k) + ".docx")
+            d = (donde or Path(self.carpetas[0])) / (base + ("" if k == 1 else " (%d)" % k) + ".docx")
             if not d.exists():
                 break
-        self._dentro(d)
+        if not donde:
+            self._dentro(d)
         escribir_docx(texto, d)
-        self._enseñar([d.resolve()])
-        return {"nombre": d.name, "donde": d.parent.name}
+        if not donde:
+            self._enseñar([d.resolve()])
+        return {"nombre": d.name, "donde": llano(en) if donde else d.parent.name}
 
 
 # ---------------------------------------------------------------- lectura y escritura
@@ -379,6 +397,8 @@ def elegir(que):
     try:
         if que == "carpeta":
             return filedialog.askdirectory(parent=v, title="Carpeta que podrá usar Orión", mustexist=True) or ""
+        if que == "version":
+            return filedialog.askopenfilename(parent=v, title="El .zip de la versión nueva de Orión", initialdir=str(conocida("Downloads")), filetypes=[("Orión comprimido", "*.zip")]) or ""
         menu = Path(os.environ.get("ProgramData", "C:\\")) / r"Microsoft\Windows\Start Menu\Programs"
         return filedialog.askopenfilename(parent=v, title="Programa que podrá abrir Orión", initialdir=str(menu) if menu.is_dir() else None,
                                           filetypes=[("Programas", "*.exe *.lnk")]) or ""

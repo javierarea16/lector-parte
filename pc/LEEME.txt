@@ -18,6 +18,7 @@ LA PANTALLA
 - Cada IA tiene su tienda: toca una para que trabaje esa. "Las tres juntas", en la hoguera, las alterna. Cuando hablas, las criaturas se arrodillan.
 - Los puestos son atajos: el escritorio (documentos), el cofre (memoria), el yunque (manejar el PC) y la torre (avisos).
 - Al abrirlo es de noche y prende la hoguera. Cualquier orden corta esa entrada.
+- Di "hazme un horario y guárdalo en mi escritorio" y lo deja en Word ahí. También vale con Documentos y Descargas.
 - El botón de la ventanita deja Orión en miniatura, siempre encima de lo demás.
 - En Ajustes puedes quitar que te llame "mi dios". En los documentos nunca lo pone.
 
@@ -52,7 +53,11 @@ HABLAR
 - También vale mantener pulsada la barra espaciadora con la casilla de escribir vacía.
 
 ACTUALIZAR
-Cierra Orión y copia la versión nueva encima de la carpeta de siempre. El zip no trae las carpetas Memoria, Datos ni IA, así que las tuyas se quedan.
+- Una vez al día mira si hay versión nueva. Si la hay, sale "Versión nueva" en la pantalla principal: pulsa "Actualizar", o di "actualízate". Se descarga, comprueba que ha llegado entera, se cierra y se vuelve a abrir solo.
+- Si tienes el zip en el PC: Ajustes, "Actualizar desde un archivo".
+- Memoria, Datos e IA no se tocan. La versión de antes queda en Datos\version_anterior: puedes borrar esa carpeta si necesitas sitio. Hacen falta 3 GB libres.
+- Si falla a medias, deja la versión que tenías y te lo dice.
+- Desde la 3.0 o anterior, hazlo a mano una vez: cierra Orión y copia la versión nueva encima de la carpeta de siempre.
 Si la pones en otra carpeta, al abrir "Memoria" te ofrece traer la que ya tenías.
 
 LA MEMORIA

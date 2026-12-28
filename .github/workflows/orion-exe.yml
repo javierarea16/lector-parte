@@ -30,6 +30,7 @@ jobs:
           python pc/prueba_conectores.py
           python pc/prueba_escaneados.py
           python pc/prueba_diario.py
+          python pc/prueba_actualizar.py
         env:
           PYTHONUTF8: "1"
 
@@ -77,6 +78,12 @@ jobs:
           Get-Content comprobar.txt -Encoding utf8
           if ($p.ExitCode -ne 0) { throw "Falla" }
           if (-not (Select-String -Path comprobar.txt -Pattern "ajustes" -Quiet)) { throw "No ha entendido la frase" }
+
+      - name: El programa compilado se actualiza a sí mismo
+        run: python pc/prueba_actualizar.py dist/Orion
+        timeout-minutes: 10
+        env:
+          PYTHONUTF8: "1"
 
       - name: Prueba con Edge, micrófono y ventana
         run: python pc/prueba_edge.py
