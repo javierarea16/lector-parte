@@ -62,3 +62,17 @@ body { min-height: 100dvh; }
   .panel .situacion { position: relative; left: 0; top: 0; width: auto; font-size: 13.5px; margin-top: 8px; }
   .panel #raiz { margin-left: 42vw; }
 }
+
+/* ---------- memoria ---------- */
+.mem-b { display: flex; gap: 8px; margin-bottom: 14px; }
+.mem-m { margin: 0 0 12px; color: var(--dim); }
+.mem-m button { background: none; border: 0; padding: 4px 2px; color: #7fa6ff; }
+.mem-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mem-c { display: flex; flex-direction: column; gap: 5px; text-align: left; background: #07131b; border: 1px solid #12384c; border-radius: 12px; padding: 14px; color: var(--txt); cursor: pointer; overflow-wrap: anywhere; }
+.mem-c:hover { border-color: var(--cian); }
+.mem-c b { color: #9fe3ff; font-size: 16px; } .mem-c span { font-size: 14px; } .mem-c small { color: var(--dim); margin-top: auto; }
+.mem-s { border-style: dashed; text-align: center; } .mem-s .acciones { justify-content: center; } .mem-s.on { border-color: var(--cian); background: #07131b; }
+.mem-a { flex-wrap: wrap; } .mem-a > span { min-width: 180px; }
+.mem-t { align-items: flex-start; }
+.mem-preg { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0; } .mem-preg label { flex: 1; margin: 0; } .mem-preg .cj { margin-top: 6px; }
+.fuentes { color: var(--dim); font-size: 13.5px; margin: 12px 0 0; }

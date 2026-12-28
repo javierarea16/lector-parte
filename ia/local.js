@@ -9,9 +9,10 @@ api.orden = async function (d) {
   if ('lista' in j) { api.estado = j; api.lista = j.lista; }
   return j;
 };
-api.pedir = async function (sistema, texto, json, imagen) {
+/** nivel: 0 contesta enseguida, 1 piensa un poco, 2 piensa a fondo. */
+api.pedir = async function (sistema, texto, json, imagen, nivel) {
   if (!api.lista) throw new Error('La IA de este PC no está instalada. Se instala en Ajustes.');
-  const t = (await api.orden({ que: 'pedir', sistema, texto, json: !!json, imagen: imagen || '' })).texto;
+  const t = (await api.orden({ que: 'pedir', sistema, texto, json: !!json, imagen: imagen || '', nivel: nivel || 0 })).texto;
   if (!t) throw new Error('La IA de este PC no ha respondido nada. Pídelo de otra forma.');
   return t;
 };
@@ -26,10 +27,15 @@ api.pintar = async function (donde, aviso, alAcabar, d) {
   donde.querySelector('[data-eq]').textContent = eq;
   const tx = donde.querySelector('[data-tx]'), ac = donde.querySelector('.acciones');
   const boton = (t, c, que) => { const b = document.createElement('button'); b.className = 'b ' + c; b.textContent = t; b.dataset.ia = que; b.onclick = () => { b.disabled = true; api.pintar(donde, aviso, alAcabar, { que }); }; ac.append(b); };
-  if (!e.modelo) tx.textContent = 'Este PC no tiene memoria suficiente para llevar una IA dentro. Usa la de Google.';
+  if (!e.bajando && e.opciones) {                    // otro tamaño: por ejemplo, para llevarlo en la carpeta a otro PC
+    const s = document.createElement('select'); s.className = 'cj'; s.dataset.tam = ''; s.setAttribute('aria-label', 'Tamaño de la IA');
+    s.innerHTML = (e.modelo ? '' : '<option value="">Elige una</option>') + e.opciones.map(o => '<option value="' + o.id + '"' + (o.id === e.modelo ? ' selected' : '') + '>' + o.nombre + ', ' + gb(o.peso) + (o.id === e.mejor ? ' (recomendada)' : '') + (o.lista ? ' (descargada)' : '') + '</option>').join('');
+    s.onchange = () => { if (s.value) api.pintar(donde, aviso, alAcabar, { que: 'elegir', modelo: s.value }); }; tx.before(s);
+  }
+  if (!e.modelo) tx.textContent = 'Este PC no tiene memoria suficiente para llevar una IA dentro. Usa una de internet.';
   else if (e.bajando) { tx.textContent = 'Descargando: ' + gb(e.van) + ' de ' + gb(e.total) + '. Puedes seguir usando Jarvis.'; boton('Parar la descarga', 'sec', 'cortar'); setTimeout(() => { if (donde.isConnected) api.pintar(donde, aviso, alAcabar); }, 1500); }
-  else if (e.lista) { tx.textContent = 'Instalada: Qwen3.5 ' + e.modelo + '. Entra sola cuando Google llega a su tope o no hay internet. Para que nada salga de este PC, elígela arriba en «IA».'; boton('Quitarla', 'mal', 'quitar'); }
-  else { tx.textContent = (e.fallo ? e.fallo + ' ' : '') + 'Le va Qwen3.5 ' + e.modelo + '. Es menos inteligente que la de Google, pero no tiene tope de uso y no envía nada.' + (e.vram < 3.5 ? ' Sin una gráfica potente irá lenta.' : ''); boton((e.van || e.fallo ? 'Seguir descargando' : 'Instalar') + ' (' + gb(e.total) + ')', 'azul', 'instalar'); }
+  else if (e.lista) { tx.textContent = 'Instalada: ' + e.nombre + '. Entra sola cuando la IA de internet llega a su tope o no hay conexión. Para que nada salga de este PC, elígela arriba en «IA».'; boton('Quitarla', 'mal', 'quitar'); }
+  else { tx.textContent = (e.fallo ? e.fallo + ' ' : '') + (e.modelo === e.mejor ? 'La más capaz para este PC es ' + e.nombre + '.' : e.nombre + '. Para este PC no es la recomendada: puede ir muy lenta o no arrancar.') + ' Es menos inteligente que las de internet, pero no tiene tope de uso y no envía nada.' + (e.vram < 3.5 ? ' Sin una gráfica potente irá lenta.' : ''); boton((e.van || e.fallo ? 'Seguir descargando' : 'Instalar') + ' (' + gb(e.total) + ')', 'azul', 'instalar'); }
   if (api.lista !== antes && alAcabar) alAcabar();
 };
 api.inicio = api.pc ? api.orden({ que: 'estado' }).catch(() => {}) : Promise.resolve();

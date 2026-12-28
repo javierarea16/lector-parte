@@ -37,7 +37,7 @@ function contar(v, tapa) {
     (v.controles.map((c, i) => (i + 1) + '. ' + c.tipo + (c.nombre ? ' «' + t(c.nombre) + '»' : '') + (c.valor ? ' contiene «' + t(c.valor) + '»' : '') + (c.estado ? ' [' + c.estado + ']' : '')).join('\n') || '(ninguno)') +
     '\n\nTEXTOS\n' + v.textos.map(t).join('\n') + '\n>>>\n\nVENTANAS ABIERTAS\n' + v.abiertas.map((x, i) => (i + 1) + '. ' + t(x)).join('\n');
 }
-function abrir(t) { try { const o = JSON.parse(t.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return null; } }
+const abrir = t => AGENTE.abrir(t);
 const nombrar = (p, v) => {
   const c = p.n && v.controles[p.n - 1], q = c ? ' «' + (c.nombre || c.tipo) + '»' : '';
   return { clic: 'Clic' + q, doble: 'Doble clic' + q, derecho: 'Clic derecho' + q, escribir: 'Escribir «' + String(p.texto || '').slice(0, 80) + '»' + (c ? ' en' + q : ''), teclas: 'Teclas ' + p.teclas, desplazar: 'Desplazar', abrir: 'Abrir ' + p.nombre, web: 'Ir a ' + p.url,

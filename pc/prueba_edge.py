@@ -86,4 +86,5 @@ if not esperar(lambda: v.poll() is not None, 25):
     for x in mios:
         subprocess.run(["taskkill", "/F", "/PID", x], capture_output=True)
 assert esperar(lambda: v.poll() is not None, 25), "sigue abierto al cerrar la ventana"
+assert Path("dist/Jarvis/Memoria").is_dir() and Path("dist/Jarvis/Datos").is_dir(), "la memoria no está en la carpeta del programa"
 print("abre y cierra bien")

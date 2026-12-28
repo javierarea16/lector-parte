@@ -12,7 +12,7 @@ from PIL import Image  # noqa: E402
 
 import ia_local  # noqa: E402
 
-assert [ia_local.cual(*x) for x in ((8, 16), (6, 16), (4, 8), (0, 16), (0, 8))] == ["9B", "4B", "4B", "4B", ""]
+assert [ia_local.cual(*x) for x in ((24, 16), (8, 32), (8, 16), (6, 16), (4, 8), (0, 16), (0, 8))] == ["35B", "35B", "9B", "4B", "4B", "4B", ""]
 d = os.path.join(tempfile.mkdtemp(), "Usuario ñandú")
 x = ia_local.Local(d, sys.argv[1])
 print(x.estado())
@@ -31,7 +31,11 @@ assert x.lista, x.fallo
 t = time.time()
 r = x.pedir('Responde solo con JSON: {"capital": "..."}', "¿Cuál es la capital de España?", True)
 print("texto: %.1f s" % (time.time() - t), r)
-assert "Madrid" in json.loads(r)["capital"]
+assert "Madrid" in json.loads(r)["capital"] and not x.penso
+t = time.time()
+r = x.pedir('Responde solo con JSON: {"total": numero}', "Compro 3 cajas de 4 euros y una de 5. ¿Cuánto pago en total?", True, nivel=2)
+print("pensando: %.1f s, %d letras" % (time.time() - t, x.penso), r)
+assert x.penso > 40 and isinstance(json.loads(r), dict)
 s = io.BytesIO()
 Image.new("RGB", (400, 300), (220, 20, 20)).save(s, "JPEG")
 t = time.time()

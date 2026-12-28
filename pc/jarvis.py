@@ -1,7 +1,7 @@
 """Jarvis para Windows: abre la página «ia» en una ventana propia y reconoce la voz en este PC.
 
 La página se sirve solo a este ordenador (127.0.0.1). El sonido del micrófono se convierte aquí en texto
-sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA de Google. La IA de
+sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA de internet elegida. La IA de
 este PC (ia_local.py) no envía nada.
 
     Jarvis.exe                       abre el programa
@@ -20,14 +20,17 @@ import uuid
 import wave
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import equipo
 import ia_local
+import memoria
+import nube
 import reglas
+import sitio
 import voz_pc
 
-VERSION = "2.2"
+VERSION = "2.3"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -42,7 +45,11 @@ voz = voz_pc.Voz(MODELO)
 control = None                       # se carga al usarlo
 pc = equipo.Equipo(CARPETA)
 eligiendo = threading.Lock()
-local = ia_local.Local(CARPETA, BASE / "motor")
+RAIZ = sitio.raiz(CARPETA)            # la carpeta del programa: ahí van la memoria y la IA, para poder copiarlo todo a otro PC
+sitio.traer_ia(CARPETA / "ia", RAIZ / "IA")
+local = ia_local.Local(RAIZ / "IA", BASE / "motor")
+mem = memoria.Memoria(RAIZ / "Memoria", RAIZ / "Datos" / "memoria.db")
+nubes = nube.Nube()
 
 
 def orden_pc(d):
@@ -107,14 +114,62 @@ def orden_control(d):
     raise equipo.Error("No sé hacer eso.")
 
 
+def orden_memoria(d):
+    """La memoria. Qué carpetas pueden leer las IA de internet se decide en memoria.py."""
+    que = str(d.get("que", ""))
+    t = lambda k: str(d.get(k) or "")
+    if que == "estado":
+        e = mem.estado()
+        return {**e, "otra": sitio.anterior(CARPETA, RAIZ), "onedrive": "onedrive" in str(RAIZ).lower()}
+    if que == "ficha":
+        return mem.ficha()
+    if que == "traer":
+        sitio.traer(sitio.anterior(CARPETA, RAIZ), RAIZ, mem)
+        return mem.estado()
+    if que == "describir":
+        mem.describir(t("ruta"), d.get("es"), d.get("fuera"))
+    elif que in ("crear", "mover", "renombrar"):
+        r = getattr(mem, que)(*{"crear": (t("nombre"), t("ruta")), "mover": (t("ruta"), t("carpeta")), "renombrar": (t("ruta"), t("nombre"))}[que])
+        return {**mem.estado(), "nueva": r.get("ruta", "")}
+    elif que == "quitar":
+        mem.quitar(t("ruta"))
+    elif que == "abrir":
+        return mem.abrir(t("ruta"))
+    elif que == "consultar":
+        return mem.consultar(t("buscar"), t("carpeta"), bool(d.get("entero")), bool(d.get("dentro")), min(int(d.get("tope") or 20_000), 100_000))
+    elif que == "guardar":
+        return mem.guardar(t("carpeta"), t("titulo"), t("texto"))
+    elif que == "apuntar":
+        return mem.apuntar(t("texto"))
+    else:
+        raise equipo.Error("No sé hacer eso.")
+    return mem.estado()
+
+
 def orden_ia(d):
     """La IA que corre en este PC."""
     que = str(d.get("que", ""))
     if que == "pedir":
-        return {"texto": local.pedir(str(d.get("sistema", "")), str(d.get("texto", "")), bool(d.get("json")), str(d.get("imagen") or ""))}
+        return {"texto": local.pedir(str(d.get("sistema", "")), str(d.get("texto", "")), bool(d.get("json")), str(d.get("imagen") or ""), int(d.get("nivel") or 0))}
+    if que == "elegir":
+        return local.elegir(str(d.get("modelo", "")))
     if que in ("estado", "instalar", "cortar", "quitar"):
         return getattr(local, que)()
     raise ia_local.Error("No sé hacer eso.")
+
+
+def orden_nube(d):
+    """Claude y ChatGPT, con la cuenta de la persona."""
+    que, cual = str(d.get("que", "")), str(d.get("cual", ""))
+    if que == "estado":
+        return nubes.estado(bool(d.get("nuevo", True)))
+    if cual not in nube.CUALES:
+        raise nube.Error("No conozco esa IA.")
+    if que == "pedir":
+        return {"texto": nubes.pedir(cual, str(d.get("sistema", "")), str(d.get("texto", "")), int(d.get("nivel") or 0), str(d.get("imagen") or ""))}
+    if que in ("conectar", "salir"):
+        return getattr(nubes, que)(cual)
+    raise nube.Error("No sé hacer eso.")
 
 
 def nuevo_oido(siempre=False):
@@ -194,18 +249,25 @@ class Servidor(SimpleHTTPRequestHandler):
         if not self.permitido():
             return
         n = int(self.headers.get("Content-Length") or 0)
-        if n > (MAX_IA if self.path == "/api/ia" else MAX_SONIDO):
+        if urlsplit(self.path).path == "/api/memoria/subir" and self.headers.get("Origin"):
+            q = parse_qs(urlsplit(self.path).query)
+            try:
+                return self.json(mem.recibir(q.get("carpeta", [""])[0], q.get("nombre", [""])[0], self.rfile, n))
+            except (equipo.Error, OSError) as e:
+                self.close_connection = True                 # puede quedar parte del archivo sin leer
+                return self.json({"error": str(e) if isinstance(e, equipo.Error) else "No he podido guardar ese archivo."}, 409)
+        if n > (MAX_IA if self.path in ("/api/ia", "/api/nube") else MAX_SONIDO):
             self.close_connection = True
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
-            if u.path in ("/api/pc", "/api/control", "/api/ia"):
+            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube"):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
-                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia}[u.path](json.loads(sonido)))
-                except (equipo.Error, reglas.Prohibido, ia_local.Error) as e:
-                    return self.json({"error": str(e)}, 409)
+                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube}[u.path](json.loads(sonido)))
+                except (equipo.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
+                    return self.json({"error": str(e), "limite": getattr(e, "limite", False)}, 409)
             if u.path == "/api/voz/decir":
                 d = json.loads(sonido)
                 b = voz.decir(str(d.get("texto", "")), bool(d.get("mujer")))
@@ -293,7 +355,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:

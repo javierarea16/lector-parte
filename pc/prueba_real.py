@@ -28,6 +28,21 @@ with sync_playwright() as p:
     g.click("[data-ia=instalar]")
     g.wait_for_selector("text=Instalada: Qwen3.5 4B", timeout=300000)
     g.screenshot(path="ajustes_local.png")
+    # la memoria: dos archivos inventados en una carpeta privada y una pregunta que solo se contesta con ellos
+    g.evaluate("""async () => {
+        const o = d => fetch('/api/memoria', { method: 'POST', body: JSON.stringify(d) }).then(r => r.json());
+        console.log(JSON.stringify(await o({ que: 'crear', nombre: 'Obra', es: 'La reforma del almacén' })));
+        for (const [n, t] of [['acta.txt', 'La reforma del almacén acaba el 14 de marzo. El encargado es el taller Robledo.'], ['otros.txt', 'El taller Robledo abre de ocho a tres.']])
+            await fetch('/api/memoria/subir?carpeta=Obra&nombre=' + n, { method: 'POST', body: t });
+    }""")
+    t = time.time()
+    g.fill("#orden", "¿qué día acaba la reforma del almacén?")
+    g.press("#orden", "Enter")
+    try:
+        g.wait_for_selector("#el:has-text('14 de marzo')", timeout=240000)
+    finally:
+        print("MEMORIA: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz")[:600].replace("\n", " "))
+        g.screenshot(path="memoria.png")
     t = time.time()
     g.fill("#orden", "maneja el ordenador para abrir Notepad y escribir una lista con los siete días de la semana")
     g.press("#orden", "Enter")

@@ -290,7 +290,7 @@ def leer_docx(r):
     return "\n".join(out)
 
 
-def leer_xlsx(r):
+def leer_xlsx(r, tope=MAX_TEXTO):
     import openpyxl
     libro = openpyxl.load_workbook(r, read_only=True, data_only=True)
     out, total = [], 0
@@ -300,7 +300,7 @@ def leer_xlsx(r):
             if any(c is not None for c in fila):
                 out.append("| " + " | ".join("" if c is None else str(c) for c in fila) + " |")
                 total += len(out[-1])
-                if total > MAX_TEXTO:
+                if total > tope:
                     break
     libro.close()
     return "\n".join(out)

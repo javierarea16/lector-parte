@@ -1,6 +1,7 @@
-"""La IA que corre dentro de este PC, con su tarjeta gráfica (llama.cpp + Qwen3.5). No envía nada a internet.
+"""La IA que corre dentro de este PC, con su tarjeta gráfica (llama.cpp + Qwen). No envía nada a internet.
 
-El motor va con el programa. El modelo se descarga una sola vez, cuando la persona lo pide, y se comprueba por sha256."""
+El motor va con el programa. El modelo se descarga una sola vez, cuando la persona lo pide, y se comprueba por sha256.
+Queda en la carpeta del programa, para poder llevarlo todo a un PC sin internet."""
 import atexit
 import ctypes
 import hashlib
@@ -17,16 +18,21 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-HF = "https://huggingface.co/unsloth/Qwen3.5-%s-GGUF/resolve/main/"
+HF = "https://huggingface.co/unsloth/%s-GGUF/resolve/main/"
 # tamaño: [(archivo, bytes, sha256), …]; el primero es el modelo y el segundo, lo que le permite ver imágenes
 MODELOS = {
+    "35B": [("Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", 22360456160, "707a55a8a4397ecde44de0c499d3e68c1ad1d240d1da65826b4949d1043f4450"),
+            ("mmproj-F16.gguf", 899283680, "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f")],
     "9B": [("Qwen3.5-9B-Q4_K_M.gguf", 5680522464, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
            ("mmproj-F16.gguf", 918166080, "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f")],
     "4B": [("Qwen3.5-4B-Q4_K_M.gguf", 2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
            ("mmproj-F16.gguf", 672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")],
     "0.8B": [("Qwen3.5-0.8B-Q4_K_M.gguf", 532517120, "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"),      # solo para las pruebas
              ("mmproj-F16.gguf", 204987232, "56e4c6cfe73b0c82e3e82bc518d7591997e61d81f723fc41a586f4fa69ea2453")]}
-CONTEXTO, QUIETA = 12288, 600                      # palabras que caben, más o menos · segundos sin uso para soltar la gráfica
+NOMBRES = {"35B": "Qwen3.6-35B-A3B", "9B": "Qwen3.5-9B", "4B": "Qwen3.5-4B", "0.8B": "Qwen3.5-0.8B"}
+CONTEXTO = {"35B": 32768, "9B": 16384}              # palabras que caben, más o menos; en las demás, 12288
+QUIETA = 600                                        # segundos sin uso para soltar la gráfica
+PENSAR = (0, 1200, 5000)                            # cuánto puede pensar antes de contestar, según lo difícil que sea
 OCULTO = 0x08000000 if sys.platform == "win32" else 0
 abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open       # lo local nunca pasa por un proxy
 
@@ -59,7 +65,9 @@ def memoria():
 
 
 def cual(vram, ram):
-    """El modelo más capaz que cabe entero en la gráfica; sin gráfica, el mediano si hay memoria de sobra."""
+    """El modelo más capaz para este PC. El de 35B reparte su peso entre la gráfica y la memoria: pide unos 23 GB entre las dos, y Windows necesita lo suyo."""
+    if vram >= 5.5 and ram >= 30 or vram >= 23:
+        return "35B"
     if vram >= 7.4:
         return "9B"
     if vram >= 3.5 or ram >= 15:
@@ -86,7 +94,8 @@ def _atar(p):
 
 class Local:
     def __init__(self, carpeta, motor):
-        self.base, self.motor = Path(carpeta) / "ia", Path(motor)
+        self.base, self.motor, self.elegido = Path(carpeta), Path(motor), ""
+        self.penso = 0                                 # letras que ha pensado antes de la última respuesta
         self.cerrojo, self.bajando, self.fallo, self.van, self.corta = threading.Lock(), False, "", 0, False
         self.p, self.uso, self._pc = None, 0.0, None
         atexit.register(self.parar)
@@ -99,9 +108,33 @@ class Local:
             self._pc = {"grafica": g, "vram": v, "ram": m, "modelo": os.environ.get("JARVIS_IA") or cual(v, m)}
         return self._pc
 
-    def _archivos(self):
+    def _entero(self, m):
+        return all((self.base / m / n).is_file() and (self.base / m / n).stat().st_size == t for n, t, _ in MODELOS[m])
+
+    @property
+    def modelo(self):
+        """El que se ha elegido; si no, el que le va a este PC; y si ese no está descargado, el mejor de los que haya en la carpeta."""
+        if self.elegido:
+            return self.elegido
         m = self.pc["modelo"]
-        return [(self.base / m / n, t, sha, (HF % m) + n) for n, t, sha in MODELOS.get(m, [])]
+        if not (m and self._entero(m)):
+            cabe = self.pc["vram"] + self.pc["ram"] - 5
+            for x in MODELOS:
+                if self._entero(x) and MODELOS[x][0][1] / 1e9 < cabe:
+                    return x
+        return m
+
+    def elegir(self, m):
+        if m not in MODELOS or self.bajando:
+            raise Error("Para antes la descarga." if self.bajando else "No conozco esa IA.")
+        if m != self.modelo:
+            self.parar()
+        self.elegido, self.van, self.fallo = m, 0, ""
+        return self.estado()
+
+    def _archivos(self):
+        m = self.modelo
+        return [(self.base / m / n, t, sha, HF % NOMBRES[m] + n) for n, t, sha in MODELOS.get(m, [])]
 
     @property
     def lista(self):
@@ -110,14 +143,15 @@ class Local:
 
     def estado(self):
         total = sum(x[1] for x in self._archivos())
-        return {**self.pc, "lista": self.lista, "bajando": self.bajando, "fallo": self.fallo, "total": total, "van": self.van}
+        return {**self.pc, "modelo": self.modelo, "mejor": self.pc["modelo"], "nombre": NOMBRES.get(self.modelo, ""), "opciones": [{"id": m, "nombre": NOMBRES[m], "peso": sum(x[1] for x in MODELOS[m]), "lista": self._entero(m)} for m in MODELOS if m != "0.8B"],
+                "lista": self.lista, "bajando": self.bajando, "fallo": self.fallo, "total": total, "van": self.van}
 
     # -------------------------------------------------------------- instalar
     def instalar(self):
         with self.cerrojo:
             if self.bajando or self.lista:
                 return self.estado()
-            if not self.pc["modelo"]:
+            if not self.modelo:
                 raise Error("Este PC no tiene memoria suficiente para una IA propia.")
             self.base.mkdir(parents=True, exist_ok=True)
             falta = sum(t for f, t, *_ in self._archivos() if not f.is_file())
@@ -184,7 +218,7 @@ class Local:
         if self.bajando:
             raise Error("Para antes la descarga.")
         self.parar()
-        shutil.rmtree(self.base, ignore_errors=True)
+        shutil.rmtree(self.base / self.modelo, ignore_errors=True)
         self.van = 0
         return self.estado()
 
@@ -210,7 +244,7 @@ class Local:
             clave = secrets.token_hex(16)
             # rutas relativas a la carpeta del modelo: así da igual que el usuario de Windows lleve acentos
             with open(self.base / "motor.txt", "wb") as reg:
-                p = subprocess.Popen([str(exe), "-m", m.name, "--mmproj", v.name, "-c", str(CONTEXTO), "-np", "1", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--image-min-tokens", "1024",
+                p = subprocess.Popen([str(exe), "-m", m.name, "--mmproj", v.name, "-c", str(CONTEXTO.get(self.modelo, 12288)), "-np", "1", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--image-min-tokens", "1024",
                                       "--reasoning", "off", "--no-webui", "--host", "127.0.0.1", "--port", str(puerto), *extra],
                                      cwd=m.parent, env={**os.environ, "LLAMA_API_KEY": clave}, stdin=subprocess.DEVNULL, stdout=reg, stderr=reg, creationflags=OCULTO)
             self._atado = _atar(p)
@@ -237,7 +271,8 @@ class Local:
                 finally:
                     self.cerrojo.release()
 
-    def pedir(self, sistema, texto, en_json=False, imagen=""):
+    def pedir(self, sistema, texto, en_json=False, imagen="", nivel=0):
+        """nivel: 0 contesta sin pensar; 1 piensa un poco, si hay gráfica; 2 piensa a fondo."""
         if not self.lista:
             raise Error("La IA de este PC no está instalada.")
         with self.cerrojo:
@@ -246,12 +281,15 @@ class Local:
                 self._arranca()
                 partes = ([{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}}] if imagen else []) + [{"type": "text", "text": texto}]
                 d = {"messages": [{"role": "system", "content": sistema}, {"role": "user", "content": partes}], "max_tokens": 3000, "temperature": .3, "top_p": .9}
+                piensa = PENSAR[min(2, max(0, int(nivel)))] if self.pc["vram"] >= 3.5 or nivel > 1 else 0
+                if piensa:
+                    d.update(chat_template_kwargs={"enable_thinking": True}, thinking_budget_tokens=piensa, max_tokens=3000 + piensa, temperature=.6, top_p=.95)
                 if en_json:
                     d["response_format"] = {"type": "json_object"}
-                r = json.load(abrir(urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(d).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + self.clave}), timeout=600))
+                r = json.load(abrir(urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(d).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + self.clave}), timeout=1200))
             except urllib.error.HTTPError as e:
                 if b"context" in e.read():
-                    raise Error("Es demasiado texto para la IA de este PC. Usa la de Google o dale menos material.")
+                    raise Error("Es demasiado texto para la IA de este PC. Usa una de internet o dale menos material.")
                 raise Error("La IA de este PC ha fallado. Prueba otra vez.")
             except (OSError, ValueError):
                 self.parar()
@@ -261,4 +299,5 @@ class Local:
         c = r["choices"][0]
         if c.get("finish_reason") == "length":
             raise Error("La respuesta era demasiado larga y ha quedado cortada. Pide algo más breve.")
+        self.penso = len(c["message"].get("reasoning_content") or "")
         return (c["message"].get("content") or "").strip()

@@ -11,7 +11,7 @@ permissions:
 jobs:
   exe:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,6 +25,13 @@ jobs:
         run: |
           python pc/prueba_equipo.py
           python pc/prueba_reglas.py
+          python pc/prueba_memoria.py
+
+      - name: Claude y ChatGPT, sin cuenta
+        run: python pc/prueba_nube.py ${{ github.ref != 'refs/heads/main' && '--instalar' || '' }}
+        timeout-minutes: 10
+        env:
+          PYTHONUTF8: "1"
 
       - name: Pruebas de manejo de ventanas
         run: python pc/prueba_control.py
@@ -73,7 +80,7 @@ jobs:
       - name: La IA de verdad maneja el Bloc de notas
         if: github.ref != 'refs/heads/main'
         run: python pc/prueba_real.py
-        timeout-minutes: 18
+        timeout-minutes: 24
         env:
           PYTHONUTF8: "1"
 
@@ -82,6 +89,7 @@ jobs:
         shell: pwsh
         run: |
           $v = python -c "import re;print(re.search(r'VERSION = \x22([^\x22]+)', open('pc/jarvis.py',encoding='utf-8').read()).group(1))"
+          foreach ($n in 'Memoria','Datos','IA') { if (Test-Path dist\Jarvis\$n) { Remove-Item -Recurse -Force dist\Jarvis\$n } }   # lo que han dejado las pruebas
           Copy-Item pc\LEEME.txt dist\Jarvis\
           Compress-Archive dist\Jarvis "Jarvis_v$v.zip"
           "v=$v" >> $env:GITHUB_OUTPUT

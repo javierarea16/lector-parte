@@ -1,24 +1,48 @@
 JARVIS - programa para el PC con internet
 
 INSTALAR
-1. Descomprime el zip entero en una carpeta, por ejemplo Documentos\Jarvis.
+1. Descomprime el zip entero en una carpeta, por ejemplo C:\Jarvis. Mejor fuera de OneDrive, para que la memoria no se suba a internet.
 2. Abre Jarvis.exe. Si Windows avisa de que no conoce el programa: "Más información" y "Ejecutar de todas formas".
 3. Pulsa Ajustes, pega la clave de Google AI Studio (https://aistudio.google.com/apikey) y "Guardar y probar".
 4. La primera vez que pulses el micrófono, acepta el permiso.
 
 Hace falta Windows 10 u 11 de 64 bits con Microsoft Edge o Google Chrome.
 
+ACTUALIZAR
+Cierra Jarvis y copia la versión nueva encima de la carpeta de siempre. El zip no trae las carpetas Memoria, Datos ni IA, así que las tuyas se quedan.
+Si la pones en otra carpeta, al abrir "Memoria" te ofrece traer la que ya tenías.
+
+LA MEMORIA
+Di "abre la memoria" o pulsa "Memoria". Crea una carpeta para cada asunto, escribe qué es y arrastra dentro los archivos: PDF, Word, Excel, texto o imágenes.
+- Luego pregunta: "¿cuándo acaba la obra?". Busca hasta tres veces, atando cabos, y dice de qué archivo y página sale.
+- "busca plazo en la memoria", "apunta que...", "guarda el documento en la memoria en Obras".
+- Cada carpeta nueva es privada: solo la lee la IA de este PC. Marca "Las IA de internet pueden leer esta carpeta" solo si no hay nada confidencial.
+- Los PDF escaneados y las imágenes se guardan, pero todavía no puede leer lo que pone dentro.
+- Son archivos normales en la carpeta Memoria, al lado de Jarvis.exe, sin cifrar. Lo que quitas va a la Papelera. Haz copia de vez en cuando.
+
+SIN INTERNET
+Instala antes la IA de este PC y copia la carpeta entera de Jarvis al otro ordenador, por ejemplo con un disco USB. Lleva dentro el programa, la voz, la IA y la memoria. Di "trabaja sin internet" para que no use ninguna otra.
+No copies ahí datos que no deban salir de su sitio.
+
+CLAUDE Y CHATGPT
+En Ajustes, "Conectar" instala el programa oficial de cada uno y abre una ventana para que entres con tu cuenta. Jarvis no ve tu contraseña.
+- Claude necesita Claude Pro o superior. No se paga aparte: gasta del mismo límite que su web.
+- ChatGPT usa Codex, de OpenAI, y gasta de tu plan. Con el gratis puede no dejarte o tener muy poco uso.
+- Di "usa Claude", "usa ChatGPT", "usa Gemini" o "alterna entre las tres". Al alternar, lo fácil va a Gemini y lo difícil a las otras; si una llega a su tope, sigue la siguiente.
+- Son tus cuentas: no dejes que otras personas usen Jarvis con ellas.
+
 LA IA DE ESTE PC
-Jarvis usa la IA de Google, que es la más inteligente. En Ajustes, "IA dentro de este PC", puedes instalar otra que corre en tu gráfica:
-- Jarvis mira tu gráfica y elige el tamaño: con 8 GB, Qwen3.5 9B (6,6 GB de descarga); con menos, Qwen3.5 4B (3,4 GB).
-- Entra sola cuando la de Google llega a su tope o no hay internet.
-- Si en "IA" eliges "La de este PC", nada de lo que hagas se envía a internet. Es menos inteligente: para lo difícil, la de Google.
+En Ajustes, "IA dentro de este PC", puedes instalar una que corre en tu ordenador:
+- Jarvis mira tu gráfica y tu memoria y recomienda el tamaño: con 6 GB de gráfica o más y 32 GB de memoria, Qwen3.6 35B (23 GB de descarga); con 8 GB de gráfica, Qwen3.5 9B (6,6 GB); con menos, Qwen3.5 4B (3,4 GB). Puedes elegir otro.
+- Para lo difícil piensa antes de contestar: tarda más y acierta más.
+- Entra sola cuando las de internet llegan a su tope o no hay conexión.
+- Si en "IA" eliges "La de este PC", nada de lo que hagas se envía a internet. Es menos inteligente: para lo difícil, las de internet.
 - La primera respuesta tarda más, porque carga la IA. Tras 10 minutos sin usarla, suelta la gráfica. Ten el portátil enchufado.
 
 ESCUCHAR SIEMPRE
 El botón de la oreja, al lado del micrófono, lo deja escuchando hasta que lo vuelvas a pulsar. Encendido se ve en rojo.
 - Solo hace caso si dices "Jarvis" al principio o al final: "Jarvis, abre Excel". Lo demás se tira, no se enseña ni se guarda.
-- Todo se transcribe en este PC. La orden que le das sí puede ir, escrita, a la IA de Google.
+- Todo se transcribe en este PC. La orden que le das sí puede ir, escrita, a la IA de internet que uses.
 - Si dices solo "Jarvis", contesta y te escucha 8 segundos. "Jarvis, para" lo corta aunque esté trabajando.
 - Para cambiarle el nombre: "llámate Nova".
 
@@ -40,7 +64,7 @@ En Ajustes eliges las carpetas que puede usar y los programas o webs que puede a
 No borra ni pisa archivos. Los nombres y el contenido no se envían a la IA hasta que tú apruebas el texto.
 
 MANEJAR EL ORDENADOR
-Di "maneja el ordenador para..." y lo que quieres. Antes de empezar eliges qué ve la IA de Google:
+Di "maneja el ordenador para..." y lo que quieres. Antes de empezar eliges qué ve la IA de internet:
 - Solo el texto de la ventana de delante: tapa DNI, teléfonos y correos, pero puede escaparse algún nombre.
 - También la imagen de la ventana: acierta más, pero va tal cual, sin tapar nada.
 Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo: "Parar" o la tecla Esc lo cortan.
@@ -49,13 +73,14 @@ Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo
 - Puede equivocarse: míralo mientras trabaja. La clave gratis tiene un tope diario y una tarea larga puede gastarlo.
 
 QUÉ SALE A INTERNET
-- El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA de Google. Con la IA de este PC, no sale nada.
+- El material que apruebas y lo que le pides a Jarvis, escrito, van a la IA que tengas elegida: Google, Anthropic (Claude) u OpenAI (ChatGPT). Con la IA de este PC, no sale nada.
+- De la memoria, solo trozos de las carpetas que hayas marcado para internet.
 - Cuando maneja el ordenador, lo que se ve en la ventana de delante y los títulos de las abiertas.
 - Tu voz se reconoce en este PC y no se guarda.
 - La clave se queda en tu usuario de Windows (AppData\Local\Jarvis). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
 
 LICENCIAS
-Qwen3.5, de Alibaba, en la versión de Unsloth (Apache 2.0). llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
+Qwen3.5 y Qwen3.6, de Alibaba, en la versión de Unsloth (Apache 2.0). llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
 Canary 180M Flash, de NVIDIA (CC BY 4.0). Voz "sharvard" de Piper, con el Sharvard Corpus de la Universidad de Edimburgo (CC BY 3.0).
 eSpeak NG (GPL 3): https://github.com/espeak-ng/espeak-ng. Silero VAD (MIT). sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx

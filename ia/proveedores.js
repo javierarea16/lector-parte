@@ -37,16 +37,24 @@ const gemini = {
   modelos: [['auto', 'Automático: rápido, y piensa más si hace falta'], ['listo', 'Siempre el más listo: tarda bastante más'], ['rapido', 'Siempre el más rápido']],
   /** Si un modelo ha gastado su límite gratuito o no responde, se sigue con el siguiente y, al final, con la IA del PC. */
   async pedir(clave, modo, sistema, texto, json, imagen, probando, nivel) {
-    if (!clave && LOCAL.lista) return LOCAL.pedir(sistema, texto, json, imagen);
-    const n = modo === 'listo' ? 2 : modo === 'rapido' ? 0 : nivel === undefined ? 1 : nivel, ahora = Date.now();
+    const n = modo === 'listo' ? 2 : modo === 'rapido' ? 0 : nivel === undefined ? 1 : nivel;
+    if (!clave && LOCAL.lista) return LOCAL.pedir(sistema, texto, json, imagen, n);
+    try { return await this.solo(clave, n, sistema, texto, json, imagen); }
+    catch (e) {
+      if (!e.limite || !LOCAL.lista || probando) throw e;
+      if (IAS.avisar) IAS.avisar('Google no responde o ha llegado a su tope. Sigo con la IA de este PC.');
+      return LOCAL.pedir(sistema, texto, json, imagen, n);
+    }
+  },
+  /** Solo Google: prueba sus modelos por orden. */
+  async solo(clave, n, sistema, texto, json, imagen) {
+    const ahora = Date.now();
     const libres = RUTAS[n].filter(x => !(this.agotados[x[0]] > ahora)); let ultimo;
     for (const [m, piensa] of libres.length ? libres : RUTAS[n]) {
       try { return await this.uno(clave, m, piensa, PLAZO[n], sistema, texto, json, imagen); }
       catch (e) { if (!e.limite) throw e; ultimo = e; if (e.red) break; this.agotados[m] = Date.now() + (e.dia ? 1800000 : 60000); }
     }
-    if (!LOCAL.lista || probando) throw ultimo;
-    if (IAS.avisar) IAS.avisar('Google no responde o ha llegado a su tope. Sigo con la IA de este PC.');
-    return LOCAL.pedir(sistema, texto, json, imagen);
+    throw ultimo;
   },
   agotados: {}, usado: '',
   async uno(clave, modelo, piensa, plazo, sistema, texto, json, imagen) {
@@ -66,6 +74,40 @@ const gemini = {
     return t;
   }
 };
-const enPC = { nombre: 'La de este PC: no envía nada a internet', modelos: [['local', 'La mejor que cabe en este PC']], pedir: (c, m, sistema, texto, json, imagen) => LOCAL.pedir(sistema, texto, json, imagen) };
-return LOCAL.pc ? { gemini, local: enPC } : { gemini };
+/** Claude y ChatGPT: solo en el programa de Windows, con la cuenta de la persona (pc/nube.py). Si llegan a su tope se sigue con la IA de este PC. */
+const conCuenta = (cual, nombre) => ({
+  nombre, cuenta: cual, modelos: [['auto', 'Automático: piensa más si hace falta'], ['listo', 'Siempre el más listo: gasta antes tu plan'], ['rapido', 'Siempre el más rápido']],
+  puede: () => NUBE.lista(cual),
+  async pedir(c, modo, sistema, texto, json, imagen, probando, nivel) {
+    const n = modo === 'listo' ? 2 : modo === 'rapido' ? 0 : nivel === undefined ? 1 : nivel;
+    try { return await NUBE.pedir(cual, sistema, texto, n, imagen); }
+    catch (e) {
+      if (!e.limite || !LOCAL.lista || probando) throw e;
+      if (IAS.avisar) IAS.avisar(e.message + ' Sigo con la IA de este PC.');
+      return LOCAL.pedir(sistema, texto, json, imagen, n);
+    }
+  }
+});
+const claude = conCuenta('claude', 'Claude, con tu cuenta'), chatgpt = conCuenta('chatgpt', 'ChatGPT, con tu cuenta');
+/** Las tres a la vez: cada cosa a la que mejor le va, y si una llega a su tope, la siguiente. */
+const todas = {
+  nombre: 'Alternar entre Gemini, Claude y ChatGPT', modelos: [['auto', 'Automático: Gemini para lo rápido, Claude y ChatGPT para lo difícil'], ['turnos', 'Por turnos: reparte lo difícil entre las tres']],
+  puede: claves => !!claves.gemini || claude.puede() || chatgpt.puede(), agotadas: {}, turno: 0, usado: '',
+  async pedir(claves, modo, sistema, texto, json, imagen, probando, nivel) {
+    const n = nivel === undefined ? 1 : nivel, ahora = Date.now(); let orden = n ? ['claude', 'chatgpt', 'gemini'] : ['gemini', 'chatgpt', 'claude'], ultimo;
+    if (n && modo === 'turnos') { const k = this.turno++ % 3; orden = orden.slice(k).concat(orden.slice(0, k)); }
+    orden = orden.filter(k => k === 'gemini' ? claves.gemini : IAS[k].puede());
+    const libres = orden.filter(k => !(this.agotadas[k] > ahora));
+    for (const k of libres.length ? libres : orden) {
+      try { const t = k === 'gemini' ? await gemini.solo(claves.gemini, n, sistema, texto, json, imagen) : await NUBE.pedir(k, sistema, texto, n, imagen); this.usado = k; return t; }
+      catch (e) { if (!e.limite) throw e; ultimo = e; this.agotadas[k] = Date.now() + 600000; if (IAS.avisar) IAS.avisar((k === 'gemini' ? 'Gemini: ' : '') + e.message + ' Paso a otra.'); }
+    }
+    if (!LOCAL.lista || probando) throw ultimo || new Error('No hay ninguna IA conectada. Conecta una en Ajustes.');
+    if (IAS.avisar) IAS.avisar('Las IA de internet no responden. Sigo con la de este PC.');
+    return LOCAL.pedir(sistema, texto, json, imagen, n);
+  }
+};
+const enPC = { nombre: 'La de este PC: no envía nada a internet', modelos: [['local', 'Automático: piensa más en lo difícil'], ['listo', 'Siempre pensando a fondo: tarda bastante más']], puede: () => LOCAL.lista,
+  pedir: (c, m, sistema, texto, json, imagen, probando, nivel) => LOCAL.pedir(sistema, texto, json, imagen, m === 'listo' ? 2 : nivel === undefined ? 1 : nivel) };
+return LOCAL.pc ? { gemini, claude, chatgpt, todas, local: enPC } : { gemini };
 })();
