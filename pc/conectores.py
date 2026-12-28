@@ -1,0 +1,346 @@
+"""Lo que Orión trae de fuera, sin ninguna IA por medio: calendario, tiempo, titulares, Notion y Telegram.
+
+Las claves las pega la persona en Ajustes. Se guardan en su carpeta de Windows, cifradas con su cuenta (DPAPI): no van en la
+carpeta del programa ni sirven en otro PC. El calendario se lee aquí y no se manda a ninguna IA."""
+import base64
+import ctypes
+import datetime as dt
+import json
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+import avisos
+from equipo import Error, llano, nombre_valido
+
+TIEMPO = {0: "despejado", 1: "casi despejado", 2: "con algunas nubes", 3: "nublado", 45: "con niebla", 48: "con niebla helada", 51: "con llovizna", 53: "con llovizna", 55: "con llovizna fuerte", 56: "con llovizna helada",
+          57: "con llovizna helada", 61: "con lluvia débil", 63: "con lluvia", 65: "con lluvia fuerte", 66: "con lluvia helada", 67: "con lluvia helada", 71: "con nieve débil", 73: "con nieve", 75: "con mucha nieve", 77: "con nieve",
+          80: "con chubascos", 81: "con chubascos", 82: "con chubascos fuertes", 85: "con chubascos de nieve", 86: "con chubascos de nieve", 95: "con tormenta", 96: "con tormenta y granizo", 99: "con tormenta y granizo"}
+NOTICIAS = "https://e00-elmundo.uecdn.es/rss/portada.xml"
+GUARDA = 600                                                 # segundos que vale lo ya bajado
+NOTION = {"Notion-Version": "2026-03-11"}
+
+
+# ================================================================== claves
+class _Bloque(ctypes.Structure):
+    _fields_ = [("n", ctypes.c_ulong), ("p", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi(b, cifra):
+    if sys.platform != "win32":                              # pruebas
+        return b
+    c = ctypes.WinDLL("crypt32")
+    f = c.CryptProtectData if cifra else c.CryptUnprotectData
+    f.argtypes = [ctypes.POINTER(_Bloque), ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_Bloque)]
+    libera = ctypes.WinDLL("kernel32").LocalFree
+    libera.argtypes = [ctypes.c_void_p]
+    buf = ctypes.create_string_buffer(b, len(b))
+    e, s = _Bloque(len(b), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), _Bloque()
+    if not f(ctypes.byref(e), None, None, None, None, 1, ctypes.byref(s)):
+        raise OSError("dpapi")
+    try:
+        return ctypes.string_at(s.p, s.n)
+    finally:
+        libera(s.p)
+
+
+def _json(url, datos=None, cabeceras=None, plazo=20):
+    d = json.dumps(datos).encode() if datos is not None else None
+    with urllib.request.urlopen(urllib.request.Request(url, d, {"Content-Type": "application/json", **(cabeceras or {})}), timeout=plazo) as r:
+        return json.load(r)
+
+
+class Conectores:
+    def __init__(self, carpeta, av, bajar=avisos.bajar, pedir=_json):
+        self.f, self.av, self.bajar, self.pedir = carpeta / "conexiones.dat", av, bajar, pedir
+        self.cerrojo, self.visto, self.llegan, self.codigo, self.fallo, self.hilo = threading.RLock(), {}, [], "", "", None
+        try:
+            self.d = json.loads(_dpapi(self.f.read_bytes(), False))
+        except (OSError, ValueError):
+            self.d = {}
+
+    def _salva(self):
+        self.f.parent.mkdir(parents=True, exist_ok=True)
+        t = self.f.with_suffix(".tmp")
+        t.write_bytes(_dpapi(json.dumps(self.d).encode(), True))
+        os.replace(t, self.f)
+
+    def estado(self):
+        """Nunca devuelve una clave a la página: solo si está puesta."""
+        t = self.d.get("telegram") or {}
+        return {"calendario": bool(self.d.get("calendario")), "tiempo": (self.d.get("tiempo") or {}).get("nombre", ""), "noticias": self.d.get("noticias", ""), "notion": bool(self.d.get("notion")),
+                "telegram": {"bot": t.get("bot", ""), "unido": bool(t.get("chat")), "codigo": self.codigo if t and not t.get("chat") else "", "fallo": self.fallo}}
+
+    def poner(self, que, valor):
+        valor = valor.strip()
+        if not valor:
+            raise Error("Pega primero el dato.")
+        if que == "calendario":
+            v = re.sub(r"^webcal://", "https://", valor)
+            if not v.startswith("https://"):
+                raise Error("Tiene que ser una dirección que empiece por https.")
+            self._agenda(v, dt.date.today(), dt.date.today())    # si no es un calendario, lo dice y no se guarda
+        elif que == "tiempo":
+            r = (self._red("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": valor, "count": 1, "language": "es"})).get("results") or [None])[0]
+            if not r:
+                raise Error("No encuentro ese sitio.")
+            v = {"nombre": r["name"], "lat": r["latitude"], "lon": r["longitude"]}
+        elif que == "noticias":
+            v = valor if "://" in valor else "https://" + valor
+            self._titulares(v)
+        elif que == "notion":
+            self._red("https://api.notion.com/v1/users/me", None, {**NOTION, "Authorization": "Bearer " + valor}, "Notion no acepta esa clave.")
+            v = valor
+        elif que == "telegram":
+            if not re.fullmatch(r"\d{5,}:[\w-]{30,}", valor):
+                raise Error("Esa no parece la clave que da BotFather.")
+            v = {"clave": valor, "bot": self._red("https://api.telegram.org/bot%s/getMe" % valor, malo="Telegram no acepta esa clave.")["result"]["username"], "chat": 0}
+        else:
+            raise Error("No conozco esa conexión.")
+        with self.cerrojo:
+            self.d[que], self.fallo = v, ""
+            self.visto.clear()
+            if que == "telegram":
+                self.codigo = "%06d" % secrets.randbelow(10**6)
+            self._salva()
+        if que == "telegram":
+            self.atender()
+        return self.estado()
+
+    def quitar(self, que):
+        with self.cerrojo:
+            self.d.pop(que, None)
+            self.visto.clear()
+            self._salva()
+        return self.estado()
+
+    def _red(self, url, datos=None, cabeceras=None, malo="", plazo=20):
+        # el error nunca lleva la dirección: en Telegram la clave va dentro
+        try:
+            return self.pedir(url, datos, cabeceras, plazo)
+        except urllib.error.HTTPError as e:
+            raise Error(malo or "Ese servicio ha contestado con un error (%d)." % e.code) from None
+        except (OSError, ValueError):
+            raise Error("No hay conexión con ese servicio.") from None
+
+    def _guardado(self, clave, f):
+        with self.cerrojo:
+            x = self.visto.get(clave)
+        if x and time.monotonic() - x[0] < GUARDA:
+            return x[1]
+        v = f()
+        with self.cerrojo:
+            self.visto[clave] = time.monotonic(), v
+        return v
+
+    # ------------------------------------------------------------ calendario
+    def _agenda(self, url, desde, hasta):
+        import icalendar
+        import recurring_ical_events
+        b = self._guardado(("cal", url), lambda: self.bajar(url, 15_000_000))
+        try:
+            l = recurring_ical_events.of(icalendar.Calendar.from_ical(b)).between(desde, hasta + dt.timedelta(days=1))
+        except Exception:
+            raise Error("Eso no es un calendario. Copia la «dirección secreta en formato iCal».") from None
+        out = []
+        for e in l:
+            if str(e.get("STATUS", "")).upper() == "CANCELLED" or "DTSTART" not in e:
+                continue
+            a = e["DTSTART"].dt
+            todo = not isinstance(a, dt.datetime)
+            if not todo and a.tzinfo:
+                a = a.astimezone().replace(tzinfo=None)
+            dia = a if todo else a.date()
+            if dia > hasta:
+                continue
+            out.append({"dia": max(dia, desde).isoformat(), "hora": "" if todo else "%d:%02d" % (a.hour, a.minute), "orden": 0 if todo else a.hour * 60 + a.minute + 1, "que": str(e.get("SUMMARY", "Sin título"))[:200], "donde": str(e.get("LOCATION", ""))[:120]})
+        return sorted(out, key=lambda x: (x["dia"], x["orden"]))
+
+    def agenda(self, desde, dias=1):
+        if not self.d.get("calendario"):
+            raise Error("Todavía no tengo tu calendario. Se conecta en Ajustes.")
+        return self._agenda(self.d["calendario"], desde, desde + dt.timedelta(days=dias - 1))
+
+    def decir_agenda(self, frase):
+        """«qué tengo mañana», «esta semana», «el viernes» → lo que se dice en voz alta."""
+        l, hoy = llano(frase), dt.date.today()
+        desde, dias, cual = hoy, 1, "Hoy"
+        if "pasado manana" in l:
+            desde, cual = hoy + dt.timedelta(days=2), "Pasado mañana"
+        elif re.search(r"\bmanana\b", l):
+            desde, cual = hoy + dt.timedelta(days=1), "Mañana"
+        elif "semana que viene" in l or "proxima semana" in l:
+            desde, dias, cual = hoy + dt.timedelta(days=7 - hoy.weekday()), 7, "La semana que viene"
+        elif "semana" in l:
+            dias, cual = 7 - hoy.weekday(), "Esta semana"
+        elif m := re.search(r"\b(" + "|".join(avisos.DIAS) + r")\b", l):
+            i = avisos.DIAS.index(m[1])
+            desde, cual = hoy + dt.timedelta(days=(i - hoy.weekday()) % 7), "El " + avisos.DICHOS[i]
+        x = self.agenda(desde, dias)
+        if not x:
+            return cual + " no tienes nada en el calendario."
+        return cual + (" tienes una cosa: " if len(x) == 1 else " tienes %d cosas: " % len(x)) + "; ".join(self._cita(e, dias > 1) for e in x[:12]) + "."
+
+    @staticmethod
+    def _cita(e, con_dia):
+        d = dt.date.fromisoformat(e["dia"])
+        return ("el " + avisos.DICHOS[d.weekday()] + ", " if con_dia else "") + (("a la " if e["hora"].startswith("1:") else "a las ") + e["hora"] + ", " if e["hora"] else "todo el día, ") + e["que"] + (" en " + e["donde"].split(",")[0] if e["donde"] else "")
+
+    # ------------------------------------------------------------ tiempo
+    def decir_tiempo(self, frase=""):
+        s = self.d.get("tiempo")
+        if not s:
+            raise Error("No sé dónde estás. Dime tu ciudad en Ajustes.")
+        u = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({"latitude": s["lat"], "longitude": s["lon"], "current": "temperature_2m,weather_code", "timezone": "auto", "forecast_days": 7,
+                                                                                "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"})
+        d, l = self._guardado("tiempo", lambda: self._red(u)), llano(frase)
+        i, cual = 0, "hoy"
+        if "pasado manana" in l:
+            i, cual = 2, "pasado mañana"
+        elif re.search(r"\bmanana\b", l) and "esta manana" not in l:
+            i, cual = 1, "mañana"
+        elif m := re.search(r"\b(" + "|".join(avisos.DIAS) + r")\b", l):
+            i = (avisos.DIAS.index(m[1]) - dt.date.today().weekday()) % 7
+            cual = "el " + avisos.DICHOS[avisos.DIAS.index(m[1])]
+        q = d["daily"]
+        ll = q["precipitation_probability_max"][i]
+        return "En %s, %s %s, entre %d y %d grados%s.%s" % (s["nombre"], cual, TIEMPO.get(q["weather_code"][i], "variable"), round(q["temperature_2m_min"][i]), round(q["temperature_2m_max"][i]),
+                                                              ", con un %d %% de probabilidad de lluvia" % ll if ll and ll >= 20 else "", " Ahora hay %d." % round(d["current"]["temperature_2m"]) if i == 0 else "")
+
+    # ------------------------------------------------------------ titulares
+    def _titulares(self, url):
+        b = self._guardado(("rss", url), lambda: self.bajar(url))
+        if b"<!ENTITY" in b[:5000]:
+            raise Error("Esas noticias no las puedo leer.")
+        try:
+            r = ET.fromstring(b)
+        except ET.ParseError:
+            raise Error("Eso no es una lista de noticias RSS.") from None
+        l = [re.sub(r"<[^>]+>|\s+", " ", (x.findtext("title") or x.findtext("{http://www.w3.org/2005/Atom}title") or "")).strip() for x in r.iter() if x.tag.rsplit("}", 1)[-1] in ("item", "entry")]
+        l = [x[:200] for x in l if x]
+        if not l:
+            raise Error("No encuentro titulares ahí.")
+        return l
+
+    def titulares(self, n=5):
+        return self._titulares(self.d.get("noticias") or NOTICIAS)[:n]
+
+    # ------------------------------------------------------------ resumen de la mañana
+    def resumen(self):
+        """Hecho aquí, sin IA. Lo que falle se salta."""
+        a = dt.datetime.now()
+        t = ["%s. Es %s, %d de %s." % ("Buenos días" if a.hour < 14 else "Buenas tardes" if a.hour < 21 else "Buenas noches", avisos.DICHOS[a.weekday()], a.day, avisos.MESES[a.month - 1])]
+        if self.d.get("tiempo"):
+            try:
+                t.append(self.decir_tiempo())
+            except (Error, KeyError, IndexError, TypeError):
+                t.append("No he podido mirar el tiempo.")
+        if self.d.get("calendario"):
+            try:
+                t.append(self.decir_agenda("hoy"))
+            except Error:
+                t.append("No he podido mirar el calendario.")
+        fin = a.replace(hour=23, minute=59, second=59).timestamp()
+        r = [x for x in self.av.estado()["avisos"] if x["cuando"] <= fin and not x.get("accion")]
+        if r:
+            t.append(("Hoy tengo que recordarte: " if len(r) > 1 else "Hoy tengo que recordarte una cosa: ") + "; ".join(x["texto"] + (dt.datetime.fromtimestamp(x["cuando"]).strftime(" a las %H:%M")) for x in r[:8]) + ".")
+        try:
+            t.append("Titulares: " + ". ".join(x.rstrip(".") for x in self.titulares(3)) + ".")
+        except Error:
+            pass
+        return " ".join(t)
+
+    # ------------------------------------------------------------ Notion
+    def notion(self, mem):
+        """Copia en la memoria, en la carpeta «Notion», las páginas que la persona ha compartido con su conexión."""
+        k = self.d.get("notion")
+        if not k:
+            raise Error("Conecta antes Notion en Ajustes.")
+        cab, cursor, n = {**NOTION, "Authorization": "Bearer " + k}, None, 0
+        c = mem.base / mem.carpeta("Notion", True)
+        while n < 500:
+            r = self._red("https://api.notion.com/v1/search", {"filter": {"property": "object", "value": "page"}, "page_size": 100, **({"start_cursor": cursor} if cursor else {})}, cab)
+            for p in r.get("results", []):
+                tit = next(("".join(x.get("plain_text", "") for x in v["title"]) for v in (p.get("properties") or {}).values() if v.get("type") == "title"), "") or "Sin título"
+                try:
+                    t = self._red("https://api.notion.com/v1/pages/%s/markdown" % p["id"], None, cab)["markdown"]
+                except (Error, KeyError):
+                    continue
+                with mem.cerrojo:                            # el final del id distingue dos páginas con el mismo título
+                    (c / (nombre_valido(tit[:80]) + " " + p["id"].replace("-", "")[-6:] + ".txt")).write_text(tit + "\n\n" + t, encoding="utf-8")
+                n += 1
+            cursor = r.get("next_cursor")
+            if not r.get("has_more") or not cursor:
+                break
+        return {"paginas": n}
+
+    # ------------------------------------------------------------ Telegram
+    def _tg(self, clave, que, datos, plazo=20):
+        return self._red("https://api.telegram.org/bot%s/%s" % (clave, que), datos, plazo=plazo)
+
+    def atender(self):
+        """Escucha los mensajes del móvil. Solo hace caso al chat que se unió con el código."""
+        if not self.d.get("telegram") or (self.hilo and self.hilo.is_alive()):
+            return
+        self.hilo = threading.Thread(target=self._escucha, daemon=True)
+        self.hilo.start()
+
+    def _escucha(self):
+        desde, espera = 0, 5
+        while t := dict(self.d.get("telegram") or {}):
+            try:
+                r = self._tg(t["clave"], "getUpdates", {"offset": desde, "timeout": 45, "allowed_updates": ["message"]}, 60)
+                self.fallo, espera = "", 5
+            except Error as e:
+                self.fallo = str(e)
+                time.sleep(espera)
+                espera = min(300, espera * 2)
+                continue
+            for u in r.get("result", []):
+                desde = u["update_id"] + 1
+                self.llega(u.get("message") or {})
+
+    def llega(self, m):
+        chat, txt = m.get("chat") or {}, str(m.get("text") or "")[:2000]
+        with self.cerrojo:
+            t = self.d.get("telegram")
+            if not t or chat.get("type") != "private":
+                return
+            if not t.get("chat"):
+                if self.codigo and secrets.compare_digest(re.sub(r"\D", "", txt), self.codigo):
+                    t["chat"], self.codigo, saluda = chat["id"], "", True
+                    self._salva()
+                else:
+                    self.intentos = getattr(self, "intentos", 0) + 1
+                    if self.intentos >= 5:                   # nadie lo adivina probando
+                        self.codigo, self.intentos = "%06d" % secrets.randbelow(10**6), 0
+                    return
+            elif chat.get("id") != t["chat"]:
+                return
+            else:
+                saluda = False
+                if txt and time.time() - m.get("date", 0) < 6 * 3600:
+                    self.llegan = (self.llegan + [txt])[-20:]
+        if saluda:
+            self.responder("Ya estamos unidos. Pregúntame lo que quieras mientras Orión esté abierto en tu PC.")
+        elif not txt:
+            self.responder("Por aquí solo leo texto. Escríbemelo.")
+
+    def recoger(self):
+        with self.cerrojo:
+            l, self.llegan = self.llegan, []
+        return l
+
+    def responder(self, texto):
+        t = self.d.get("telegram") or {}
+        if t.get("chat"):
+            for i in range(0, min(len(texto), 12000), 4000):
+                self._tg(t["clave"], "sendMessage", {"chat_id": t["chat"], "text": texto[i:i + 4000]})
+        return {}

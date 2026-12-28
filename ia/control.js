@@ -21,7 +21,7 @@ const SISTEMA = 'Eres Orión y manejas un ordenador con Windows para una persona
   'Añade "delicado":true si el paso envía, borra, paga, publica, acepta condiciones o cambia ajustes. El programa pedirá permiso; no preguntes tú.\n' +
   'Puedes dar varios pasos seguidos, hasta ' + SEGUIDOS + ', si no necesitas ver el resultado de cada uno. Tras abrir algo o cambiar de página, para y vuelve a mirar.\n' +
   'Si algo falla dos veces, prueba otro camino. Si no se puede, acaba con "fin" y explica por qué. No digas que está hecho si no lo has visto en la ventana.';
-const IMAGEN = '\nTambién ves una IMAGEN de la ventana. Si un control no está en la lista, puedes usar "x" e "y" de 0 a 999 dentro de la imagen, en vez de n.';
+const IMAGEN = '\nTambién ves una IMAGEN de la ventana: los números en amarillo son los de la lista de controles. Si un control no está en la lista, puedes usar "x" e "y" de 0 a 999 dentro de la imagen, en vez de n.';
 
 async function llamar(d) {
   let r; try { r = await fetch('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }); } catch (e) { throw new Error('El programa no responde. Ciérralo y ábrelo otra vez.'); }

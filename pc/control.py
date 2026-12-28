@@ -1,7 +1,7 @@
 """Manejar el ordenador: mirar la ventana de delante, pulsar y escribir. Solo Windows.
 
 La IA propone pasos; aquí se comprueba cada uno con reglas.py, se pide permiso si hace falta y se ejecuta. Mientras
-trabaja hay un aviso siempre a la vista, y Esc o «Parar» lo cortan al momento."""
+trabaja hay un aviso siempre a la vista. Esc, «Parar» o mover el ratón lo cortan al momento."""
 import base64
 import ctypes
 import gc
@@ -19,7 +19,7 @@ from ctypes import wintypes as w
 import reglas
 from reglas import Prohibido
 
-MAX_CONTROLES, MAX_VISTOS, MAX_PASOS, LADO = 140, 4000, 120, 1400
+MAX_CONTROLES, MAX_VISTOS, MAX_PASOS, LADO, EMPUJON = 140, 4000, 120, 1400, 90     # empujón: cuánto hay que mover el ratón para pararlo
 YO = "Orión · Encargos IA"
 PULSABLES = {"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem", "MenuItem", "RadioButton", "TabItem", "TreeItem", "Document", "Slider", "Spinner", "DataItem", "SplitButton", "HeaderItem"}
 TIPOS = dict(enumerate("Button Calendar CheckBox ComboBox Edit Hyperlink Image ListItem List Menu MenuBar MenuItem ProgressBar RadioButton ScrollBar Slider Spinner StatusBar Tab TabItem Text ToolBar ToolTip Tree "
@@ -245,6 +245,7 @@ class Control:
     def __init__(self):
         self.parado, self.aviso, self.activo = threading.Event(), None, False
         self.controles, self.abiertas, self.marco, self.h, self.mia, self.n = [], [], (0, 0, 1, 1), 0, 0, 0
+        self._raton, self._suelto = (0, 0), 0.0                  # dónde lo dejamos nosotros · hasta cuándo es normal que se mueva
         self._mio = 0.0                                          # hasta cuándo las teclas pulsadas son nuestras
         self._apps = self._peticion = None
         # la lectura de ventanas de Windows (COM) va siempre en el mismo hilo
@@ -261,6 +262,7 @@ class Control:
             raise Prohibido("Ya estoy con otra cosa.")
         self.parado.clear()
         self.activo, self.imagen, self.n, self.controles = True, bool(imagen), 0, []
+        self._suelto = time.monotonic() + 2                      # la mano que acaba de pulsar «Empezar»
         self.aviso = Aviso(self.parado.set)
         self.aviso.di("Orión: " + objetivo[:160])
         threading.Thread(target=self._vigila, daemon=True).start()
@@ -276,6 +278,12 @@ class Control:
             # el bit bajo recoge también un toque tan corto que no coincide con ninguna mirada
             if u32.GetAsyncKeyState(VK["esc"]) & 0x8001 and time.monotonic() > self._mio:
                 self.parado.set()
+            p = w.POINT()
+            if u32.GetCursorPos(ctypes.byref(p)):
+                if time.monotonic() < self._suelto or self.aviso.respuesta is not None:      # va a pulsar «Sí» o «No»
+                    self._raton = p.x, p.y
+                elif max(abs(p.x - self._raton[0]), abs(p.y - self._raton[1])) > EMPUJON:
+                    self.parado.set()
             time.sleep(.03)
 
     def terminar(self):
@@ -402,9 +410,22 @@ class Control:
         a, b, c, d = self.marco
         im = ImageGrab.grab((a, b, a + c, b + d), all_screens=True).convert("RGB")
         im.thumbnail((LADO, LADO))
+        self._numera(im)
         s = io.BytesIO()
         im.save(s, "JPEG", quality=80)
         return base64.b64encode(s.getvalue()).decode("ascii")
+
+    def _numera(self, im):
+        """El número de cada control, pintado encima: así la IA acierta con los iconos que no tienen nombre."""
+        from PIL import ImageDraw
+        d, k = ImageDraw.Draw(im), im.width / self.marco[2]
+        pocos = len(self.controles) <= 60
+        for i, f in enumerate(self.controles):
+            if pocos or not f["nombre"]:
+                x, y = (f["caja"][0] - self.marco[0]) * k, (f["caja"][1] - self.marco[1]) * k
+                caja = d.textbbox((x + 1, y), str(i + 1))
+                d.rectangle((caja[0] - 1, caja[1] - 1, caja[2] + 1, caja[3] + 1), fill=(255, 230, 0))
+                d.text((x + 1, y), str(i + 1), fill=(0, 0, 0))
 
     # -------------------------------------------------------------- hacer
     def hacer(self, paso, dice=""):
@@ -442,7 +463,9 @@ class Control:
             return {"cambio": f}
         frase = reglas.permiso(paso, programa(h), titulo(h), f)
         if frase:
-            if not self.aviso.pregunta("Orión pide permiso: " + frase + ". ¿Lo hago?", self.parado):
+            si = self.aviso.pregunta("Orión pide permiso: " + frase + ". ¿Lo hago?", self.parado)
+            self._suelto = time.monotonic() + 1.5
+            if not si:
                 return {"rechazado": frase}
             self.aviso.di("Orión: " + (dice or "sigo"))
             if self._delante() != h:                             # ha pasado un rato: puede haber otra ventana
@@ -516,8 +539,13 @@ class Control:
         self._sigue()
         return {"hecho": True}
 
-    def _clic(self, p, a):
+    def _lleva(self, p):
+        self._suelto = time.monotonic() + .15
         u32.SetCursorPos(*p)
+        self._raton = tuple(p)
+
+    def _clic(self, p, a):
+        self._lleva(p)
         time.sleep(.06)
         self._sigue()
         baja, sube = (8, 16) if a == "derecho" else (2, 4)
@@ -526,7 +554,7 @@ class Control:
             time.sleep(.05)
 
     def _rueda(self, p, d):
-        u32.SetCursorPos(*p)
+        self._lleva(p)
         giro = -600 if d != "arriba" else 600
         _enviar(_Entrada(0, _Union(m=_Raton(0, 0, giro & 0xFFFFFFFF, 0x800, 0, 0))))
 

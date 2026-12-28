@@ -1,0 +1,10 @@
+@font-face { font-family: Grenze; font-weight: 400 700; src: url(grenze-500.woff2); }
+:root { --c: 255,74,20; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #070203; color: #fbeee6; font: 500 17px/1.2 Grenze, Georgia, serif; overflow: hidden; }
+body { display: flex; flex-direction: column; }
+#escena { position: relative; flex: 1; min-height: 0; } #atras, #delante { position: absolute; inset: 0; width: 100%; height: 100%; } #fuego { position: absolute; }
+#di { margin: 0; padding: 0 12px 6px; min-height: 1.4em; max-height: 4.8em; overflow: hidden; text-align: center; }
+form { display: flex; gap: 6px; padding: 6px 8px 8px; } input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #1f0d0a; border: 1px solid rgba(var(--c),.4); border-radius: 18px; padding: 6px 12px; }
+#mic { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 1px solid rgba(var(--c),.5); background: #1f0d0a; color: rgb(var(--c)); padding: 8px; cursor: pointer; } #mic.on { background: rgb(var(--c)); color: #160500; }
+svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; } :focus-visible { outline: 2px solid rgb(var(--c)); outline-offset: 2px; }

@@ -22,6 +22,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import avisos
+import conectores
 import equipo
 import ia_local
 import memoria
@@ -30,6 +32,7 @@ import reglas
 import salud
 import sitio
 import voz_pc
+import ya
 
 VERSION = "3.0"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
@@ -42,7 +45,7 @@ MAX_SONIDO, MAX_IA = 1_000_000, 8_000_000
 ultimo_aviso = time.monotonic()
 cerrojo = threading.Lock()
 oidos = {}                           # id -> frase que se está oyendo
-voz = voz_pc.Voz(MODELO)
+voz = voz_pc.Voz(MODELO, CARPETA / "mi_voz.npy")
 control = None                       # se carga al usarlo
 pc = equipo.Equipo(CARPETA)
 eligiendo = threading.Lock()
@@ -51,6 +54,8 @@ sitio.traer_ia(CARPETA / "ia", RAIZ / "IA")
 local = ia_local.Local(RAIZ / "IA", BASE / "motor")
 mem = memoria.Memoria(RAIZ / "Memoria", RAIZ / "Datos" / "memoria.db")
 nubes = nube.Nube()
+av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
+fuera = conectores.Conectores(CARPETA, av)
 
 
 def orden_pc(d):
@@ -68,6 +73,8 @@ def orden_pc(d):
         return pc.estado()
     if que == "salud":
         return salud.estado(RAIZ)
+    if que == "ya":
+        return ya.hacer(valor, n)
     with pc.cerrojo:
         if que == "estado":
             return pc.estado()
@@ -161,6 +168,44 @@ def orden_ia(d):
     raise ia_local.Error("No sé hacer eso.")
 
 
+def orden_campo(d):
+    """La torre y las tiendas de fuera: avisos, vigilancias, calendario, tiempo, noticias, Notion, Telegram y la voz de la persona."""
+    que = str(d.get("que", ""))
+    t = lambda k: str(d.get(k) or "")
+    if que == "vencidos":
+        return {**av.vencidos(), "mensajes": fuera.recoger()}
+    if que == "estado":
+        return {**av.estado(), "conexiones": fuera.estado(), "voz": voz.quien.sabe}
+    if que == "avisar":
+        return av.poner(t("frase"), "resumen" if d.get("resumen") else "")
+    if que == "hora_resumen":
+        return av.resumen(t("hora"))
+    if que == "quitar":
+        return av.quitar(t("id"))
+    if que == "vigilar":
+        if t("carpeta"):
+            return av.vigilar("", carpeta=pc.carpeta_de(t("carpeta")))
+        return av.vigilar(t("donde"), t("si"))
+    if que == "conectar":
+        return fuera.poner(t("cual"), t("valor"))
+    if que == "desconectar":
+        return fuera.quitar(t("cual"))
+    if que in ("agenda", "tiempo"):
+        return {"di": getattr(fuera, "decir_" + que)(t("frase"))}
+    if que == "noticias":
+        return {"titulares": fuera.titulares(6)}
+    if que == "resumen":
+        return {"di": fuera.resumen()}
+    if que == "notion":
+        return fuera.notion(mem)
+    if que == "responder":
+        return fuera.responder(t("texto"))
+    if que in ("aprender_voz", "olvidar_voz"):
+        voz.quien.empezar() if que == "aprender_voz" else voz.quien.olvidar()
+        return {"voz": voz.quien.sabe}
+    raise equipo.Error("No sé hacer eso.")
+
+
 def orden_nube(d):
     """Claude y ChatGPT, con la cuenta de la persona."""
     que, cual = str(d.get("que", "")), str(d.get("cual", ""))
@@ -175,9 +220,9 @@ def orden_nube(d):
     raise nube.Error("No sé hacer eso.")
 
 
-def nuevo_oido(siempre=False):
+def nuevo_oido(siempre=False, aprende=False):
     ahora, clave = time.monotonic(), uuid.uuid4().hex
-    f = voz.nuevo(siempre)
+    f = voz.nuevo(siempre, aprende)
     with cerrojo:
         for k in [k for k, v in oidos.items() if ahora - v.vista > 60]:
             del oidos[k]
@@ -207,7 +252,7 @@ class Servidor(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")       # la miniatura es una página del propio programa
         self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 
@@ -264,11 +309,11 @@ class Servidor(SimpleHTTPRequestHandler):
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
-            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube"):
+            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube", "/api/campo"):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
-                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube}[u.path](json.loads(sonido)))
+                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo}[u.path](json.loads(sonido)))
                 except (equipo.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
                     return self.json({"error": str(e), "limite": getattr(e, "limite", False)}, 409)
             if u.path == "/api/voz/decir":
@@ -280,7 +325,7 @@ class Servidor(SimpleHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(b)
             if u.path == "/api/voz/nueva":
-                return self.json({"id": nuevo_oido(u.query == "siempre=1")})
+                return self.json({"id": nuevo_oido(u.query == "siempre=1", u.query == "aprende=1")})
             if u.path.startswith("/api/voz/"):
                 return self.json(oir(u.path.rsplit("/", 1)[1], sonido, u.query == "fin=1"))
         except KeyError:
@@ -354,14 +399,22 @@ def esperar_cierre(ventana):
 
 
 def comprobar(wav):
-    import docx, openpyxl, pypdf, tkinter  # noqa: E401,F401  (que estén dentro del .exe)
+    import docx, icalendar, openpyxl, pypdf, recurring_ical_events, tkinter  # noqa: E401,F401  (que estén dentro del .exe)
+    import datetime
+    import zoneinfo
+    zoneinfo.ZoneInfo("Europe/Madrid")
+    ics = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:x\r\nDTSTART:20260101T100000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    assert recurring_ical_events.of(icalendar.Calendar.from_ical(ics)).between(datetime.date(2026, 2, 1), datetime.date(2026, 2, 2))
+    assert (MODELO / "quien.onnx").is_file()
     if sys.platform == "win32":
         import control, uiautomation  # noqa: E401,F401
         from PIL import ImageGrab  # noqa: F401
+        import escaneados
+        assert escaneados.puede(), "no carga el lector de imágenes de Windows"
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
@@ -403,6 +456,8 @@ def main():
             time.sleep(3600)
         return 0
     if servidor:
+        av.velar()
+        fuera.atender()
         threading.Thread(target=lambda: MODELO.is_dir() and voz.preparar(), daemon=True).start()   # así la primera frase no espera
     ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
     if servidor:

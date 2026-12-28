@@ -8,13 +8,16 @@ import time
 import wave
 from pathlib import Path
 
+import quien_habla
+
 SR, CALLA, ESPERA, MAXIMO = 16000, .7, 8, 30       # frecuencia · silencio que cierra la frase · espera sin hablar · frase más larga (s)
 ABREV = [(r"\[\[([A-Z_]+)_(\d+)\]\]", lambda m: m[1].lower().replace("_", " ") + " " + m[2]), (r"\bQR\b", "cu erre"), (r"\bIA\b", "i a"), (r"\bPDF\b", "pe de efe"),
          (r"[«»\"“”*#|•]", " "), ("…", "."), (r"\b[A-ZÁÉÍÓÚÜÑ]{4,}\b", lambda m: m[0].lower())]
 
 
 class Voz:
-    def __init__(self, carpeta):
+    def __init__(self, carpeta, huella=None):
+        self.quien = quien_habla.Quien(lambda: self.c / "quien.onnx", huella or carpeta / "mi_voz.npy")
         self.base, self.cerrojo, self.habla, self.oido = carpeta, threading.Lock(), None, None
 
     @property
@@ -47,8 +50,8 @@ class Voz:
         self._carga_oido()
         self._carga_habla()
 
-    def nuevo(self, siempre=False):
-        return Frase(self, self._carga_oido(), siempre)
+    def nuevo(self, siempre=False, aprende=False):
+        return Frase(self, self._carga_oido(), siempre, aprende)
 
     def decir(self, texto, mujer=False):
         """→ wav"""
@@ -69,8 +72,9 @@ class Voz:
 class Frase:
     """Lo que se dice hasta el primer silencio. Con «siempre» espera a que alguien hable todo lo que haga falta."""
 
-    def __init__(self, voz, S, siempre=False):
+    def __init__(self, voz, S, siempre=False, aprende=False):
         import numpy as np
+        self.aprende = aprende
         self.np, self.voz, self.vista, self.siempre, self.quitado = np, voz, time.monotonic(), siempre, 0
         c = S.VadModelConfig()
         c.silero_vad.model = str(voz.c / "silencio.onnx")
@@ -104,9 +108,15 @@ class Frase:
         if self.ini is None:
             return {"habla": False, "fin": True, "texto": ""}
         x = np.concatenate(self.todo)[max(0, self.ini - self.quitado - int(.7 * SR)):]
+        hablado = x[int(.4 * SR):max(int(.4 * SR), len(x) - (self.n - self.ult) + int(.1 * SR))]
         x = np.concatenate([np.zeros(SR // 5, np.float32), x * min(.7 / (float(np.abs(x).max()) or 1), 20), np.zeros(SR // 5, np.float32)]).astype(np.float32)
         with self.voz.cerrojo:
             s = self.voz.oido.create_stream()
             s.accept_waveform(SR, x)
             self.voz.oido.decode_stream(s)
-        return {"habla": False, "fin": True, "texto": s.result.text.strip()}
+        r = {"habla": False, "fin": True, "texto": s.result.text.strip()}
+        if self.aprende:
+            return {**r, **self.voz.quien.aprender(hablado)}
+        if self.siempre:                                     # con el botón ya se sabe quién habla
+            r["suya"] = self.voz.quien.es(hablado)
+        return r

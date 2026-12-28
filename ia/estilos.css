@@ -114,3 +114,12 @@ html, body { font-size: 17px; }
 .rec button { background: none; border: 0; min-height: 44px; cursor: pointer; } .rec [data-abre] { flex: 1; min-width: 0; text-align: left; padding: 3px 0; line-height: 1.12; overflow-wrap: anywhere; } .rec small { display: block; color: var(--dim); }
 .rec .sale { flex: none; font-size: 15px; color: var(--dim); padding: 0 4px; text-decoration: underline; text-decoration-color: rgba(var(--c),.5); text-underline-offset: 4px; } .rec .sale[aria-checked=true] { color: #ffc24a; }
 #recuerdos p { margin: 0 0 8px; color: var(--dim); line-height: 1.25; } #recuerdos form:not([hidden]) { display: flex; gap: 6px; margin: 6px 0; } #recuerdos form .b { padding: 8px 11px; } .rec-b { display: flex; gap: 6px; margin-top: 6px; } .rec-b .b { flex: 1; padding: 9px 6px; font-size: 15px; }
+/* ---------- el campamento: tiendas para elegir quién piensa y puestos de trabajo ---------- */
+#campo button { position: absolute; transform: translate(-50%, 0); display: grid; justify-items: center; min-width: 92px; padding: 5px 8px; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--txt); font-size: 16.5px; line-height: 1.08; text-shadow: 0 0 9px #000, 0 0 4px #000, 0 0 2px #000; cursor: pointer; pointer-events: auto; transition: color .3s; }
+#campo .td { transform: translate(-50%, -100%); } #campo b { font-weight: 500; } #campo small { font-size: 14px; color: var(--dim); }
+#campo i { width: 8px; height: 8px; border-radius: 50%; margin-bottom: 2px; opacity: .55; }
+#campo button:hover, #campo button:focus-visible { border-color: rgba(var(--c),.5); background: rgba(16,6,5,.6); }
+#campo [aria-pressed=true] b, #campo .si b { font-weight: 600; color: #fff; } #campo [aria-pressed=true] i { opacity: 1; box-shadow: 0 0 10px 2px currentColor; }
+#campo .fg i { display: none; }
+.prop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .prop p { grid-column: 1 / -1; margin: 4px 0 0; line-height: 1.2; } .prop .b { padding: 7px; }
+details[data-con] { border-top: 1px solid var(--linea); padding: 9px 0; } details[data-con] summary { min-height: 30px; }

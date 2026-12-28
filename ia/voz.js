@@ -20,7 +20,7 @@ class Local {
       nodo = new AudioWorkletNode(this.ctx, 'micro');
       nodo.port.onmessage = e => antes.push(e.data);          // lo que se diga mientras arranca también cuenta
       this.ctx.createMediaStreamSource(this.flujo).connect(nodo);
-      id = (await pedir('/api/voz/nueva')).id;
+      id = (await pedir('/api/voz/nueva' + (this.aprende ? '?aprende=1' : ''))).id;
       if (this.fuera) return this.cerrar();
     } catch (e) {
       this.cerrar(); if (this.fuera) return;
@@ -31,6 +31,7 @@ class Local {
       const r = await pedir('/api/voz/' + id + (fin ? '?fin=1' : ''), datos);
       if (this.fuera) return;
       if (r.habla && this.onvoz) this.onvoz();
+      if (r.fin && this.aprende) this.aprende(r);
       if (r.texto) this.onresult({ results: [[{ transcript: r.texto }]] });
       if (r.fin) this.acabar();
     }).catch(() => { if (!this.fuera && !this.hecho) { this.onerror({ error: 'local' }); this.acabar(); } }); };
@@ -58,7 +59,8 @@ async function siempre(frase, atiende, voz, fallo) {
     let r; try { r = await pedir('/api/voz/' + id, datos); } catch (e) { if (e.message !== '410') throw e; id = ''; return; }      // el PC ha estado suspendido
     if (!vale()) return;
     if (r.habla) { if (!empezo) empezo = Date.now(); voz(); }
-    if (r.fin) { id = ''; const t0 = empezo; empezo = 0; if (r.texto && atiende()) frase(r.texto, t0); }
+    // si conoce la voz de la persona, las demás no cuentan
+    if (r.fin) { id = ''; const t0 = empezo; empezo = 0; if (r.texto && r.suya !== false && atiende()) frase(r.texto, t0); }
   }).catch(cae); };
   try {
     yo.flujo = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -103,6 +105,13 @@ function oir(parcial, fin) {
   r.onerror = e => { error = ERRORES[e.error] || ''; };
   r.onend = () => { if (rec !== r) return; rec = null; fin(dicho, error); };
   try { r.start(); } catch (e) { rec = null; fin('', 'No he podido abrir el micrófono.'); }
+}
+/** Una frase para aprender la voz → { faltan, corta?, distinta? } o null si no se ha oído nada. */
+function aprender() {
+  return new Promise((ok, mal) => {
+    callar(); dejar(); const r = rec = new Local(); let sale = null;
+    r.aprende = x => { sale = x; }; r.onresult = () => {}; r.onerror = e => mal(new Error(ERRORES[e.error] || ERRORES.local)); r.onend = () => { if (rec === r) rec = null; ok(sale && 'faltan' in sale ? sale : null); }; r.start();
+  });
 }
 function dejar() { const r = rec; rec = null; if (r) try { r.abort(); } catch (e) { /* ya parado */ } }
 const acabar = () => { if (rec) rec.stop(); };
@@ -151,6 +160,6 @@ function callar() { turno++; if (sonando) { sonando.pause(); sonando = null; } i
 let abierta = false;
 function abrir() { if (!abierta && tts) { abierta = true; tts.speak(new SpeechSynthesisUtterance('')); } }
 if (tts) tts.getVoices();
-const api = { mujer: false, pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
+const api = { mujer: false, pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, aprender, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
 return api;
 })();

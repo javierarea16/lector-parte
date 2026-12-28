@@ -92,8 +92,14 @@ const conCuenta = (cual, nombre) => ({
 const claude = conCuenta('claude', 'Claude, con tu cuenta'), chatgpt = conCuenta('chatgpt', 'ChatGPT, con tu cuenta');
 /** Las tres a la vez: cada cosa a la que mejor le va, y si una llega a su tope, la siguiente. */
 const todas = {
-  nombre: 'Alternar entre Gemini, Claude y ChatGPT', modelos: [['auto', 'Automático: Gemini para lo rápido, Claude y ChatGPT para lo difícil'], ['turnos', 'Por turnos: reparte lo difícil entre las tres']],
+  nombre: 'Alternar entre Gemini, Claude y ChatGPT', modelos: [['auto', 'Automático: Gemini para lo rápido, Claude y ChatGPT para lo difícil'], ['equipo', 'En equipo: una redacta y las otras lo corrigen. Tarda y gasta más'], ['turnos', 'Por turnos: reparte lo difícil entre las tres']],
   puede: claves => !!claves.gemini || claude.puede() || chatgpt.puede(), agotadas: {}, turno: 0, usado: '',
+  /** Las que no han escrito el documento, para que lo repasen: { nombre, pedir(sistema, texto) }. */
+  revisores(claves) {
+    const ahora = Date.now();
+    return ['chatgpt', 'claude', 'gemini'].filter(k => (k === 'gemini' ? claves.gemini : IAS[k].puede()) && !(this.agotadas[k] > ahora)).map(k => ({ clave: k, nombre: { gemini: 'Gemini', claude: 'Claude', chatgpt: 'ChatGPT' }[k],
+      pedir: (s, t) => k === 'gemini' ? gemini.solo(claves.gemini, 1, s, t, true, '') : NUBE.pedir(k, s, t, 1, '') }));
+  },
   async pedir(claves, modo, sistema, texto, json, imagen, probando, nivel) {
     const n = nivel === undefined ? 1 : nivel, ahora = Date.now(); let orden = n ? ['claude', 'chatgpt', 'gemini'] : ['gemini', 'chatgpt', 'claude'], ultimo;
     if (n && modo === 'turnos') { const k = this.turno++ % 3; orden = orden.slice(k).concat(orden.slice(0, k)); }

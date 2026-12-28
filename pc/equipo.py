@@ -197,6 +197,13 @@ class Equipo:
             raise Error("No encuentro la carpeta «" + nombre + "»." if not l else "Hay varias carpetas llamadas «" + nombre + "». Cambia el nombre de una para distinguirlas.")
         return self._dentro(l[0])
 
+    def carpeta_de(self, nombre):
+        """Una carpeta para vigilar: de las permitidas, o las de siempre de Windows. Solo se miran los nombres de lo que hay."""
+        for v, d in (("descargas", "Downloads"), ("escritorio", "Desktop"), ("documentos", "Documents")):
+            if llano(nombre) == v and (Path.home() / d).is_dir():
+                return Path.home() / d
+        return Path(self._carpeta(nombre))
+
     def preparar(self, que, n=0, valor=""):
         """Comprueba el cambio y devuelve la frase para confirmarlo. No toca nada."""
         o, d, frase = self._plan(que, n, valor)

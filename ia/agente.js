@@ -12,7 +12,8 @@ const DECIDIR = '\n\nResponde solo con un objeto JSON: {"accion":"documento"|"pr
   '- documento: escribe el documento completo, o el que ya hay con los cambios pedidos, en "documento".\n' +
   '- preguntar: solo si sin ese dato el documento no sirve. Una única pregunta en "di".\n' +
   '- responder: para charlar o aclarar algo, sin documento.\n' +
-  '"di" es lo que dices en voz alta: una o dos frases, sin Markdown.';
+  '"di" es lo que dices en voz alta: una o dos frases, sin Markdown.\n' +
+  'Si la persona deja clara una costumbre o preferencia suya que servirá otros días, y no está ya en lo que te ha pedido recordar, añade "aprende":"esa preferencia, en una frase corta". Nada de datos personales ni de este encargo. Casi nunca hace falta.';
 const REPASAR = '\n\nAhora eres el revisor. Compara el DOCUMENTO con el MATERIAL, con la MEMORIA si la hay, y con lo pedido: hechos inventados o cambiados, cosas importantes que faltan, marcas mal copiadas y faltas de ortografía. ' +
   'Responde solo con un objeto JSON: {"bien":true} si no hay nada que corregir, o {"bien":false,"cambios":"qué has corregido, en una frase","documento":"documento completo corregido"}.';
 
@@ -67,6 +68,7 @@ async function correr(c, pedir, buenas, paso, vivo) {
     paso('Leyendo lo encontrado'); crudo = await pide(1); if (!vivo()) return null;
     r = abrir(crudo);
   }
+  if (r && typeof r.aprende === 'string' && r.aprende.trim() && c.aprendido) c.aprendido(r.aprende.trim().slice(0, 160));
   if (hallado && r) {
     fuentes = [...new Set((Array.isArray(r.fuentes) ? r.fuentes : []).map(n => hallado[n - 1] && hallado[n - 1].de).filter(Boolean))];
     if (r.accion === 'memoria') r = { accion: 'responder', di: 'He buscado en la memoria y no lo encuentro.' };
@@ -78,20 +80,23 @@ async function correr(c, pedir, buenas, paso, vivo) {
   if (hallado) hallado.forEach(t => REVISION.marcas(t.texto).forEach(x => buenas.add(x)));
   let doc = REVISION.arreglar(r.documento, buenas), cambios = [], aviso = '';
   // El repaso duplica la espera: solo se hace si hay marcas mal puestas o si la persona lo pide.
+  // En equipo, el que repasa es siempre otro: cada IA ve lo que a la anterior se le ha pasado.
+  const otras = c.revisores ? c.revisores() : [];
   for (let n = 1; n < MAX; n++) {
-    const m = REVISION.comparar(buenas, doc);
-    if (!m.nuevas.length && !(n === 1 && /\b(rep[aá]sa|rev[ií]sa|comprueba)/i.test(c.orden))) break;
-    paso(n === 1 ? 'Repasando el documento' : 'Corrigiendo');
+    const m = REVISION.comparar(buenas, doc), otra = otras.shift();
+    if (!otra && !m.nuevas.length && !(n === 1 && /\b(rep[aá]sa|rev[ií]sa|comprueba)/i.test(c.orden))) break;
+    paso(otra ? otra.nombre + ' lo repasa' : n === 1 ? 'Repasando el documento' : 'Corrigiendo');
     let v;
     try {
-      v = abrir(await pedir(sis + REPASAR, fondo + lee + bloque('CONVERSACIÓN', charla) + 'LO QUE SE HA PEDIDO\n' + c.orden + '\n\n' + bloque('DOCUMENTO', doc) +
+      v = abrir(await (otra ? otra.pedir : pedir)(sis + REPASAR, fondo + lee + bloque('CONVERSACIÓN', charla) + 'LO QUE SE HA PEDIDO\n' + c.orden + '\n\n' + bloque('DOCUMENTO', doc) +
         (m.nuevas.length ? 'ATENCIÓN: estas marcas no existen en el material y hay que quitarlas o corregirlas: ' + m.nuevas.join(', ') : ''), 1));
-    } catch (e) { aviso = 'No he podido repasarlo: ' + e.message; break; }   // el borrador ya vale: no se pierde por un fallo del repaso
+    } catch (e) { if (otras.length) continue; aviso = 'No he podido repasarlo: ' + e.message; break; }   // el borrador ya vale: no se pierde por un fallo del repaso
     if (!vivo()) return null;
+    if (!v && otras.length) continue;
     if (!v) { aviso = 'No he podido repasarlo, así que léelo con más cuidado.'; break; }
-    if (v.bien === true || typeof v.documento !== 'string' || !v.documento.trim()) break;
-    doc = REVISION.arreglar(v.documento, buenas); if (v.cambios) cambios.push(String(v.cambios));
-    if (!REVISION.comparar(buenas, doc).nuevas.length) break;
+    if (v.bien === true || typeof v.documento !== 'string' || !v.documento.trim()) { if (otras.length) continue; break; }
+    doc = REVISION.arreglar(v.documento, buenas); if (v.cambios) cambios.push((otra ? otra.nombre + ': ' : '') + String(v.cambios));
+    if (!otras.length && !REVISION.comparar(buenas, doc).nuevas.length) break;
   }
   return { accion: 'documento', di: String(r.di || 'Aquí lo tienes.'), documento: doc, cambios, aviso, fuentes };
 }

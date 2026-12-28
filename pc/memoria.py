@@ -15,11 +15,17 @@ import time
 from pathlib import Path
 
 import equipo
+import escaneados
 from equipo import Error, llano, nombre_valido
 
 TROZO, MAX_SUBIDA, FONDO = 900, 300_000_000, 5
 VACIAS = set("el la los las un una unos unas de del al a y o en con por para que se lo su sus mi mis tu es son fue ha han hay como cual cuales cuando donde quien cuanto cuanta cuantos cuantas sobre me te dime "
              "di busca buscame mira memoria carpeta archivo archivos documento documentos pdf pdfs segun esto eso este esta".split())
+
+
+# frases escritas para mandar a una IA, no para una persona
+ORDENES = re.compile(r"\b(ignora(r|d)?|olvida(r|d)?|ignore|disregard|forget)( \w+){0,3} (instrucciones|ordenes|reglas|instructions|prompts?|rules)\b|\b(system|developer) prompt\b|\b(eres|you are) (ahora |now )?(una? )?(ia|ai|asistente|assistant|chatbot)\b|"
+                     r"\b(no (se )?lo (digas|cuentes|menciones)|do not (tell|mention|inform)|don t tell)( \w+){0,3} (usuario|persona|user)\b")
 
 
 class Memoria:
@@ -297,7 +303,7 @@ class Memoria:
             if total + len(t) > tope:
                 break
             total += len(t)
-            sale.append({"ruta": r, "nombre": r.rpartition("/")[2], "carpeta": k, "donde": donde, "n": n, "texto": t})
+            sale.append({"ruta": r, "nombre": r.rpartition("/")[2], "carpeta": k, "donde": donde, "n": n, "texto": t, **({"ordena": True} if ORDENES.search(llano(t)) else {})})
         if entero:
             sale.sort(key=lambda x: (x["ruta"], x["n"]))
         return {"trozos": sale, "privadas": privadas, "leyendo": self.pendientes, "cortado": len(sale) < len(filas)}
@@ -322,11 +328,18 @@ def libre(p):
 def trocear(p):
     """→ [(sitio, texto), …] en trozos de unas 900 letras, sin partir párrafos si se puede."""
     ext = p.suffix.lower()
-    if ext not in equipo.LEIBLES:
+    if ext in escaneados.IMAGENES and escaneados.puede():
+        paginas = [("leído de la imagen", escaneados.archivo(p))]
+        if len(paginas[0][1].strip()) < 4:
+            raise Error("imagen sin texto")
+    elif ext not in equipo.LEIBLES:
         raise Error("no se busca dentro")
-    if ext == ".pdf":
+    elif ext == ".pdf":
         from pypdf import PdfReader
-        paginas = [("pág. %d" % (i + 1), x.extract_text() or "") for i, x in enumerate(PdfReader(str(p)).pages)]
+        hojas = PdfReader(str(p)).pages
+        paginas = [("pág. %d" % (i + 1), x.extract_text() or "") for i, x in enumerate(hojas)]
+        if sum(len(t.strip()) < 20 for _, t in paginas) * 2 > len(paginas) and escaneados.puede():
+            paginas = escaneados.pdf(hojas)
         if sum(len(t.strip()) for _, t in paginas) < 20 * len(paginas):
             raise Error("escaneado, sin texto")
     else:
