@@ -27,7 +27,7 @@ import ia_local
 import reglas
 import voz_pc
 
-VERSION = "2.1"
+VERSION = "2.2"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"

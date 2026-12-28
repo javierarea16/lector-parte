@@ -8,7 +8,7 @@ import time
 import wave
 from pathlib import Path
 
-SR, CALLA, ESPERA, MAXIMO = 16000, .9, 8, 30       # frecuencia · silencio que cierra la frase · espera sin hablar · frase más larga (s)
+SR, CALLA, ESPERA, MAXIMO = 16000, .7, 8, 30       # frecuencia · silencio que cierra la frase · espera sin hablar · frase más larga (s)
 ABREV = [(r"\[\[([A-Z_]+)_(\d+)\]\]", lambda m: m[1].lower().replace("_", " ") + " " + m[2]), (r"\bQR\b", "cu erre"), (r"\bIA\b", "i a"), (r"\bPDF\b", "pe de efe"),
          (r"[«»\"“”*#|•]", " "), ("…", "."), (r"\b[A-ZÁÉÍÓÚÜÑ]{4,}\b", lambda m: m[0].lower())]
 

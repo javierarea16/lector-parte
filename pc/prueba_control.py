@@ -107,6 +107,28 @@ try:
         c.terminar()
         gc.collect()
     bien("varias tareas seguidas", not c.aviso.is_alive() and c.aviso.v is None)
+    # una web larga: se lee entera y deprisa
+    import tempfile
+    import os
+    d = tempfile.mkdtemp()
+    open(os.path.join(d, "a.html"), "w", encoding="utf-8").write("<title>Web larga</title>" + "".join("<p>Texto %d <a href='#%d'>Enlace %d</a> <button>Botón %d</button></p>" % (i, i, i, i) for i in range(700)))
+    e = subprocess.Popen([r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "--user-data-dir=" + os.path.join(d, "perfil"), "--no-first-run", "--force-renderer-accessibility", "--app=file:///" + d.replace("\\", "/") + "/a.html"])
+    c.empezar("web", False)
+    for _ in range(40):
+        w = next((x for x in control.ventanas() if "Web larga" in control.titulo(x)), 0)
+        if w:
+            break
+        time.sleep(.5)
+    control.traer(w)
+    time.sleep(3)
+    t = time.time()
+    v = c.mirar()
+    t = time.time() - t
+    print("web: %.2f s, %d controles, %d textos" % (t, len(v["controles"]), len(v["textos"])), v["ventana"])
+    bien("lee una web larga deprisa", t < 2 and num(v, "Enlace 3") and num(v, "Botón 3"), v["controles"][:12])
+    c.hacer({"a": "clic", "n": num(v, "Botón 3")})
+    c.terminar()
+    e.kill()
     print("programas:", [x[0] for x in c.apps()][:60])
     bien("no abre consolas", lanza(c.lanzar, "Windows PowerShell") and lanza(c.lanzar, "Command Prompt"))
 finally:

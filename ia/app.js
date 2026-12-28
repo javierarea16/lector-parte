@@ -172,11 +172,12 @@ document.getElementById('barra').onsubmit = e => {
 function detener() { turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
 
 /* ---------- archivos y programas: solo en el programa de Windows ---------- */
-let archivos = null, porHacer = null, objetivo = '', cuenta = [], seguirCon = '';
+let archivos = null, porHacer = null, objetivo = '', cuenta = [], seguirCon = '', tiempo = null;
 /** Antes de tocar nada se enseña el objetivo, y la persona elige qué puede ver la IA. */
 function proponerManejo(o) {
   objetivo = o; if (S.enc && vista !== 'manejar') apartado = S.paso || pasoPrevio;
   if (S.paso === 0) S.paso = pasoPrevio; ver('manejar');
+  if (aj.directo) { el.textContent = 'Voy.'; return manejar(false); }
   decir('¿Empiezo? Di «sí», o «sí, con imagen» si quieres que vea la ventana.');
 }
 const salirDeManejar = () => { objetivo = ''; if (apartado) { const p = apartado; apartado = 0; vista = ''; ir(p); } else ver(''); };
@@ -185,7 +186,9 @@ function verManejar() {
     '<div class="acciones"><button class="b azul" data-txt>Empezar</button><button class="b sec" data-img>Empezar viendo la ventana</button></div>' +
     (soloPC() ? '<p class="nota">Trabajará la IA de este PC: lo que vea no sale de aquí. Ver la ventana ayuda en programas raros, pero tarda más.</p>' : '<p class="nota"><b>Empezar:</b> a la IA de Google le llegan los nombres de los botones y los textos de la ventana que use, con los DNI, teléfonos y nombres que reconozco tapados. No los reconozco todos.</p>' +
     '<p class="nota"><b>Viendo la ventana:</b> le llega además una imagen, sin tapar nada. Acierta más en programas raros.</p>') +
+    '<label class="casilla"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Las próximas veces, empezar sin preguntarme, solo con texto</span></label>' +
     '<div class="alerta">Cierra antes lo que lleve datos confidenciales. Pediré permiso para enviar, borrar, pagar o instalar. Para cortar, pulsa Esc.</div></section>', 'Manejar el ordenador', ['Dejarlo', salirDeManejar]);
+  $('#dir').onchange = () => { aj.directo = $('#dir').checked; guardar(localStorage, 'ia_ajustes', aj); };
   $('#obj').oninput = () => { objetivo = $('#obj').value; };
   $('[data-txt]').onclick = () => manejar(false); $('[data-img]').onclick = () => manejar(true);
 }
@@ -194,15 +197,15 @@ async function manejar(imagen) {
   if (!conIA()) { ajustes(); return decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : 'Para eso necesito conectarme a una IA. Pega aquí la clave.', () => {}); }
   callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar('Manejando el ordenador'); bloquear(true);
   let r;
-  try { r = await CONTROL.correr({ objetivo: o, imagen, dentro: soloPC(), gustos: aj.gustos, pedir: (s, t, im) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, s, t, true, im), paso: t => { if (mio === turno) { el.textContent = t; } } }); }
+  try { r = await CONTROL.correr({ objetivo: o, imagen, dentro: soloPC(), gustos: aj.gustos, pedir: (s, t, im, nivel) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, s, t, true, im, false, nivel), paso: t => { if (mio === turno) { el.textContent = t; } } }); }
   catch (e) { r = { di: e.message, hecho: [] }; }
   if (mio !== turno) return;
-  trabajando = false; bloquear(false); cuenta = r.hecho; seguirCon = r.pregunta ? o : '';
+  trabajando = false; bloquear(false); cuenta = r.hecho; tiempo = r.tiempo; seguirCon = r.pregunta ? o : '';
   S.charla = S.charla.concat({ q: 'tu', t: o }).slice(-10);
   vista = 'cuenta'; S.paso = 1; pintar(); decir(r.di);
 }
 function verCuenta() {
-  marco('<section class="bloque">' + (cuenta.map((x, i) => '<div class="lin"><b style="width:22px;color:var(--cian)">' + (i + 1) + '</b><span style="flex:1;overflow-wrap:anywhere">' + esc(x) + '</span></div>').join('') || '<p class="vacio">No he llegado a tocar nada.</p>') + '</section>', 'Lo que he hecho', ['Volver', salirDeManejar]);
+  marco('<section class="bloque">' + (cuenta.map((x, i) => '<div class="lin"><b style="width:22px;color:var(--cian)">' + (i + 1) + '</b><span style="flex:1;overflow-wrap:anywhere">' + esc(x) + '</span></div>').join('') || '<p class="vacio">No he llegado a tocar nada.</p>') + (tiempo ? '<p class="nota">Tiempo: ' + Math.round((tiempo.ia + tiempo.pc) / 1000) + ' s. La IA, ' + Math.round(tiempo.ia / 1000) + ' s; el ordenador, ' + Math.round(tiempo.pc / 1000) + ' s.</p>' : '') + '</section>', 'Lo que he hecho', ['Volver', salirDeManejar]);
 }
 async function equipo(d) {
   let r;
@@ -377,9 +380,9 @@ async function trabajar(t, delMaterial) {
   const buenas = REVISION.marcas(suelto ? dichoAntes : origen() + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
   try {
     const r = await AGENTE.correr({
-      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial,
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial, redacta: !soloPC(),
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
-    }, (sis, txt) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, sis, txt, true), buenas, x => { if (vivo()) situar(x); }, vivo);
+    }, (sis, txt, nivel) => IAS[aj.ia].pedir(aj.claves[aj.ia], aj.modelo, sis, txt, true, '', false, nivel), buenas, x => { if (vivo()) situar(x); }, vivo);
     if (!vivo() || !r) return;
     trabajando = false; S.pregunto = r.accion === 'preguntar';
     if (r.accion === 'manejar') { bloquear(false); yo.textContent = t; return proponerManejo(r.objetivo); }
@@ -499,8 +502,9 @@ function ajustes() {
     (aj.ia === 'local' ? '<p class="nota">Todo se queda en este PC. Es menos inteligente que la de Google.</p>' : '') + '<div' + (aj.ia === 'local' ? ' hidden' : '') + '><label class="et" for="cla">Clave</label><input class="cj" id="cla" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(aj.claves[aj.ia] || '') + '">' +
     '<p class="nota">Se saca gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, con tu cuenta de Google. Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
     '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></div></section>' +
-    '<section class="bloque"><label class="casilla" style="margin-top:0"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Jarvis hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
+    '<section class="bloque">' + (VOZ.pc ? '<label class="casilla" style="margin-top:0"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Manejar el ordenador sin preguntar antes de cada tarea</span></label>' : '') + '<label class="casilla"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Jarvis hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
     '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
+  if (VOZ.pc) $('#dir').onchange = () => { aj.directo = $('#dir').checked; guardar(localStorage, 'ia_ajustes', aj); };
   if (VOZ.pc) $('#muj').onchange = () => { aj.mujer = VOZ.mujer = $('#muj').checked; guardar(localStorage, 'ia_ajustes', aj); };
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
@@ -516,7 +520,7 @@ function ajustes() {
     if (!/^[\x21-\x7e]+$/.test(c)) return brindis('Esa clave tiene caracteres raros. Cópiala otra vez.', true);
     coger(); $('[data-gu]').disabled = true; est.textContent = 'Probando…';
     let t;
-    try { await IAS[aj.ia].pedir(c, aj.modelo, 'Responde solo: OK', 'Prueba', false, '', true); aj.claves[aj.ia] = c; guardar(localStorage, 'ia_ajustes', aj); t = '<span class="alerta buena" style="display:block">Funciona. Ya puedes volver.</span>'; }
+    try { await IAS[aj.ia].pedir(c, aj.modelo, 'Responde solo: OK', 'Prueba', false, '', true, 0); aj.claves[aj.ia] = c; guardar(localStorage, 'ia_ajustes', aj); t = '<span class="alerta buena" style="display:block">Funciona. Ya puedes volver.</span>'; }
     catch (e) { t = '<span class="alerta mala" style="display:block">' + esc(e.message) + ' No se ha guardado.</span>'; }
     if (mio !== turno) return;
     est.innerHTML = t; $('[data-gu]').disabled = false;

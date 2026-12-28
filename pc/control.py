@@ -19,9 +19,13 @@ from ctypes import wintypes as w
 import reglas
 from reglas import Prohibido
 
-MAX_CONTROLES, MAX_VISTOS, MAX_TIEMPO, MAX_PASOS, LADO = 140, 3000, 4.0, 120, 1400
+MAX_CONTROLES, MAX_VISTOS, MAX_PASOS, LADO = 140, 4000, 120, 1400
 YO = "Jarvis · Encargos IA"
 PULSABLES = {"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem", "MenuItem", "RadioButton", "TabItem", "TreeItem", "Document", "Slider", "Spinner", "DataItem", "SplitButton", "HeaderItem"}
+TIPOS = dict(enumerate("Button Calendar CheckBox ComboBox Edit Hyperlink Image ListItem List Menu MenuBar MenuItem ProgressBar RadioButton ScrollBar Slider Spinner StatusBar Tab TabItem Text ToolBar ToolTip Tree "
+                       "TreeItem Custom Group Thumb DataGrid DataItem Document SplitButton Window Pane Header HeaderItem Table TitleBar Separator".split(), 50000))
+# rectángulo, tipo, nombre, activo, ayuda, contraseña, valor, elegido, marcado
+PROPIEDADES = (30001, 30003, 30005, 30010, 30013, 30019, 30045, 30079, 30086)
 VK = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "enter": 0x0D, "tab": 9, "esc": 0x1B, "supr": 0x2E, "retroceso": 8, "espacio": 0x20, "inicio": 0x24, "fin": 0x23, "repag": 0x21, "avpag": 0x22,
       "arriba": 0x26, "abajo": 0x28, "izquierda": 0x25, "derecha": 0x27, **{"f%d" % i: 0x6F + i for i in range(1, 13)}, **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}}
 EXTENDIDAS = {0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28}
@@ -242,7 +246,7 @@ class Control:
         self.parado, self.aviso, self.activo = threading.Event(), None, False
         self.controles, self.abiertas, self.marco, self.h, self.mia, self.n = [], [], (0, 0, 1, 1), 0, 0, 0
         self._mio = 0.0                                          # hasta cuándo las teclas pulsadas son nuestras
-        self._apps = None
+        self._apps = self._peticion = None
         # la lectura de ventanas de Windows (COM) va siempre en el mismo hilo
         self._hilo = ThreadPoolExecutor(1, initializer=self._prepara_hilo)
 
@@ -328,55 +332,69 @@ class Control:
         a, b, c, d = max(x0, min(r[0] for r in cajas)), max(y0, min(r[1] for r in cajas)), min(x1, max(r[2] for r in cajas)), min(y1, max(r[3] for r in cajas))
         self.marco = (a, b, max(1, c - a), max(1, d - b))
         fichas, textos = [], []
-        fin, n, pila = time.monotonic() + MAX_TIEMPO, 0, []
         for x in reversed(raices[:5]):
-            try:
-                pila.append((A.ControlFromHandle(x), 0))
-            except Exception:
-                pass
-        while pila and n < MAX_VISTOS and len(fichas) < MAX_CONTROLES and time.monotonic() < fin:
             self._sigue()
-            k, nivel = pila.pop()
-            n += 1
-            try:
-                f = self._ficha(k)
-                hijos = k.GetChildren() if nivel < 40 else []
-            except Exception:                                # el control ha desaparecido mientras se miraba
-                continue
-            if f and f["visible"]:
+            for f in self._leer(x):
+                if not f["visible"] or len(fichas) >= MAX_CONTROLES:
+                    continue
                 if f["tipo"] in PULSABLES:
                     self.controles.append(f)
-                    fichas.append({x: f[x] for x in ("tipo", "nombre", "valor", "estado") if f[x]})
+                    fichas.append({k: f[k] for k in ("tipo", "nombre", "valor", "estado") if f[k]})
                 elif f["tipo"] == "Text" and f["nombre"] and len(textos) < 90:
                     textos.append(f["nombre"][:200])
-            pila += [(x, nivel + 1) for x in reversed(hijos)]
         r = {"ventana": {"titulo": titulo(h)[:120], "programa": programa(h)}, "abiertas": abiertas, "controles": fichas, "textos": textos}
         if self.imagen:
             r["imagen"] = self._foto()
         return r
 
-    def _ficha(self, k):
-        r = k.BoundingRectangle
+    def _leer(self, x):
+        """Todos los controles de una ventana, pedidos a Windows de una sola vez: ir uno a uno tarda segundos en una web."""
+        import uiautomation as A
+        cli = A._AutomationClient.instance()
+        u, k = cli.IUIAutomation, cli.UIAutomationCore
+        if self._peticion is None:
+            q = u.CreateCacheRequest()
+            for p in PROPIEDADES:
+                q.AddProperty(p)
+            q.AutomationElementMode = k.AutomationElementMode_None          # solo los datos, sin volver a preguntar
+            q.TreeFilter = u.ControlViewCondition
+            self._peticion = q, u.CreateAndCondition(u.ControlViewCondition, u.CreatePropertyCondition(30022, False))
+        q, que = self._peticion
+        try:
+            l = u.ElementFromHandle(x).FindAllBuildCache(k.TreeScope_Subtree, que, q)
+            n = min(l.Length, MAX_VISTOS)
+        except Exception:                                    # la ventana ha desaparecido, o no contesta
+            return
+        for i in range(n):
+            try:
+                yield self._ficha(l.GetElement(i))
+            except Exception:
+                pass
+
+    def _ficha(self, e):
+        v = e.GetCachedPropertyValueEx
+        r = e.CachedBoundingRectangle
         a, b, ancho, alto = self.marco
         c = (max(r.left, a), max(r.top, b), min(r.right, a + ancho), min(r.bottom, b + alto))
-        tipo = k.ControlTypeName.removesuffix("Control")
-        f = {"tipo": tipo, "nombre": (k.Name or "").strip()[:160], "ayuda": "", "valor": "", "estado": "", "clave": False, "caja": c, "visible": c[2] - c[0] > 2 and c[3] - c[1] > 2 and not k.IsOffscreen}
+        tipo = TIPOS.get(e.CachedControlType, "")
+        f = {"tipo": tipo, "nombre": (e.CachedName or "").strip()[:160], "ayuda": "", "valor": "", "estado": "", "clave": False, "caja": c, "visible": c[2] - c[0] > 2 and c[3] - c[1] > 2}
         if tipo not in PULSABLES or not f["visible"]:
             return f
-        f["ayuda"] = (k.HelpText or "")[:100]
-        if not k.IsEnabled:
+        f["ayuda"] = (e.CachedHelpText or "")[:100]
+        if not e.CachedIsEnabled:
             f["estado"] = "desactivado"
+
+        def dato(p):                                         # lo que el control no tiene llega como un objeto, no como un valor
+            z = v(p, True)
+            return z if isinstance(z, (str, int, bool)) else None
         if tipo in ("Edit", "ComboBox", "Document"):
-            f["clave"] = bool(k.IsPassword)
+            f["clave"] = bool(e.CachedIsPassword)
             if not f["clave"]:
-                v = k.GetPattern(10002)                          # ValuePattern
-                f["valor"] = ((v.Value if v else "") or "")[:400]
+                f["valor"] = str(dato(30045) or "")[:400]
         elif tipo == "CheckBox":
-            v = k.GetPattern(10015)
-            f["estado"] = {1: "marcado", 0: "sin marcar"}.get(v.ToggleState, "") if v else ""
+            f["estado"] = {1: "marcado", 0: "sin marcar"}.get(dato(30086), "")
         elif tipo in ("RadioButton", "TabItem", "ListItem", "TreeItem"):
-            v = k.GetPattern(10010)
-            f["estado"] = "elegido" if v and v.IsSelected else ""
+            f["estado"] = "elegido" if dato(30079) else ""
         return f
 
     def _foto(self):
@@ -407,7 +425,7 @@ class Control:
             return self._abrir(str(paso.get("nombre", "")))
         if a == "web":
             os.startfile(reglas.direccion(str(paso.get("url", ""))))
-            return self._asienta(2.5)
+            return self._asienta(1.5)
         if a == "ventana":
             i = int(paso.get("n") or 0)
             if not 1 <= i <= len(self.abiertas):
@@ -452,7 +470,7 @@ class Control:
             self._combina(reglas.teclas(paso.get("teclas")))
         elif a == "desplazar":
             self._rueda(punto, paso.get("dir"))
-        return self._asienta(.35)
+        return self._asienta(.25)
 
     def _blanco(self, paso):
         """El control sobre el que se actúa y el punto donde pulsar. Si es un texto, es el motivo para volver a mirar."""
@@ -571,4 +589,4 @@ class Control:
         while time.monotonic() < fin and self._delante() in (0, antes):
             time.sleep(.2)
             self._sigue()
-        return self._asienta(1)
+        return self._asienta(.6)

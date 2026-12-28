@@ -18,7 +18,7 @@ Jarvis usa la IA de Google, que es la más inteligente. En Ajustes, "IA dentro d
 CADA ENCARGO
 1. Lee los códigos de Gestión de servicios IA con la webcam ("Leer encargo") o con un lector USB que lea QR.
 2. Lee el material y marca la casilla. Nada se envía antes.
-3. Jarvis redacta y repasa. Pídele cambios hablando o escribiendo.
+3. Jarvis redacta. Pídele cambios hablando o escribiendo, o di "repásalo" para que lo revise con calma.
 4. Di "saca los códigos" y léelos con el otro PC. Al final, "termina".
 
 ARCHIVOS Y PROGRAMAS
