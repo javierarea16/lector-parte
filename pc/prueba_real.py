@@ -32,10 +32,11 @@ with sync_playwright() as p:
     g.press("#orden", "Enter")
     g.click("[data-txt]")
     try:
-        g.wait_for_selector("text=Lo que he hecho", timeout=600000)
+        g.wait_for_selector("text=Lo que he hecho", timeout=480000)
         g.wait_for_timeout(1500)
     finally:
         print("REAL: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
+        print("\n".join(g.evaluate("() => CONTROL.traza")))
         from PIL import ImageGrab
         ImageGrab.grab().save("escritorio.png")
     import uiautomation as A
