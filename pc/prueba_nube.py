@@ -16,7 +16,7 @@ for k, c in nube.CUALES.items():
             assert e.limite and "Conéctalo" in str(e), e
     if "--instalar" in sys.argv:
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", c["instalar"]], capture_output=True, text=True, timeout=240, env=nube.entorno(), stdin=subprocess.DEVNULL)
-        print(k, "instalador:", r.returncode, r.stdout[-300:], r.stderr[-300:])
+        print(k, "instalador:", r.returncode, r.stdout[-300:], r.stderr[-900:])
 if "--instalar" in sys.argv:
     e = n.estado()
     print(e)

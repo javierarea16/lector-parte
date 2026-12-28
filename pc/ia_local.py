@@ -32,6 +32,7 @@ MODELOS = {
 NOMBRES = {"35B": "Qwen3.6-35B-A3B", "9B": "Qwen3.5-9B", "4B": "Qwen3.5-4B", "0.8B": "Qwen3.5-0.8B"}
 CONTEXTO = {"35B": 32768, "9B": 16384}              # palabras que caben, más o menos; en las demás, 12288
 QUIETA = 600                                        # segundos sin uso para soltar la gráfica
+PENSAR_LENTO = (0, 0, 600)                         # sin gráfica que lo lleve entero, 5000 serían más de diez minutos
 PENSAR = (0, 1200, 5000)                            # cuánto puede pensar antes de contestar, según lo difícil que sea
 OCULTO = 0x08000000 if sys.platform == "win32" else 0
 abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open       # lo local nunca pasa por un proxy
@@ -272,7 +273,7 @@ class Local:
                     self.cerrojo.release()
 
     def pedir(self, sistema, texto, en_json=False, imagen="", nivel=0):
-        """nivel: 0 contesta sin pensar; 1 piensa un poco, si hay gráfica; 2 piensa a fondo."""
+        """nivel: 0 contesta sin pensar; 1 piensa un poco, si hay gráfica; 2 piensa a fondo, o un poco si no la hay."""
         if not self.lista:
             raise Error("La IA de este PC no está instalada.")
         with self.cerrojo:
@@ -281,7 +282,7 @@ class Local:
                 self._arranca()
                 partes = ([{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}}] if imagen else []) + [{"type": "text", "text": texto}]
                 d = {"messages": [{"role": "system", "content": sistema}, {"role": "user", "content": partes}], "max_tokens": 3000, "temperature": .3, "top_p": .9}
-                piensa = PENSAR[min(2, max(0, int(nivel)))] if self.pc["vram"] >= 3.5 or nivel > 1 else 0
+                piensa = (PENSAR if self.pc["vram"] >= 3.5 else PENSAR_LENTO)[min(2, max(0, int(nivel)))]
                 if piensa:
                     d.update(chat_template_kwargs={"enable_thinking": True}, thinking_budget_tokens=piensa, max_tokens=3000 + piensa, temperature=.6, top_p=.95)
                 if en_json:

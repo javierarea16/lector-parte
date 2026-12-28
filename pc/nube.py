@@ -38,7 +38,8 @@ class Error(Exception):
 
 
 def entorno():
-    return {k: v for k, v in os.environ.items() if k.upper() not in DE_PAGO}
+    # PSModulePath: si es el de PowerShell 7, el de Windows no encuentra sus propias órdenes y el instalador falla
+    return {k: v for k, v in os.environ.items() if k.upper() not in DE_PAGO and k.upper() != "PSMODULEPATH"}
 
 
 class Nube:
