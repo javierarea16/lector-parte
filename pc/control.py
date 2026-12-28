@@ -20,7 +20,7 @@ import reglas
 from reglas import Prohibido
 
 MAX_CONTROLES, MAX_VISTOS, MAX_PASOS, LADO = 140, 4000, 120, 1400
-YO = "Jarvis · Encargos IA"
+YO = "Orión · Encargos IA"
 PULSABLES = {"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem", "MenuItem", "RadioButton", "TabItem", "TreeItem", "Document", "Slider", "Spinner", "DataItem", "SplitButton", "HeaderItem"}
 TIPOS = dict(enumerate("Button Calendar CheckBox ComboBox Edit Hyperlink Image ListItem List Menu MenuBar MenuItem ProgressBar RadioButton ScrollBar Slider Spinner StatusBar Tab TabItem Text ToolBar ToolTip Tree "
                        "TreeItem Custom Group Thumb DataGrid DataItem Document SplitButton Window Pane Header HeaderItem Table TitleBar Separator".split(), 50000))
@@ -162,10 +162,10 @@ class Aviso(threading.Thread):
         v = self.v = tk.Tk()
         v.overrideredirect(True)
         v.attributes("-topmost", True)
-        v.configure(bg="#39c6ff")
-        m = tk.Frame(v, bg="#02060c", padx=16, pady=10)
+        v.configure(bg="#ff4a14")
+        m = tk.Frame(v, bg="#0b0303", padx=16, pady=10)
         m.pack(padx=2, pady=2)
-        self.t = tk.Label(m, text="Jarvis está usando el ordenador", fg="#9fe3ff", bg="#02060c", font=("Segoe UI", 11), wraplength=620, justify="left")
+        self.t = tk.Label(m, text="Orión está usando el ordenador", fg="#ffdcc0", bg="#0b0303", font=("Segoe UI", 11), wraplength=620, justify="left")
         self.t.grid(row=0, column=0, padx=(0, 14), sticky="w")
         b = dict(font=("Segoe UI", 10, "bold"), relief="flat", padx=14, pady=5, cursor="hand2", takefocus=0)
         self.bp = tk.Button(m, text="Parar (Esc)", bg="#ff4d6d", fg="white", command=self.parar, **b)
@@ -262,7 +262,7 @@ class Control:
         self.parado.clear()
         self.activo, self.imagen, self.n, self.controles = True, bool(imagen), 0, []
         self.aviso = Aviso(self.parado.set)
-        self.aviso.di("Jarvis: " + objetivo[:160])
+        self.aviso.di("Orión: " + objetivo[:160])
         threading.Thread(target=self._vigila, daemon=True).start()
         self.mia = next((h for h in ventanas() if titulo(h).startswith(YO)), 0)
         if self.mia:
@@ -414,7 +414,7 @@ class Control:
         if self.n > MAX_PASOS:
             raise Prohibido("Son demasiados pasos seguidos. Lo dejo aquí.")
         if dice:
-            self.aviso.di("Jarvis: " + dice[:200])
+            self.aviso.di("Orión: " + dice[:200])
         a = paso.get("a")
         if a == "esperar":
             for _ in range(15):
@@ -442,9 +442,9 @@ class Control:
             return {"cambio": f}
         frase = reglas.permiso(paso, programa(h), titulo(h), f)
         if frase:
-            if not self.aviso.pregunta("Jarvis pide permiso: " + frase + ". ¿Lo hago?", self.parado):
+            if not self.aviso.pregunta("Orión pide permiso: " + frase + ". ¿Lo hago?", self.parado):
                 return {"rechazado": frase}
-            self.aviso.di("Jarvis: " + (dice or "sigo"))
+            self.aviso.di("Orión: " + (dice or "sigo"))
             if self._delante() != h:                             # ha pasado un rato: puede haber otra ventana
                 traer(h)
                 time.sleep(.3)

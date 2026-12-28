@@ -11,7 +11,7 @@ from reglas import Prohibido
 control.nitido()
 FORMA = r"""
 Add-Type -AssemblyName System.Windows.Forms
-$f = New-Object Windows.Forms.Form; $f.Text = 'Prueba de Jarvis'; $f.Width = 520; $f.Height = 360; $f.StartPosition = 'CenterScreen'
+$f = New-Object Windows.Forms.Form; $f.Text = 'Prueba de Orion'; $f.Width = 520; $f.Height = 360; $f.StartPosition = 'CenterScreen'
 $t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'Asunto'; $t.Top = 20; $t.Left = 20; $t.Width = 300; $f.Controls.Add($t)
 $c = New-Object Windows.Forms.TextBox; $c.AccessibleName = 'Clave'; $c.UseSystemPasswordChar = $true; $c.Top = 60; $c.Left = 20; $c.Width = 300; $f.Controls.Add($c)
 $l = New-Object Windows.Forms.Label; $l.Text = 'inicio'; $l.Top = 200; $l.Left = 20; $l.Width = 400; $f.Controls.Add($l)
@@ -51,7 +51,7 @@ def lanza(f, *a):
 
 h = 0
 for _ in range(60):
-    h = next((x for x in control.ventanas() if control.titulo(x) == "Prueba de Jarvis"), 0)
+    h = next((x for x in control.ventanas() if control.titulo(x) == "Prueba de Orion"), 0)
     if h:
         break
     time.sleep(.5)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-EXE = str(Path("dist/Jarvis/Jarvis.exe").resolve())
+EXE = str(Path("dist/Orion/Orion.exe").resolve())
 URL = "http://127.0.0.1:47615"
 
 
@@ -78,7 +78,7 @@ v = subprocess.Popen([EXE])                              # ahora como lo abre un
 assert esperar(vivo), "no abre"
 time.sleep(20)
 assert v.poll() is None, "se ha cerrado solo"
-mios = subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process -Filter \"name='msedge.exe'\" | ? { $_.CommandLine -like '*Jarvis*navegador*' } | % ProcessId"], capture_output=True, text=True).stdout.split()
+mios = subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process -Filter \"name='msedge.exe'\" | ? { $_.CommandLine -like '*Orion*navegador*' } | % ProcessId"], capture_output=True, text=True).stdout.split()
 assert mios, "no hay ventana"
 for x in mios:
     subprocess.run(["taskkill", "/PID", x], capture_output=True)
@@ -86,5 +86,5 @@ if not esperar(lambda: v.poll() is not None, 25):
     for x in mios:
         subprocess.run(["taskkill", "/F", "/PID", x], capture_output=True)
 assert esperar(lambda: v.poll() is not None, 25), "sigue abierto al cerrar la ventana"
-assert Path("dist/Jarvis/Memoria").is_dir() and Path("dist/Jarvis/Datos").is_dir(), "la memoria no está en la carpeta del programa"
+assert Path("dist/Orion/Memoria").is_dir() and Path("dist/Orion/Datos").is_dir(), "la memoria no está en la carpeta del programa"
 print("abre y cierra bien")

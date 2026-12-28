@@ -1,4 +1,4 @@
-"""En Windows: instala los programas oficiales de Claude y ChatGPT como lo hace Jarvis y comprueba que se entienden, sin entrar en ninguna cuenta."""
+"""En Windows: instala los programas oficiales de Claude y ChatGPT como lo hace Orión y comprueba que se entienden, sin entrar en ninguna cuenta."""
 import subprocess
 import sys
 

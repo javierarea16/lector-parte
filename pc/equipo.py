@@ -1,4 +1,4 @@
-"""Archivos y programas del PC para Jarvis.
+"""Archivos y programas del PC para Orión.
 
 Reglas, que se cumplen aquí y no dependen de lo que diga la IA:
   · Solo se tocan archivos dentro de las carpetas que ha elegido la persona, y solo se abren los programas de su lista.
@@ -254,7 +254,7 @@ class Equipo:
     def guardar(self, titulo, texto):
         if not self.carpetas:
             raise Error("Todavía no me has dado ninguna carpeta. Añádela en Ajustes.")
-        base = nombre_valido(titulo or "Documento de Jarvis")
+        base = nombre_valido(titulo or "Documento de Orión")
         for k in range(1, 100):
             d = Path(self.carpetas[0]) / (base + ("" if k == 1 else " (%d)" % k) + ".docx")
             if not d.exists():
@@ -371,9 +371,9 @@ def elegir(que):
     v.attributes("-topmost", True)
     try:
         if que == "carpeta":
-            return filedialog.askdirectory(parent=v, title="Carpeta que podrá usar Jarvis", mustexist=True) or ""
+            return filedialog.askdirectory(parent=v, title="Carpeta que podrá usar Orión", mustexist=True) or ""
         menu = Path(os.environ.get("ProgramData", "C:\\")) / r"Microsoft\Windows\Start Menu\Programs"
-        return filedialog.askopenfilename(parent=v, title="Programa que podrá abrir Jarvis", initialdir=str(menu) if menu.is_dir() else None,
+        return filedialog.askopenfilename(parent=v, title="Programa que podrá abrir Orión", initialdir=str(menu) if menu.is_dir() else None,
                                           filetypes=[("Programas", "*.exe *.lnk")]) or ""
     finally:
         v.destroy()

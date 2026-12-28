@@ -1,6 +1,6 @@
 """Claude y ChatGPT con la cuenta que ya paga la persona, a través de sus programas oficiales: Claude Code y Codex.
 
-  · Cada programa lo instala y entra en su cuenta la persona, en su propia ventana. Jarvis no ve ni guarda contraseñas ni claves.
+  · Cada programa lo instala y entra en su cuenta la persona, en su propia ventana. Orión no ve ni guarda contraseñas ni claves.
   · Se usan solo para preguntar y recibir texto: sin herramientas, sin leer archivos y sin guardar la conversación.
   · Si en Windows hubiera claves de pago por uso, se apartan: así solo se gasta del plan, nunca dinero aparte."""
 import base64
@@ -58,7 +58,7 @@ class Nube:
     def _sitio(self):
         """Una carpeta vacía: aunque el programa quisiera mirar archivos, no hay ninguno."""
         if not self.vacia or not os.path.isdir(self.vacia):
-            self.vacia = tempfile.mkdtemp(prefix="jarvis-ia-")
+            self.vacia = tempfile.mkdtemp(prefix="orion-ia-")
         return self.vacia
 
     def _corre(self, args, entrada="", plazo=60):
@@ -109,12 +109,12 @@ class Nube:
             raise Error("Esto solo funciona en Windows.")
         exe, orden = self._exe(cual), " ".join(c["entrar"])
         busca = "$x = @(%s) | Where-Object { Test-Path $_ } | Select-Object -First 1" % ", ".join("'%s'" % str(s / (c["exe"] + ".exe")).replace("'", "''") for s in c["sitios"])
-        guion = ["$Host.UI.RawUI.WindowTitle = 'Conectar %s con Jarvis'" % c["nombre"]]
+        guion = ["$Host.UI.RawUI.WindowTitle = 'Conectar %s con Orión'" % c["nombre"]]
         if exe:
             guion.append("$x = '%s'" % exe.replace("'", "''"))
         else:
             guion += ["Write-Host 'Instalando el programa oficial de %s. Puede tardar unos minutos.'" % c["nombre"], c["instalar"], busca]
-        guion += ["if ($x) { Write-Host 'Entra con tu cuenta en la pagina que se abre.'; & $x %s; Write-Host 'Ya puedes cerrar esta ventana y volver a Jarvis.' } else { Write-Host 'No se ha podido instalar. Copia lo que pone arriba y mandamelo.' }" % orden]
+        guion += ["if ($x) { Write-Host 'Entra con tu cuenta en la pagina que se abre.'; & $x %s; Write-Host 'Ya puedes cerrar esta ventana y volver a Orión.' } else { Write-Host 'No se ha podido instalar. Copia lo que pone arriba y mandamelo.' }" % orden]
         subprocess.Popen(["powershell.exe", "-NoLogo", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.b64encode("\n".join(guion).encode("utf-16-le")).decode()], env=entorno(), creationflags=CONSOLA)
         return {}
 
@@ -165,7 +165,7 @@ class Nube:
         raise fallo(e or s)
 
     def _chatgpt(self, exe, todo, n, imagen):
-        d = tempfile.mkdtemp(prefix="jarvis-ia-")
+        d = tempfile.mkdtemp(prefix="orion-ia-")
         try:
             sale = os.path.join(d, "r.txt")
             args = [exe, "exec", "-", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--web-search", "disabled", "--no-subagents", "--effort", CHATGPT[n], "--color", "never", "-o", sale]

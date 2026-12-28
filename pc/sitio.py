@@ -12,8 +12,19 @@ from pathlib import Path
 from equipo import Error
 
 
+def mudar(base):
+    """La carpeta de Windows con la clave y los ajustes. Se llamaba Jarvis hasta la 2.3: se le cambia el nombre para no perder nada."""
+    vieja, nueva = base / "Jarvis", base / "Orion"
+    if vieja.is_dir() and not nueva.exists():
+        try:
+            os.rename(vieja, nueva)
+        except OSError:                                      # algo la tiene abierta: se sigue con ella y se prueba la próxima vez
+            return vieja
+    return nueva
+
+
 def raiz(reserva):
-    r = Path(os.environ.get("JARVIS_RAIZ") or (Path(sys.executable).parent if getattr(sys, "frozen", False) else reserva))
+    r = Path(os.environ.get("ORION_RAIZ") or (Path(sys.executable).parent if getattr(sys, "frozen", False) else reserva))
     try:
         for n in ("Memoria", "Datos"):
             (r / n).mkdir(parents=True, exist_ok=True)

@@ -10,7 +10,7 @@ api.orden = async function (d) {
   return j;
 };
 api.lista = cual => !!(api.estado[cual] && api.estado[cual].lista);
-api.pedir = async (cual, sistema, texto, nivel, imagen) => (await api.orden({ que: 'pedir', cual, sistema, texto, nivel, imagen: imagen || '' })).texto;
+api.pedir = async (cual, sistema, texto, nivel, imagen) => (IAS.turno && IAS.turno(cual), await api.orden({ que: 'pedir', cual, sistema, texto, nivel, imagen: imagen || '' })).texto;
 const NOTAS = {
   claude: 'Hace falta Claude Pro o superior. Gasta del mismo límite que cuando lo usas en su web.',
   chatgpt: 'Usa Codex, el programa oficial de OpenAI. Gasta de tu plan; con el gratis, si te deja entrar, el tope es pequeño.'
@@ -24,7 +24,7 @@ api.pintar = async function (donde, aviso, alAcabar) {
   };
   const pon = mirando => {
     donde.innerHTML = '<section class="bloque"><p class="et">Claude y ChatGPT, con tu cuenta y sin pagar aparte</p>' + fila('claude') + fila('chatgpt') + '<div class="acciones"><button class="b sec" data-mi>' + (mirando ? 'Comprobando…' : 'Ya he entrado, comprobar') + '</button></div>' +
-      '<p class="nota">«Conectar» abre una ventana negra que instala su programa oficial y te lleva a su página para entrar. Jarvis no ve tu contraseña. Es para ti: no lo compartas con compañeros.</p></section>';
+      '<p class="nota">«Conectar» abre una ventana negra que instala su programa oficial y te lleva a su página para entrar. Orión no ve tu contraseña. Es para ti: no lo compartas con compañeros.</p></section>';
     donde.querySelector('[data-mi]').disabled = mirando; donde.querySelector('[data-mi]').onclick = mira;
     donde.querySelectorAll('[data-co]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api.orden({ que: 'conectar', cual: b.dataset.co }); aviso('Sigue los pasos en la ventana que se ha abierto. Al acabar, vuelve y pulsa «Ya he entrado, comprobar».'); } catch (e) { b.disabled = false; aviso(e.message, true); } });
     donde.querySelectorAll('[data-sa]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api.orden({ que: 'salir', cual: b.dataset.sa }); } catch (e) { aviso(e.message, true); } if (donde.isConnected) pon(false); alAcabar(); });

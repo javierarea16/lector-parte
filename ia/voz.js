@@ -1,5 +1,5 @@
 /* Oír y hablar. En la página web oye el navegador (puede pasar por Apple o Google).
-   En el programa de Windows (pc/jarvis.py) la voz se reconoce en el propio PC y no sale de él. */
+   En el programa de Windows (pc/orion.py) la voz se reconoce en el propio PC y no sale de él. */
 window.VOZ = (function () {
 'use strict';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition, tts = window.speechSynthesis;
@@ -81,9 +81,10 @@ function lejos(a, b) {
   return f[b.length];
 }
 function llamada(t, nombre) {
-  const p = t.trim().split(/\s+/), n = suena(nombre), es = s => { const x = suena(s); return x === n || (n.length > 4 && Math.abs(x.length - n.length) < 2 && x.slice(1, 3) === n.slice(1, 3) && lejos(x, n) < 2); };
+  const p = t.trim().split(/\s+/), n = suena(nombre), es = s => { const x = suena(s); return x === n || (n.length > 4 && x.length === n.length + 1 && x.slice(1) === n) || (n.length > 4 && Math.abs(x.length - n.length) < 2 && x.slice(1, 3) === n.slice(1, 3) && lejos(x, n) < 2); };
   const limpio = l => l.join(' ').replace(/^[\s,.;:¡!-]+|[\s,;:-]+$/g, '');
-  for (let i = 0; i < p.length; i++) for (const k of n.length > 5 ? [1, 2] : [1]) {                 // «Jar vis» también vale
+  if (n === 'orion' && p.length === 1 && suena(t) === 'abion') return '';                               // solo «Orión», a veces, se oye «avión»
+  for (let i = 0; i < p.length; i++) for (const k of n.length > 4 ? [1, 2] : [1]) {                 // «O Rión» también vale
     const fin = i + k === p.length; if (i + k > p.length || (i > 2 && !fin) || !es(p.slice(i, i + k).join(''))) continue;
     return fin && i ? (/^(oye|hola|eh|ey|hey|a ver|venga)[,.]?$/i.test(limpio(p.slice(0, i))) ? '' : limpio(p.slice(0, i))) : limpio(p.slice(i + k));
   }

@@ -77,7 +77,7 @@ def cual(vram, ram):
 
 
 def _atar(p):
-    """Si Jarvis se cierra de golpe, Windows cierra también el motor y suelta la gráfica."""
+    """Si Orión se cierra de golpe, Windows cierra también el motor y suelta la gráfica."""
     if sys.platform != "win32":
         return None
     k = ctypes.WinDLL("kernel32")
@@ -106,7 +106,7 @@ class Local:
         if self._pc is None:
             g, v = grafica()
             m = memoria()
-            self._pc = {"grafica": g, "vram": v, "ram": m, "modelo": os.environ.get("JARVIS_IA") or cual(v, m)}
+            self._pc = {"grafica": g, "vram": v, "ram": m, "modelo": os.environ.get("ORION_IA") or cual(v, m)}
         return self._pc
 
     def _entero(self, m):

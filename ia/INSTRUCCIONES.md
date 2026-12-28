@@ -1,4 +1,4 @@
-# Encargos IA (Jarvis)
+# Encargos IA (Orión)
 
 Página: https://javierarea16.github.io/lector-parte/ia/ (sirve en el móvil y en un PC con internet).
 
@@ -19,10 +19,10 @@ Sin clave, usa **Hacerlo con otra IA**: copia el encargo, lo pegas en Claude u o
 Se le habla con el micrófono o se le escribe: «más corto», «saca los códigos», «recuerda que…», «termina».
 
 ## Programa de Windows
-`pc/` lo convierte en `Jarvis.exe`: voz reconocida en el propio PC, archivos de carpetas elegidas, programas de una lista y manejo del ordenador con permisos (`control.py`; lo que nunca puede hacer está en `reglas.py`). Lo compila, lo prueba y lo publica `.github/workflows/jarvis-exe.yml`.
+`pc/` lo convierte en `Orion.exe`: voz reconocida en el propio PC, archivos de carpetas elegidas, programas de una lista y manejo del ordenador con permisos (`control.py`; lo que nunca puede hacer está en `reglas.py`). Lo compila, lo prueba y lo publica `.github/workflows/orion-exe.yml`.
 
 ## Para quien toque el código
-- `app.js`: pantallas y órdenes. `agente.js`: decide, redacta y repasa. `voz.js`: oír y hablar. `orbe.js`: la esfera.
+- `app.js`: pantallas y órdenes. `agente.js`: decide, redacta y repasa. `voz.js`: oír y hablar. `escena.js` y `hoguera.js`: la hoguera, las criaturas y las estrellas.
 - `proveedores.js`: conexión con cada IA. Una IA nueva es una entrada más y su dirección en la línea `Content-Security-Policy` de `index.html`.
 - `revision.js`: busca datos reales sin tapar y compara las marcas.
 - Los QR usan `../web/qr.js` y el formato «IA» versión 1.

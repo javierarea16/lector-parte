@@ -1,9 +1,9 @@
-name: Crear Jarvis.exe
+name: Crear Orion.exe
 
 on:
   push:
-    branches: [main, jarvis-pc, jarvis-control]
-    paths: ["pc/**", "ia/**", "web/qr.js", ".github/workflows/jarvis-exe.yml"]
+    branches: [main, jarvis-control]
+    paths: ["pc/**", "ia/**", "web/qr.js", ".github/workflows/orion-exe.yml"]
 
 permissions:
   contents: write
@@ -53,10 +53,10 @@ jobs:
         shell: bash
         run: |
           python pc/icono.py
-          python -m PyInstaller --noconfirm --clean --windowed --name Jarvis --icon "$PWD/jarvis.ico" --collect-all sherpa_onnx --collect-all uiautomation --collect-submodules comtypes --hidden-import control --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx \
+          python -m PyInstaller --noconfirm --clean --windowed --name Orion --icon "$PWD/orion.ico" --collect-all sherpa_onnx --collect-all uiautomation --collect-submodules comtypes --hidden-import control --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx \
             --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "voz;voz" --add-data "motor;motor" \
             --add-data "vehiculos/estilos.css;vehiculos" --add-data "vehiculos/jsqr.js;vehiculos" --add-data "vehiculos/qrcode.js;vehiculos" \
-            --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/jarvis.py
+            --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/orion.py
 
       - name: Comprobar el programa compilado, en una carpeta con acentos
         shell: pwsh
@@ -64,8 +64,8 @@ jobs:
           python pc/prueba_voz.py voz orden.wav "Abre los ajustes."
           $d = "$PWD\Prueba ñandú"
           New-Item -ItemType Directory $d | Out-Null
-          Copy-Item -Recurse dist\Jarvis $d
-          $p = Start-Process "$d\Jarvis\Jarvis.exe" -ArgumentList "--comprobar","$PWD\orden.wav" -PassThru
+          Copy-Item -Recurse dist\Orion $d
+          $p = Start-Process "$d\Orion\Orion.exe" -ArgumentList "--comprobar","$PWD\orden.wav" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "No termina" }
           Get-Content comprobar.txt -Encoding utf8
           if ($p.ExitCode -ne 0) { throw "Falla" }
@@ -88,19 +88,19 @@ jobs:
         id: z
         shell: pwsh
         run: |
-          $v = python -c "import re;print(re.search(r'VERSION = \x22([^\x22]+)', open('pc/jarvis.py',encoding='utf-8').read()).group(1))"
-          foreach ($n in 'Memoria','Datos','IA') { if (Test-Path dist\Jarvis\$n) { Remove-Item -Recurse -Force dist\Jarvis\$n } }   # lo que han dejado las pruebas
-          Copy-Item pc\LEEME.txt dist\Jarvis\
-          Compress-Archive dist\Jarvis "Jarvis_v$v.zip"
+          $v = python -c "import re;print(re.search(r'VERSION = \x22([^\x22]+)', open('pc/orion.py',encoding='utf-8').read()).group(1))"
+          foreach ($n in 'Memoria','Datos','IA') { if (Test-Path dist\Orion\$n) { Remove-Item -Recurse -Force dist\Orion\$n } }   # lo que han dejado las pruebas
+          Copy-Item pc\LEEME.txt dist\Orion\
+          Compress-Archive dist\Orion "Orion_v$v.zip"
           "v=$v" >> $env:GITHUB_OUTPUT
-          (Get-Item "Jarvis_v$v.zip").Length / 1MB
+          (Get-Item "Orion_v$v.zip").Length / 1MB
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: prueba
           path: |
-            Jarvis_v*.zip
+            Orion_v*.zip
             *.png
             comprobar.txt
 
@@ -110,6 +110,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          T="jarvis-v${{ steps.z.outputs.v }}"; F="Jarvis_v${{ steps.z.outputs.v }}.zip"
+          T="orion-v${{ steps.z.outputs.v }}"; F="Orion_v${{ steps.z.outputs.v }}.zip"
           if gh release view "$T" >/dev/null 2>&1; then gh release upload "$T" "$F" --clobber
-          else gh release create "$T" "$F" --title "Jarvis v${{ steps.z.outputs.v }}" --notes "Programa para Windows 10 y 11. Descomprime el zip entero y abre Jarvis.exe."; fi
+          else gh release create "$T" "$F" --title "Orión v${{ steps.z.outputs.v }}" --notes "Programa para Windows 10 y 11. Descomprime el zip entero y abre Orion.exe."; fi

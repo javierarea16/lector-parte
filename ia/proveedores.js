@@ -48,6 +48,7 @@ const gemini = {
   },
   /** Solo Google: prueba sus modelos por orden. */
   async solo(clave, n, sistema, texto, json, imagen) {
+    if (IAS.turno) IAS.turno('gemini');
     const ahora = Date.now();
     const libres = RUTAS[n].filter(x => !(this.agotados[x[0]] > ahora)); let ultimo;
     for (const [m, piensa] of libres.length ? libres : RUTAS[n]) {

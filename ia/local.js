@@ -12,6 +12,7 @@ api.orden = async function (d) {
 /** nivel: 0 contesta enseguida, 1 piensa un poco, 2 piensa a fondo. */
 api.pedir = async function (sistema, texto, json, imagen, nivel) {
   if (!api.lista) throw new Error('La IA de este PC no está instalada. Se instala en Ajustes.');
+  if (IAS.turno) IAS.turno('local');
   const t = (await api.orden({ que: 'pedir', sistema, texto, json: !!json, imagen: imagen || '', nivel: nivel || 0 })).texto;
   if (!t) throw new Error('La IA de este PC no ha respondido nada. Pídelo de otra forma.');
   return t;
@@ -33,7 +34,7 @@ api.pintar = async function (donde, aviso, alAcabar, d) {
     s.onchange = () => { if (s.value) api.pintar(donde, aviso, alAcabar, { que: 'elegir', modelo: s.value }); }; tx.before(s);
   }
   if (!e.modelo) tx.textContent = 'Este PC no tiene memoria suficiente para llevar una IA dentro. Usa una de internet.';
-  else if (e.bajando) { tx.textContent = 'Descargando: ' + gb(e.van) + ' de ' + gb(e.total) + '. Puedes seguir usando Jarvis.'; boton('Parar la descarga', 'sec', 'cortar'); setTimeout(() => { if (donde.isConnected) api.pintar(donde, aviso, alAcabar); }, 1500); }
+  else if (e.bajando) { tx.textContent = 'Descargando: ' + gb(e.van) + ' de ' + gb(e.total) + '. Puedes seguir usando Orión.'; boton('Parar la descarga', 'sec', 'cortar'); setTimeout(() => { if (donde.isConnected) api.pintar(donde, aviso, alAcabar); }, 1500); }
   else if (e.lista) { tx.textContent = 'Instalada: ' + e.nombre + '. Entra sola cuando la IA de internet llega a su tope o no hay conexión. Para que nada salga de este PC, elígela arriba en «IA».'; boton('Quitarla', 'mal', 'quitar'); }
   else { tx.textContent = (e.fallo ? e.fallo + ' ' : '') + (e.modelo === e.mejor ? 'La más capaz para este PC es ' + e.nombre + '.' : e.nombre + '. Para este PC no es la recomendada: puede ir muy lenta o no arrancar.') + ' Es menos inteligente que las de internet, pero no tiene tope de uso y no envía nada.' + (e.vram < 3.5 ? ' Sin una gráfica potente irá lenta.' : ''); boton((e.van || e.fallo ? 'Seguir descargando' : 'Instalar') + ' (' + gb(e.total) + ')', 'azul', 'instalar'); }
   if (api.lista !== antes && alAcabar) alAcabar();

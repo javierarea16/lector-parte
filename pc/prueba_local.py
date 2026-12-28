@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-os.environ["JARVIS_IA"] = "0.8B"
+os.environ["ORION_IA"] = "0.8B"
 from PIL import Image  # noqa: E402
 
 import ia_local  # noqa: E402

@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:47615"
-s = subprocess.Popen([str(Path("dist/Jarvis/Jarvis.exe").resolve()), "--servir"], env={**os.environ, "JARVIS_IA": "4B"})
+s = subprocess.Popen([str(Path("dist/Orion/Orion.exe").resolve()), "--servir"], env={**os.environ, "ORION_IA": "4B"})
 for _ in range(80):
     try:
         urllib.request.urlopen(URL + "/api/vivo", timeout=2)

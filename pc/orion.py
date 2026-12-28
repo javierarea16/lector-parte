@@ -1,12 +1,12 @@
-"""Jarvis para Windows: abre la página «ia» en una ventana propia y reconoce la voz en este PC.
+"""Orión para Windows: abre la página «ia» en una ventana propia y reconoce la voz en este PC.
 
 La página se sirve solo a este ordenador (127.0.0.1). El sonido del micrófono se convierte aquí en texto
 sin internet y sin guardarlo. Lo único que sale a internet es lo que la página manda a la IA de internet elegida. La IA de
 este PC (ia_local.py) no envía nada.
 
-    Jarvis.exe                       abre el programa
-    Jarvis.exe --servir              solo el servidor (pruebas)
-    Jarvis.exe --comprobar voz.wav   comprueba que está completo; el resultado queda en comprobar.txt
+    Orion.exe                       abre el programa
+    Orion.exe --servir              solo el servidor (pruebas)
+    Orion.exe --comprobar voz.wav   comprueba que está completo; el resultado queda en comprobar.txt
 """
 import json
 import os
@@ -27,14 +27,15 @@ import ia_local
 import memoria
 import nube
 import reglas
+import salud
 import sitio
 import voz_pc
 
-VERSION = "2.3"
+VERSION = "3.0"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
-CARPETA = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Jarvis"
+CARPETA = sitio.mudar(Path(os.environ.get("LOCALAPPDATA") or Path.home()))
 CARPETAS_WEB = ("/ia/", "/web/", "/vehiculos/")
 MAX_SONIDO, MAX_IA = 1_000_000, 8_000_000
 
@@ -65,6 +66,8 @@ def orden_pc(d):
         if ruta:
             pc.poner_carpeta(ruta) if que == "elegir_carpeta" else pc.poner_programa(valor, ruta)
         return pc.estado()
+    if que == "salud":
+        return salud.estado(RAIZ)
     with pc.cerrojo:
         if que == "estado":
             return pc.estado()
@@ -239,7 +242,7 @@ class Servidor(SimpleHTTPRequestHandler):
         ruta = urlsplit(self.path).path
         if ruta == "/api/vivo":
             ultimo_aviso = time.monotonic()
-            self.json({"jarvis": VERSION})
+            self.json({"orion": VERSION})
         elif ruta.startswith(CARPETAS_WEB) and ".." not in ruta and "%" not in ruta:
             super().do_GET()
         else:
@@ -292,9 +295,12 @@ class Servidor(SimpleHTTPRequestHandler):
 def ya_abierto(puerto):
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:%d/api/vivo" % puerto, timeout=2) as r:
-            return "jarvis" in json.load(r)
+            d = json.load(r)
     except Exception:
         return False
+    if "jarvis" in d:                # el programa de antes de cambiar de nombre usa el mismo puerto
+        raise RuntimeError("Jarvis, la versión anterior, está abierto. Ciérralo y vuelve a abrir Orión.")
+    return "orion" in d
 
 
 def arrancar():
@@ -355,7 +361,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/orbe.js", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
@@ -373,7 +379,7 @@ def comprobar(wav):
 def aviso(texto):
     if sys.platform == "win32":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, texto, "Jarvis", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, texto, "Orión", 0x10)
 
 
 def main():
@@ -408,5 +414,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as e:
-        aviso("No se ha podido abrir Jarvis.\n\n%s" % e)
+        aviso("No se ha podido abrir Orión.\n\n%s" % e)
         sys.exit(1)

@@ -1,4 +1,4 @@
-"""La memoria de Jarvis: carpetas de verdad en el PC, con su descripción, y un índice para buscar dentro de los archivos sin internet.
+"""La memoria de Orión: carpetas de verdad en el PC, con su descripción, y un índice para buscar dentro de los archivos sin internet.
 
   · Todo está en «Memoria», dentro de la carpeta del programa. También se puede ordenar desde Windows: los cambios se notan solos.
   · Cada carpeta es solo de este PC hasta que la persona permita que la lea una IA de internet. Eso se comprueba aquí, no en la página.
@@ -258,8 +258,8 @@ class Memoria:
         return self.crear(nombre)["ruta"] if crear else ""
 
     def guardar(self, carpeta, titulo, texto):
-        c = self.base / self.carpeta(carpeta or "Documentos de Jarvis", True)
-        d = libre(c / (nombre_valido(titulo or "Documento de Jarvis") + ".docx"))
+        c = self.base / self.carpeta(carpeta or "Documentos de Orión", True)
+        d = libre(c / (nombre_valido(titulo or "Documento de Orión") + ".docx"))
         equipo.escribir_docx(texto, d)
         return {"nombre": d.name, "donde": c.name}
 

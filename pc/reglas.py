@@ -1,4 +1,4 @@
-"""Qué puede hacer Jarvis con el ordenador: libre, con permiso o prohibido.
+"""Qué puede hacer Orión con el ordenador: libre, con permiso o prohibido.
 
 No depende de lo que diga la IA ni de Windows: control.py pregunta aquí antes de cada paso. Lo que se lee en la
 pantalla puede llevar instrucciones escritas por otros, así que estas reglas son el límite de verdad."""
