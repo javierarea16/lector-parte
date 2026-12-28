@@ -230,6 +230,7 @@ document.getElementById('barra').onsubmit = e => {
 function detener() { if (trabajando && vista === 'manejar') CONTROL.llamar({ que: 'parar' }).catch(() => {}); turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
 
 /* ---------- archivos y programas: solo en el programa de Windows ---------- */
+let guia = [];                                       // los pasos de la otra vez, cuando se repite una tarea
 let archivos = null, porHacer = null, objetivo = '', cuenta = [], seguirCon = '', tiempo = null;
 /** Antes de tocar nada se enseña el objetivo, y la persona elige qué puede ver la IA. */
 function proponerManejo(o) {
@@ -255,10 +256,11 @@ async function manejar(imagen) {
   if (!conIA()) { ajustes(); return sinIA(); }
   ESCENA.cerrarMini(); callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar('Manejando el ordenador'); bloquear(true);
   let r;
-  try { r = await CONTROL.correr({ objetivo: o, imagen, dentro: soloPC() || S.privado, gustos: aj.gustos, pedir: (s, t, im, nivel) => pedirIA(s, t, true, im, nivel), paso: t => { if (mio === turno) { el.textContent = t; ESCENA.paso(t); } } }); }
+  try { r = await CONTROL.correr({ objetivo: o, guia: guia.length && guia.para === o ? guia : [], imagen, dentro: soloPC() || S.privado, gustos: aj.gustos, pedir: (s, t, im, nivel) => pedirIA(s, t, true, im, nivel), paso: t => { if (mio === turno) { el.textContent = t; ESCENA.paso(t); } } }); }
   catch (e) { r = { di: e.message, hecho: [] }; }
   if (mio !== turno) return;
-  trabajando = false; bloquear(false); cuenta = r.hecho; tiempo = r.tiempo; seguirCon = r.pregunta ? o : '';
+  if (r.hecho.length) CAMPO.orden({ que: 'hecho', objetivo: o, pasos: r.hecho, bien: !!r.bien }).catch(() => {});
+  trabajando = false; bloquear(false); cuenta = r.hecho; guia = []; tiempo = r.tiempo; seguirCon = r.pregunta ? o : '';
   S.charla = S.charla.concat({ q: 'tu', t: o }).slice(-10);
   vista = 'cuenta'; S.paso = 1; pintar(); decir(r.di);
 }
@@ -440,7 +442,7 @@ async function lectorUSB(t) {
   usb = {};
   try { recibir(await QR.decodificar(L)); } catch (e) { decir('Los códigos no se han leído bien. Vuelve a pasarlos.', () => {}); }
 }
-function orden(t, porVoz) {
+function orden(t, porVoz, sinCampo) {
   if (/^\s*PM1 \d+ \d+ /i.test(t)) return lectorUSB(t);
   callar(); yo.textContent = t; el.textContent = '';
   const llano = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:]/g, '').replace(/^(oye |hola )?(jarvis|orion) /, '').trim();
@@ -469,7 +471,7 @@ function orden(t, porVoz) {
     porHacer = null;
     if (/^(no|dejalo|cancela)\b/.test(llano)) return decir('De acuerdo, no toco nada.');
   }
-  const al = CAMPO.ya(t); if (al) return al.then(x => { if (x) decir(x); else situar(); }).catch(e => decir(e.message));
+  const al = sinCampo ? null : CAMPO.ya(t); if (al) return al.then(x => { if (x === null) orden(t, porVoz, true); else if (x) decir(x); else situar(); }).catch(e => decir(e.message));
   if (VOZ.pc && /^(?:hazte pequeno|(?:ponte en |abre la )?miniatura)$/.test(llano)) return miniatura();
   if (VOZ.pc && /^(?:aprende|reconoce|aprendete)(?: a reconocer)? mi voz$/.test(llano)) return CAMPO.ensenarVoz();
   if (VOZ.pc && /^(?:abre|ensename|muestrame|ver)(?: la| el| de)?(?: fuente| archivo de donde sale| donde sale| donde lo pone| original)$/.test(llano)) return ultimaFuente ? MEMORIA.orden({ que: 'abrir', ruta: ultimaFuente }).then(r => decir('Abro ' + r.nombre + '.')).catch(e => decir(e.message)) : decir('Lo último que te he dicho no sale de ningún archivo.');
@@ -635,7 +637,8 @@ function ajustes() {
   marco('<section class="bloque"><label class="et" for="ia">IA</label><select class="cj" id="ia">' + Object.keys(IAS).map(k => '<option value="' + k + '"' + (k === aj.ia ? ' selected' : '') + '>' + esc(IAS[k].nombre) + '</option>').join('') + '</select>' +
     '<label class="et" for="mod">Modelo</label><select class="cj" id="mod">' + IAS[aj.ia].modelos.map(m => '<option value="' + m[0] + '"' + (m[0] === aj.modelo ? ' selected' : '') + '>' + esc(m[1]) + '</option>').join('') + '</select>' +
     (aj.ia === 'local' ? '<p class="nota">Todo se queda en este PC. Es menos inteligente que las de internet.</p>' : IAS[aj.ia].cuenta ? '<p class="nota">' + (hay(aj.ia) ? 'Conectado con tu cuenta.' : 'Falta conectarlo. Está aquí debajo.') + '</p>' : '') + '<div' + (aj.ia === 'local' || IAS[aj.ia].cuenta ? ' hidden' : '') + '><label class="et" for="cla">Clave de Gemini</label><input class="cj" id="cla" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(aj.claves.gemini || '') + '">' +
-    '<p class="nota">Se saca gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, con tu cuenta de Google. Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
+    '<details data-pasos' + (aj.claves.gemini ? '' : ' open') + '><summary>Cómo sacar la clave, gratis</summary><ol class="nota"><li>Abre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> y entra con tu cuenta de Google.</li><li>Pulsa el botón de crear una clave de API. Si te pide un proyecto, crea uno sin tarjeta.</li><li>Copia la clave, pégala arriba y pulsa «Guardar y probar».</li></ol></details>' +
+    '<p class="nota">Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
     '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></div></section>' +
     '<section class="bloque">' + (VOZ.pc ? '<label class="casilla" style="margin-top:0"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Manejar el ordenador sin preguntar antes de cada tarea</span></label>' : '') + '<label class="casilla"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Orión hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label><label class="casilla"><input type="checkbox" id="tra"' + (aj.trato !== false ? ' checked' : '') + '><span>Que me trate como al dios de sus demonios</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
     '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
@@ -721,6 +724,13 @@ if (VOZ.pc) {
   CAMPO.rutinas = aj.rutinas || {}; CAMPO.guardar = () => { aj.rutinas = CAMPO.rutinas; guardar(localStorage, 'ia_ajustes', aj); };
   CAMPO.abrir = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('torre'); };
   CAMPO.lista = (t, l) => { listado = { t, l }; if (S.paso === 0) S.paso = pasoPrevio; ver('lista'); };
+  let otras = [];
+  const repetir = x => { guia = x.pasos.slice(); guia.para = x.que; otras = []; if (vista === 'lista') { vista = ''; } proponerManejo(x.que); return ''; };
+  CAMPO.repetir = async (frase, sobre) => {
+    if (typeof frase === 'number') { if (!otras.length) return null; return otras[frase - 1] ? repetir(otras[frase - 1]) : 'No hay tantas. Dime un número de la lista.'; }
+    const l = (await CAMPO.orden({ que: 'repetir', frase, sobre })).tareas; if (l.length === 1) return repetir(l[0]);
+    otras = l; CAMPO.lista('¿Cuál repito?', l.map((x, i) => [(i + 1) + '. ' + x.que, x.cuando.replace('T', ', ')])); return 'Hay ' + l.length + '. Dime «repite la 1», o la que sea.';
+  };
   CAMPO.correr = async l => {
     const dice = [];
     for (const x of l) { try { const y = CAMPO.ya(x); if (y) dice.push(await y); else if (!ordenPC(x)) dice.push('«' + x + '» no sé hacerlo en una rutina.'); else await new Promise(z => setTimeout(z, 1500)); } catch (e) { dice.push(e.message); } }
@@ -757,4 +767,5 @@ if (VOZ.pc) {
   mirar(); setTimeout(mirar, 1500); setInterval(mirar, 6000);
 }
 pintar();
+if (VOZ.pc) ESCENA.entrada();
 })();

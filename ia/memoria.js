@@ -61,6 +61,7 @@ api.pintar = async function (donde, aviso) {
       (c ? '<section class="bloque mem-s"><p style="margin:0">' + (subiendo ? esc(subiendo) : 'Arrastra aquí los archivos: PDF, Word, Excel, texto o imágenes') + '</p><div class="acciones"><button class="b azul" data-sube' + (subiendo ? ' disabled' : '') + '>Elegir archivos</button></div><input type="file" multiple hidden></section>' : '') +
       (arch.length ? '<section class="bloque">' + arch.map(archivo).join('') + '</section>' : '') +
       (!c && !hijas.length ? '<section class="bloque"><p style="margin-top:0">Crea una carpeta para cada asunto, di qué es y mete dentro sus archivos. Luego pregúntame por ellos.</p></section>' : '') +
+      (c ? '' : '<section class="bloque" data-sig></section>') +
       '<div class="acciones" data-pie><button class="b ' + (c ? 'sec' : 'azul') + '" data-nueva>' + (c ? 'Carpeta dentro de esta' : 'Nueva carpeta') + '</button>' + (c ? '<button class="b sec" data-renombra>Cambiar nombre</button><button class="b sec" data-quita>Quitar carpeta</button>' : '') + '<button class="b sec" data-win>Ver en Windows</button></div>' +
       '<p class="nota">Está en ' + esc(e.sitio) + '. Lo que quites va a la Papelera de Windows.' + (e.leyendo ? ' Leyendo ' + e.leyendo + (e.leyendo === 1 ? ' archivo.' : ' archivos.') : '') + '</p>');
     $('.mem-b').onsubmit = x => { x.preventDefault(); const q = $('#mem-q').value.trim(); if (q) api.buscar(q).then(() => aqui() && pon(), z => aviso(z.message, true)); else { api.busqueda = null; pon(); } };
@@ -80,7 +81,7 @@ api.pintar = async function (donde, aviso) {
     if ($('[data-limpia]')) $('[data-limpia]').onclick = () => { api.busqueda = null; pon(); };
     if ($('[data-traer]')) $('[data-traer]').onclick = x => { x.target.disabled = true; x.target.textContent = 'Copiando…'; hacer({ que: 'traer' }, 'Ya está aquí. La de la otra carpeta sigue donde estaba.'); };
     if (api.busqueda) return;
-    $('[data-win]').onclick = () => api.orden({ que: 'abrir', ruta: api.carpeta }).catch(x => aviso(x.message, true));
+    significado(); $('[data-win]').onclick = () => api.orden({ que: 'abrir', ruta: api.carpeta }).catch(x => aviso(x.message, true));
     $('[data-nueva]').onclick = () => pregunta($('[data-pie]'), 'Nombre de la carpeta', '', 'Crear', async v => { const r = await hacer({ que: 'crear', nombre: v, ruta: api.carpeta }); if (r) { api.carpeta = r.nueva; pon(); const i = $('#mem-es'); if (i) i.focus(); } });
     if (!c) return;
     $('#mem-es').onchange = () => hacer({ que: 'describir', ruta: c.ruta, es: $('#mem-es').value }, 'Apuntado.');
@@ -88,6 +89,15 @@ api.pintar = async function (donde, aviso) {
     $('[data-renombra]').onclick = () => pregunta($('[data-pie]'), 'Nombre nuevo de la carpeta', c.nombre, 'Cambiar', async v => { const r = await hacer({ que: 'renombrar', ruta: c.ruta, nombre: v }); if (r) { api.carpeta = r.nueva; pon(); } });
     segura($('[data-quita]'), () => { api.carpeta = c.ruta.split('/').slice(0, -1).join('/'); hacer({ que: 'quitar', ruta: c.ruta }, 'Está en la Papelera de Windows.'); });
     const f = $('input[type=file]'); $('[data-sube]').onclick = () => f.click(); f.onchange = () => entrar(f.files);
+  }
+  /* buscar por el significado: un modelo pequeño que se descarga una vez y trabaja dentro del PC */
+  async function significado(accion) {
+    const d = $('[data-sig]'); if (!d) return; let s;
+    try { s = await api.orden({ que: 'significado', accion: accion || 'estado' }); } catch (x) { return aviso(x.message, true); }
+    if (!d.isConnected) return;
+    d.innerHTML = '<p class="et">Buscar por el significado</p><p class="nota">' + (s.bajando ? 'Descargando: ' + peso(s.van) + ' de ' + peso(s.total) + '.' : s.lista ? 'Encendido: encuentro lo que quieres decir aunque uses otras palabras. No sale nada de este PC.' : (s.fallo ? esc(s.fallo) + ' ' : '') + 'Si preguntas «quién arregla el tejado», encuentro también «el contratista de la cubierta». Todo se queda en este PC.') + '</p><div class="acciones"><button type="button" class="b ' + (s.bajando ? 'sec' : s.lista ? 'mal' : 'azul') + '">' + (s.bajando ? 'Parar' : s.lista ? 'Quitarlo' : (s.van ? 'Seguir descargando' : 'Descargar') + ' (' + peso(s.total) + ')') + '</button></div>';
+    d.querySelector('button').onclick = () => significado(s.bajando ? 'cortar' : s.lista ? 'quitar' : 'instalar');
+    if (s.bajando) setTimeout(() => d.isConnected && significado(), 1500);
   }
   donde.ondragover = x => { x.preventDefault(); const s = $('.mem-s'); if (s) s.classList.add('on'); };
   donde.ondragleave = x => { const s = $('.mem-s'); if (s && !donde.contains(x.relatedTarget)) s.classList.remove('on'); };

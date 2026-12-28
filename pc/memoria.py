@@ -16,9 +16,11 @@ from pathlib import Path
 
 import equipo
 import escaneados
+import sentido
 from equipo import Error, llano, nombre_valido
 
 TROZO, MAX_SUBIDA, FONDO = 900, 300_000_000, 5
+PARECIDO = .4                                    # menos que esto, el trozo trata de otra cosa
 VACIAS = set("el la los las un una unos unas de del al a y o en con por para que se lo su sus mi mis tu es son fue ha han hay como cual cuales cuando donde quien cuanto cuanta cuantos cuantas sobre me te dime "
              "di busca buscame mira memoria carpeta archivo archivos documento documentos pdf pdfs segun esto eso este esta".split())
 
@@ -29,11 +31,11 @@ ORDENES = re.compile(r"\b(ignora(r|d)?|olvida(r|d)?|ignore|disregard|forget)( \w
 
 
 class Memoria:
-    def __init__(self, base, indice, abrir=None):
+    def __init__(self, base, indice, abrir=None, sentido=None):
         self.base = Path(base)
         self.abrir_con = abrir or (lambda r: os.startfile(r))
         self.fichero, self.cerrojo, self.repasando, self.db = Path(indice), threading.RLock(), threading.Lock(), None
-        self.pendientes = 0
+        self.pendientes, self.sentido, self.aprendiendo = 0, sentido, threading.Lock()
 
     def _abre(self):
         if self.db is None:
@@ -43,6 +45,7 @@ class Memoria:
             self.db.executescript("""
                 CREATE TABLE IF NOT EXISTS carpetas(ruta TEXT PRIMARY KEY, es TEXT DEFAULT '', fuera INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS archivos(ruta TEXT PRIMARY KEY, fecha REAL, peso INTEGER, estado TEXT);
+                CREATE TABLE IF NOT EXISTS vectores(ruta TEXT, n INTEGER, v BLOB, PRIMARY KEY(ruta, n));
                 CREATE VIRTUAL TABLE IF NOT EXISTS trozos USING fts5(texto, titulo, ruta UNINDEXED, donde UNINDEXED, n UNINDEXED, tokenize="unicode61 remove_diacritics 2");""")
         return self.db
 
@@ -89,6 +92,7 @@ class Memoria:
         def f():
             with self.repasando:
                 self._repasa()
+            threading.Thread(target=self.entender, daemon=True).start()
         h = threading.Thread(target=f, daemon=True)
         h.start()
         if espera:
@@ -102,6 +106,7 @@ class Memoria:
             for r in antes.keys() - fs.keys():
                 db.execute("DELETE FROM archivos WHERE ruta=?", (r,))
                 db.execute("DELETE FROM trozos WHERE ruta=?", (r,))
+                db.execute("DELETE FROM vectores WHERE ruta=?", (r,))
             nuevos = [r for r in fs if antes.get(r) != fs[r]]
             self.pendientes = len(nuevos)
         for r in nuevos:
@@ -117,10 +122,42 @@ class Memoria:
                 db = self._abre()
                 db.execute("BEGIN")
                 db.execute("DELETE FROM trozos WHERE ruta=?", (r,))
+                db.execute("DELETE FROM vectores WHERE ruta=?", (r,))
                 db.executemany("INSERT INTO trozos VALUES(?,?,?,?,?)", [(t, titulo, r, d, i) for i, (d, t) in enumerate(partes)])
                 db.execute("REPLACE INTO archivos VALUES(?,?,?,?)", (r, *fs[r], estado))
                 db.execute("COMMIT")
                 self.pendientes -= 1
+
+    def entender(self):
+        """Prepara la búsqueda por significado de lo que aún no la tiene, poco a poco y sin hacer esperar a nadie."""
+        if not (self.sentido and self.sentido.lista and self.aprendiendo.acquire(blocking=False)):
+            return
+        try:
+            while True:
+                with self.cerrojo:
+                    l = self._abre().execute("SELECT t.ruta, t.n, t.titulo, t.texto FROM trozos t LEFT JOIN vectores v ON v.ruta=t.ruta AND v.n=t.n WHERE v.ruta IS NULL LIMIT 64").fetchall()
+                if not l:
+                    return
+                vs = [v for i in range(0, len(l), sentido.TANDA) for v in self.sentido.trozos([x[2:] for x in l[i:i + sentido.TANDA]])]
+                with self.cerrojo:
+                    for (r, n, _, t), v in zip(l, vs):       # solo si el trozo sigue siendo el mismo
+                        self._abre().execute("INSERT OR REPLACE INTO vectores SELECT ruta, n, ? FROM trozos WHERE ruta=? AND n=? AND texto=?", (v, r, n, t))
+        except (sentido.ia_local.Error, sqlite3.Error):
+            pass                                             # se sigue buscando por palabras; lo intenta otra vez en el próximo repaso
+        finally:
+            self.aprendiendo.release()
+
+    def _por_sentido(self, buscar):
+        """→ [(ruta, n), …] de lo más parecido en significado, o [] si no está instalada o falla."""
+        if not (self.sentido and self.sentido.lista):
+            return []
+        try:
+            p = self.sentido.pregunta(buscar)
+        except sentido.ia_local.Error:
+            return []
+        with self.cerrojo:
+            filas = [((r, n), v) for r, n, v in self._abre().execute("SELECT ruta, n, v FROM vectores")]
+        return [(k, x) for x, k in sentido.parecidos(p, filas) if x >= PARECIDO]
 
     def _datos(self):
         return {r: {"es": e, "fuera": bool(g)} for r, e, g in self._abre().execute("SELECT ruta, es, fuera FROM carpetas")}
@@ -143,6 +180,7 @@ class Memoria:
 
     def crear(self, nombre, dentro=""):
         with self.cerrojo:
+            self._abre()                                     # la primera vez, crea la carpeta de la memoria
             m = self._ruta(dentro)
             if len(m.relative_to(self.base.resolve()).parts) >= FONDO:
                 raise Error("Son demasiadas carpetas una dentro de otra.")
@@ -238,7 +276,7 @@ class Memoria:
             if p.exists():
                 raise Error("Windows no me ha dejado. Mira si hay algo abierto.")
             db = self._abre()
-            for t in ("carpetas", "archivos", "trozos"):
+            for t in ("carpetas", "archivos", "trozos", "vectores"):
                 db.execute("DELETE FROM %s WHERE ruta=? OR substr(ruta,1,?)=?" % t, (r, len(r) + 1, r + "/"))
             return {}
 
@@ -279,6 +317,7 @@ class Memoria:
     def consultar(self, buscar, carpeta="", entero=False, dentro=False, tope=20_000):
         """Lo que hay sobre algo. Con dentro=False solo salen las carpetas que pueden leer las IA de internet; de las demás se dice solo el nombre."""
         self.repasar(True)
+        cerca = [] if entero or not buscar.strip() else self._por_sentido(buscar)
         with self.cerrojo:
             db, d = self._abre(), self._datos()
             c = self.carpeta(carpeta) if carpeta else ""
@@ -291,6 +330,18 @@ class Memoria:
                 raiz = lambda p: p if p.isdigit() or len(p) < 5 else p[:-2] if len(p) > 6 else p[:-1]
                 q = " OR ".join('"%s"*' % raiz(p) for p in dict.fromkeys(palabras[:20]))
                 filas = [f for f in db.execute("SELECT texto, ruta, donde, n FROM trozos WHERE trozos MATCH ? ORDER BY bm25(trozos, 1.0, 2.5) LIMIT 400", (q,)) if en(f[1])]
+            if cerca:                                        # lo que sale bien colocado en las dos listas va primero
+                puesto = {}
+                for l in ([(f[1], f[3]) for f in filas], [k for k, _ in cerca if en(k[0])][:40]):
+                    for i, k in enumerate(l):
+                        puesto[k] = puesto.get(k, 0) + 1 / (60 + i)
+                todas = {(f[1], f[3]): f for f in filas}
+                faltan = puesto.keys() - todas.keys()
+                rs = list({r for r, _ in faltan})
+                for f in db.execute("SELECT texto, ruta, donde, n FROM trozos WHERE ruta IN (%s)" % ",".join("?" * len(rs)), rs):
+                    if (f[1], f[3]) in faltan:
+                        todas[f[1], f[3]] = f
+                filas = [todas[k] for k in sorted(puesto, key=puesto.get, reverse=True) if k in todas]
         de = lambda r: r.rpartition("/")[0]
         puede = lambda r: dentro or d.get(de(r), {}).get("fuera")
         privadas = list(dict.fromkeys(de(f[1]) for f in (filas if entero else filas[:24]) if not puede(f[1])))

@@ -13,6 +13,7 @@ const ya = (valor, n) => mandar('/api/pc', { que: 'ya', valor, n: n || 0 });
 const DEC = { diez: 10, quince: 15, veinte: 20, veinticinco: 25, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, cinco: 5, cero: 0, mitad: 50, maximo: 100, tope: 100, minimo: 5 };
 const cuanto = x => x in DEC ? DEC[x] : parseInt(x, 10);
 const NUM = '(\\d{1,3}|' + Object.keys(DEC).join('|') + ')', DIA = '(?:hoy|manana|pasado manana|esta semana|(?:la )?semana que viene|(?:la )?proxima semana|(?:el |este )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))', EL = '(?: (?:el|la|al|del))?';
+const ANTES = '(?:como |igual que )?((?:el |la |este |ultima |anterior )*(?:hoy|ayer|anteayer|semana pasada|vez|otra vez|lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: pasad[oa]| anterior)?)';
 const re = s => new RegExp('^' + s + '$');
 async function estadoPC() {
   const s = await mandar('/api/pc', { que: 'salud' }), t = []; let b = null; try { b = (await ya('bateria')).bateria; } catch (e) { /* no es Windows */ }
@@ -49,6 +50,12 @@ const YA = [
   [/^(?:noticias|titulares|las noticias|que noticias hay|dime las noticias|leeme las noticias|ponme las noticias)(?: de hoy)?$/, async () => { const l = (await api.orden({ que: 'noticias' })).titulares; api.lista('Titulares', l.map(x => [x, ''])); return l.slice(0, 3).join('. ') + '.'; }],
   [/^(?:buenos dias|(?:dame |hazme )?(?:el )?resumen (?:de la manana|del dia|de hoy)|ponme al dia)$/, async () => (await api.orden({ que: 'resumen' })).di],
   [/^(?:mis |ver |que |ensename (?:los |mis )?|abre (?:la )?)?(?:avisos|recordatorios|torre)(?: tengo| hay)?$/, () => { api.abrir(); return ''; }],
+  [/^(?:que (?:has hecho|hiciste|hicimos)|(?:ensename|abre|cuentame|ver)(?: el| tu)? diario|(?:el )?diario)(?: tu)?(?: (.+))?$/, async m => { const r = await api.orden({ que: 'diario', frase: m[1] || (/diario/.test(m[0]) ? 'todo' : 'hoy') }); if (r.lista.length > 1) api.lista('Lo que he hecho', r.lista); return r.di; }],
+  [/^(?:borra|olvida|vacia)(?: el| tu)? diario$/, async () => { await api.orden({ que: 'borrar_diario' }); return 'Diario borrado.'; }],
+  [/^repite (?:la |el |lo )?(?:numero )?(\d|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)$/, m => api.repetir(+m[1] || ['una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'].indexOf(m[1]) + 1)],
+  [re('(?:repite|haz|vuelve a hacer)(?: la misma tarea| la tarea| lo mismo| lo)?(?: (?:de|del|que))?(?: hiciste)? ' + ANTES), m => api.repetir(m[1], '')],
+  [re('(.{4,}?) (?:igual que|como|lo mismo que)(?: hiciste| lo hiciste)? ' + ANTES), async m => { try { return await api.repetir(m[2], m[1]); } catch (e) { return null; } }],
+  [/^(?:repite|vuelve a hacer|haz otra vez)(?: la)?(?: ultima)? (?:tarea|lo ultimo)$/, () => api.repetir('la ultima vez', '')],
   [/^vigila .+/, (m, real) => vigilar(real)],
   [/^(?:recuerdame|avisame|(?:pon|ponme|crea|creame) (?:una? )?(?:alarma|recordatorio|aviso|temporizador)|despiertame|temporizador|(?:todos los|cada|de lunes) .+ (?:recuerdame|avisame)) ?.*/, async (m, real) => {
     if (/^avisame (?:si|cuando)\b/.test(m[0])) return 'Para eso dime «vigila», y la página o la carpeta. Por ejemplo, «vigila la carpeta Descargas».';

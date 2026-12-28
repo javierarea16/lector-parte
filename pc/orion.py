@@ -26,7 +26,9 @@ import avisos
 import conectores
 import equipo
 import ia_local
+import diario
 import memoria
+import sentido
 import nube
 import reglas
 import salud
@@ -52,8 +54,10 @@ eligiendo = threading.Lock()
 RAIZ = sitio.raiz(CARPETA)            # la carpeta del programa: ahí van la memoria y la IA, para poder copiarlo todo a otro PC
 sitio.traer_ia(CARPETA / "ia", RAIZ / "IA")
 local = ia_local.Local(RAIZ / "IA", BASE / "motor")
-mem = memoria.Memoria(RAIZ / "Memoria", RAIZ / "Datos" / "memoria.db")
+significado = sentido.Sentido(RAIZ / "IA", BASE / "motor")
+mem = memoria.Memoria(RAIZ / "Memoria", RAIZ / "Datos" / "memoria.db", sentido=significado)
 nubes = nube.Nube()
+hechos = diario.Diario(RAIZ / "Datos" / "diario.jsonl")
 av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
 fuera = conectores.Conectores(CARPETA, av)
 
@@ -90,12 +94,19 @@ def orden_pc(d):
             return getattr(pc, que)(valor)
         if que in ("abrir", "leer"):
             return getattr(pc, que)(n)
-        if que in ("preparar", "hacer"):
-            return getattr(pc, que)(str(d.get("accion", "")), n, valor)
+        if que == "preparar":
+            return pc.preparar(str(d.get("accion", "")), n, valor)
+        if que == "hacer":
+            frase = pc.preparar(str(d.get("accion", "")), n, valor)["frase"]
+            r = pc.hacer(str(d.get("accion", "")), n, valor)
+            hechos.apuntar("archivo", frase)
+            return r
         if que == "deshacer":
             return pc.deshacer()
         if que == "guardar":
-            return pc.guardar(str(d.get("nombre", "")), valor)
+            r = pc.guardar(str(d.get("nombre", "")), valor)
+            hechos.apuntar("documento", "Guardar el documento %s en %s" % (r["nombre"], r["donde"]))
+            return r
     raise equipo.Error("No sé hacer eso.")
 
 
@@ -131,6 +142,14 @@ def orden_memoria(d):
     if que == "estado":
         e = mem.estado()
         return {**e, "otra": sitio.anterior(CARPETA, RAIZ), "onedrive": "onedrive" in str(RAIZ).lower()}
+    if que == "significado":
+        accion = t("accion") or "estado"
+        if accion not in ("estado", "instalar", "cortar", "quitar"):
+            raise equipo.Error("No sé hacer eso.")
+        r = getattr(significado, accion)()
+        if r["lista"]:
+            threading.Thread(target=mem.entender, daemon=True).start()
+        return r
     if que == "ficha":
         return mem.ficha()
     if que == "traer":
@@ -176,6 +195,14 @@ def orden_campo(d):
         return {**av.vencidos(), "mensajes": fuera.recoger()}
     if que == "estado":
         return {**av.estado(), "conexiones": fuera.estado(), "voz": voz.quien.sabe}
+    if que == "hecho":
+        return hechos.apuntar("pc", t("objetivo"), list(d.get("pasos") or []), bool(d.get("bien")))
+    if que == "diario":
+        return hechos.contar(t("frase"))
+    if que == "repetir":
+        return hechos.repetir(t("frase"), t("sobre"))
+    if que == "borrar_diario":
+        return hechos.borrar()
     if que == "avisar":
         return av.poner(t("frase"), "resumen" if d.get("resumen") else "")
     if que == "hora_resumen":

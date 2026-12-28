@@ -29,6 +29,7 @@ jobs:
           python pc/prueba_avisos.py
           python pc/prueba_conectores.py
           python pc/prueba_escaneados.py
+          python pc/prueba_diario.py
         env:
           PYTHONUTF8: "1"
 
@@ -86,7 +87,7 @@ jobs:
       - name: La IA de verdad maneja el Bloc de notas
         if: github.ref != 'refs/heads/main'
         run: python pc/prueba_real.py
-        timeout-minutes: 24
+        timeout-minutes: 38
         env:
           PYTHONUTF8: "1"
 

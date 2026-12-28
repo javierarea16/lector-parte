@@ -234,35 +234,40 @@ class Local:
         if self.p and self.p.poll() is None:
             return
         m, v = (x[0] for x in self._archivos())
-        exe = self.motor / ("llama-server.exe" if sys.platform == "win32" else "llama-server")
-        if not exe.is_file():
-            raise Error("Falta el motor de la IA. Descomprime otra vez el zip entero.")
         # el propio motor reparte entre gráfica y procesador lo que no quepa; si aun así falla, se le quita peso
         # con una gráfica pequeña el reparto sale peor: en un portátil con 2 GB, el procesador solo fue mucho más rápido
         solo = ["--device", "none", "--no-mmproj-offload"]
         for extra in ([solo] if self.pc["vram"] < 3.5 else [[], ["--no-mmproj-offload"], solo]):
-            with socket.socket() as s:
-                s.bind(("127.0.0.1", 0))
-                puerto = s.getsockname()[1]
-            clave = secrets.token_hex(16)
-            # rutas relativas a la carpeta del modelo: así da igual que el usuario de Windows lleve acentos
-            with open(self.base / "motor.txt", "wb") as reg:
-                p = subprocess.Popen([str(exe), "-m", m.name, "--mmproj", v.name, "-c", str(CONTEXTO.get(self.modelo, 12288)), "-np", "1", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--image-min-tokens", "1024",
-                                      "--reasoning", "off", "--no-webui", "--host", "127.0.0.1", "--port", str(puerto), *extra],
-                                     cwd=m.parent, env={**os.environ, "LLAMA_API_KEY": clave}, stdin=subprocess.DEVNULL, stdout=reg, stderr=reg, creationflags=OCULTO)
-            self._atado = _atar(p)
-            fin = time.monotonic() + 180
-            while p.poll() is None and time.monotonic() < fin:
-                try:
-                    if abrir("http://127.0.0.1:%d/health" % puerto, timeout=3).status == 200:
-                        self.p, self.url, self.clave = p, "http://127.0.0.1:%d" % puerto, clave
-                        threading.Thread(target=self._vigila, args=(p,), daemon=True).start()
-                        return
-                except OSError:
-                    time.sleep(.3)
-            if p.poll() is None:
-                p.kill()
+            if self._lanza(["-m", m.name, "--mmproj", v.name, "-c", str(CONTEXTO.get(self.modelo, 12288)), "-np", "1", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--image-min-tokens", "1024", "--reasoning", "off", *extra], m.parent, "motor.txt", 180):
+                return
         raise Error("La IA de este PC no arranca. Actualiza el controlador de la gráfica y reinicia.")
+
+    def _lanza(self, orden, carpeta, registro, espera):
+        """Arranca el motor con esos ajustes → si ha llegado a responder."""
+        exe = self.motor / ("llama-server.exe" if sys.platform == "win32" else "llama-server")
+        if not exe.is_file():
+            raise Error("Falta el motor de la IA. Descomprime otra vez el zip entero.")
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            puerto = s.getsockname()[1]
+        clave = secrets.token_hex(16)
+        # rutas relativas a la carpeta del modelo: así da igual que el usuario de Windows lleve acentos
+        with open(self.base / registro, "wb") as reg:
+            p = subprocess.Popen([str(exe), *orden, "--no-webui", "--host", "127.0.0.1", "--port", str(puerto)],
+                                 cwd=carpeta, env={**os.environ, "LLAMA_API_KEY": clave}, stdin=subprocess.DEVNULL, stdout=reg, stderr=reg, creationflags=OCULTO)
+        self._atado = _atar(p)
+        fin = time.monotonic() + espera
+        while p.poll() is None and time.monotonic() < fin:
+            try:
+                if abrir("http://127.0.0.1:%d/health" % puerto, timeout=3).status == 200:
+                    self.p, self.url, self.clave = p, "http://127.0.0.1:%d" % puerto, clave
+                    threading.Thread(target=self._vigila, args=(p,), daemon=True).start()
+                    return True
+            except OSError:
+                time.sleep(.3)
+        if p.poll() is None:
+            p.kill()
+        return False
 
     def _vigila(self, p):
         while p.poll() is None:

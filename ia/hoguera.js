@@ -49,10 +49,10 @@ const POSE = {
   vigia2:   { t: 12, c: 6, a: [[108, 208], [-22, 6]], l: [[8, -18, 4], [-8, -20, 6]], y: 0 },
   caido:    { t: 58, c: 44, a: [[24, 6], [36, 18]], l: [[84, -58, 14], [70, -66, 10]], y: 0 }
 };
-const BAILE = { reposo: ['agachado', 'agachado'], escucha: ['arrodilla', 'reverencia'], piensa: ['rodilla', 'alto', 'gira', 'salto'], busca: ['pide', 'alto'], trabaja: ['acecho', 'rodilla', 'salto', 'alto'], habla: ['rodilla', 'salto', 'gira', 'alto'], error: ['caido', 'caido'] };
+const BAILE = { apagada: ['agachado', 'agachado'], reposo: ['agachado', 'agachado'], escucha: ['arrodilla', 'reverencia'], piensa: ['rodilla', 'alto', 'gira', 'salto'], busca: ['pide', 'alto'], trabaja: ['acecho', 'rodilla', 'salto', 'alto'], habla: ['rodilla', 'salto', 'gira', 'alto'], error: ['caido', 'caido'] };
 //             llama, vueltas, compases por segundo
 const OFICIO = { mesa: [['escribe1', 'escribe2'], 2.6, -1], cofre: [['rebusca1', 'rebusca2'], 1.5, -1], yunque: [['golpea1', 'golpea2'], 2.2, 1], torre: [['vigia1', 'vigia2'], .4, 1] };
-const RITMO = { reposo: [.34, 0, .28], escucha: [1, 0, .3], piensa: [.92, .22, 1.5], busca: [.74, 0, .9], trabaja: [.84, .85, 1.7], habla: [.72, 0, 1.9], error: [.10, 0, .2] };
+const RITMO = { apagada: [0, 0, .12], reposo: [.34, 0, .28], escucha: [1, 0, .3], piensa: [.92, .22, 1.5], busca: [.74, 0, .9], trabaja: [.84, .85, 1.7], habla: [.72, 0, 1.9], error: [.10, 0, .2] };
 const G = Math.PI / 180, D = (o, g, l) => [o[0] + Math.sin(g * G) * l, o[1] + Math.cos(g * G) * l], mz = (a, b, u) => a + (b - a) * u, suave = u => u * u * (3 - 2 * u);
 const mezcla = (a, b, u) => ({ t: mz(a.t, b.t, u), c: mz(a.c, b.c, u), y: mz(a.y, b.y, u), a: a.a.map((x, i) => x.map((v, j) => mz(v, b.a[i][j], u))), l: a.l.map((x, i) => x.map((v, j) => mz(v, b.l[i][j], u))) });
 const quieto = matchMedia('(prefers-reduced-motion: reduce)');
@@ -213,6 +213,7 @@ function preparar() {
 }
 return {
   montar(x, y, z) { A = x; F = y; B = z; a = A.getContext('2d'); b = B.getContext('2d'); gl = F.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' }); if (!gl) { andar(); document.addEventListener('visibilitychange', () => { if (document.hidden) vivo = false; else andar(); }); return true; } preparar(); F.addEventListener('webglcontextlost', e => { e.preventDefault(); vivo = false; }); F.addEventListener('webglcontextrestored', () => { preparar(); andar(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) vivo = false; else andar(); }); andar(); return true; },
+  apagar() { modo = 'apagada'; act = RITMO.apagada.slice(); },
   estado(m) { modo = RITMO[m] ? m : 'reposo'; nivM = 0; }, quien(l) { quien = l.slice(); }, campo(d) { campo = d; }, oficio(o) { oficio = o || {}; }, colores(l) { cols = l; }, color(c) { colM = c.slice(); }, sitio(x, y, h) { cx = x; sy = y; al = h; }, destino(d) { meta = d; }, nivel(v) { nivM = v; }, golpe() { glo = 1; }
 };
 })();

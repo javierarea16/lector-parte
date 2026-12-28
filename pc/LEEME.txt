@@ -15,7 +15,35 @@ LA PANTALLA
 - La hoguera es Orión: se hace enorme cuando te escucha y toma el color de la IA que está pensando. Gemini es azul, Claude naranja, ChatGPT verde y la de este PC, blanca.
 - Cada criatura es una IA. Baila la que trabaja, y cuando Orión contesta bailan todas y el fauno toca la flauta.
 - Las estrellas forman la constelación de Orión. Las de fuera son tus carpetas de memoria con más archivos: tócalas para abrirlas. Al buscar, las chispas van a la carpeta que mira.
-- A la derecha eliges quién piensa y ves cómo va el PC. A la izquierda sale lo que está haciendo, paso a paso.
+- Cada IA tiene su tienda: toca una para que trabaje esa. "Las tres juntas", en la hoguera, las alterna. Cuando hablas, las criaturas se arrodillan.
+- Los puestos son atajos: el escritorio (documentos), el cofre (memoria), el yunque (manejar el PC) y la torre (avisos).
+- Al abrirlo es de noche y prende la hoguera. Cualquier orden corta esa entrada.
+- El botón de la ventanita deja Orión en miniatura, siempre encima de lo demás.
+- En Ajustes puedes quitar que te llame "mi dios". En los documentos nunca lo pone.
+
+SIN ESPERAR A NINGUNA IA
+- "sube el volumen", "pon el volumen al 30", "pausa la música", "siguiente canción", "baja el brillo", "bloquea el PC", "enséñame el escritorio".
+- "¿qué hora es?", "¿cuánta batería queda?", "¿cómo está el ordenador?", "¿qué ocupa más sitio?". No borra nada: "libera espacio" abre la limpieza de Windows.
+- Rutinas: "crea la rutina trabajo: abre Word, pon el volumen al 20". Luego, "rutina trabajo".
+
+LA TORRE: AVISOS Y VIGILANCIAS
+- "recuérdame mañana a las nueve que llame al taller", "todos los lunes a las 8 recuérdame el parte", "avísame en diez minutos".
+- "vigila la carpeta Descargas", "vigila https://... y avísame si sale plazas". Las páginas las mira cada media hora.
+- "buenos días" cuenta el tiempo, el calendario, los avisos y los titulares. En la torre puedes pedir que lo haga solo cada mañana.
+- Solo avisa con Orión abierto. Al abrirlo te dice lo que se haya pasado.
+
+EL DIARIO
+- "¿qué hiciste ayer?", "¿qué has hecho hoy?". Apunta las tareas en el ordenador, los documentos que guarda y los archivos que mueve.
+- "hazlo como el martes" o "abre el Excel de los kilómetros como la última vez" repite una tarea con los pasos de entonces. Antes te la enseña.
+- Se queda en este PC y se borra solo a los 90 días, o cuando digas "borra el diario". Si repites una tarea, sus pasos van a la IA que la haga.
+
+CONEXIONES
+Están en Ajustes, y todas son opcionales. Las claves se guardan cifradas con tu usuario de Windows.
+- Calendario: pega la dirección secreta en formato iCal de Google Calendar u otro. Solo lo lee.
+- El tiempo: escribe tu ciudad. Noticias: vienen puestas las de El Mundo, y puedes poner otra dirección RSS.
+- Notion: copia las páginas que compartas con la clave a una carpeta privada de la memoria.
+- Telegram, para hablarle desde el móvil: crea un bot con @BotFather, pega su clave y mándale el número que sale. Contesta preguntas y pone avisos con Orión abierto en el PC. No maneja el ordenador ni lee carpetas privadas. Lo que escribas ahí pasa por Telegram.
+- Google Drive, OneDrive y Dropbox: instala su programa oficial y añade su carpeta en Ajustes.
 
 HABLAR
 - Toca el micrófono y habla, o mantenlo pulsado mientras hablas y suéltalo al acabar.
@@ -31,7 +59,11 @@ Di "abre la memoria" o pulsa "Memoria". Crea una carpeta para cada asunto, escri
 - Luego pregunta: "¿cuándo acaba la obra?". Busca hasta tres veces, atando cabos, y dice de qué archivo y página sale.
 - "busca plazo en la memoria", "apunta que...", "guarda el documento en la memoria en Obras".
 - Cada carpeta nueva es privada: solo la lee la IA de este PC. Marca "Las IA de internet pueden leer esta carpeta" solo si no hay nada confidencial.
-- Los PDF escaneados y las imágenes se guardan, pero todavía no puede leer lo que pone dentro.
+- Lee también los PDF escaneados y las fotos de papeles, con el lector que trae Windows. Si la letra es mala o a mano, puede fallar.
+- "Buscar por el significado": descárgalo una vez (329 MB) en la pantalla de la memoria y encontrará lo que quieres decir aunque uses otras palabras. No sale nada del PC.
+- "enséñame la fuente" abre el archivo del que ha sacado la última respuesta.
+- Si un documento lleva frases que intentan dar órdenes a la IA, te avisa y no las sigue.
+- A veces te pregunta "¿Lo recuerdo?" sobre algo que cree haber aprendido de ti. Solo lo guarda si dices que sí.
 - Son archivos normales en la carpeta Memoria, al lado de Orion.exe, sin cifrar. Lo que quitas va a la Papelera. Haz copia de vez en cuando.
 
 SIN INTERNET
@@ -43,6 +75,7 @@ En Ajustes, "Conectar" instala el programa oficial de cada uno y abre una ventan
 - Claude necesita Claude Pro o superior. No se paga aparte: gasta del mismo límite que su web.
 - ChatGPT usa Codex, de OpenAI, y gasta de tu plan. Con el gratis puede no dejarte o tener muy poco uso.
 - Di "usa Claude", "usa ChatGPT", "usa Gemini" o "alterna entre las tres". Al alternar, lo fácil va a Gemini y lo difícil a las otras; si una llega a su tope, sigue la siguiente.
+- En "Modelo" puedes elegir "En equipo": una escribe el documento, las otras lo critican y la primera lo corrige. Tarda más y gasta más.
 - Son tus cuentas: no dejes que otras personas usen Orión con ellas.
 
 LA IA DE ESTE PC
@@ -59,6 +92,7 @@ El botón de la oreja, al lado del micrófono, lo deja escuchando hasta que lo v
 - Todo se transcribe en este PC. La orden que le das sí puede ir, escrita, a la IA de internet que uses.
 - Si dices solo "Orión", contesta y te escucha 8 segundos. "Orión, para" lo corta aunque esté trabajando.
 - Para cambiarle el nombre: "llámate Nova".
+- "aprende mi voz": lees tres frases y, con la oreja encendida, solo te hace caso a ti. Guarda un resumen de tu voz, no el sonido. No es una contraseña: una grabación podría engañarlo.
 
 VELOCIDAD
 En Ajustes, "Modelo": Automático usa una IA rápida para lo fácil y la más lista para planear y redactar. "Siempre el más listo" tarda bastante más.
@@ -81,7 +115,7 @@ MANEJAR EL ORDENADOR
 Di "maneja el ordenador para..." y lo que quieres. Antes de empezar eliges qué ve la IA de internet:
 - Solo el texto de la ventana de delante: tapa DNI, teléfonos y correos, pero puede escaparse algún nombre.
 - También la imagen de la ventana: acierta más, pero va tal cual, sin tapar nada.
-Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo: "Parar" o la tecla Esc lo cortan.
+Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo: "Parar", la tecla Esc o mover tú el ratón lo cortan.
 - Pide permiso antes de enviar, publicar, borrar, comprar, instalar, imprimir o cerrar.
 - No escribe contraseñas ni toca consolas, el registro, los avisos de seguridad, gestores de contraseñas, Gestión de servicios ni Control de Accesos.
 - Puede equivocarse: míralo mientras trabaja. La clave gratis tiene un tope diario y una tarea larga puede gastarlo.
@@ -90,11 +124,16 @@ QUÉ SALE A INTERNET
 - El material que apruebas y lo que le pides a Orión, escrito, van a la IA que tengas elegida: Google, Anthropic (Claude) u OpenAI (ChatGPT). Con la IA de este PC, no sale nada.
 - De la memoria, solo trozos de las carpetas que hayas marcado para internet.
 - Cuando maneja el ordenador, lo que se ve en la ventana de delante y los títulos de las abiertas.
+- Las conexiones que actives hablan con su servicio: Google Calendar, Open-Meteo, el periódico, Notion o Telegram.
 - Tu voz se reconoce en este PC y no se guarda.
 - La clave se queda en tu usuario de Windows (AppData\Local\Orion). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
 
 LICENCIAS
+Algunas ideas vienen de OpenJarvis, OpenUltron y Muse Gadget SDK (Apache 2.0): https://github.com/open-jarvis/OpenJarvis https://github.com/codeWithNitish01/OpenUltron
+Reconocer la voz: WeSpeaker ResNet34, entrenado con VoxCeleb (CC BY 4.0): https://github.com/wenet-e2e/wespeaker
+Buscar por el significado: EmbeddingGemma 300M, de Google, en la versión de Unsloth. Se usa según los Gemma Terms of Use: https://ai.google.dev/gemma/terms
+El tiempo: Open-Meteo.com (CC BY 4.0). icalendar (BSD), recurring-ical-events (LGPL 3), tzdata (Apache 2.0), PyWinRT (MIT).
 Qwen3.5 y Qwen3.6, de Alibaba, en la versión de Unsloth (Apache 2.0). llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
 Canary 180M Flash, de NVIDIA (CC BY 4.0). Voz "sharvard" de Piper, con el Sharvard Corpus de la Universidad de Edimburgo (CC BY 3.0).
 eSpeak NG (GPL 3): https://github.com/espeak-ng/espeak-ng. Silero VAD (MIT). sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx

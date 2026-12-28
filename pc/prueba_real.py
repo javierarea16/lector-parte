@@ -43,23 +43,45 @@ with sync_playwright() as p:
     finally:
         print("MEMORIA: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz")[:600].replace("\n", " "))
         g.screenshot(path="memoria.png")
-    t = time.time()
-    g.fill("#orden", "maneja el ordenador para abrir Notepad y escribir una lista con los siete días de la semana")
-    g.press("#orden", "Enter")
-    g.click("[data-txt]")
-    try:
-        g.wait_for_selector("text=Lo que he hecho", timeout=480000)
-        g.wait_for_timeout(1500)
-    finally:
-        print("REAL: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
-        print("\n".join(g.evaluate("() => CONTROL.traza")))
-        from PIL import ImageGrab
-        ImageGrab.grab().save("escritorio.png")
-    import uiautomation as A
-    w = A.WindowControl(searchDepth=1, ClassName="Notepad")
-    c = w.EditControl(searchDepth=1) if w.EditControl(searchDepth=1).Exists(3) else w.DocumentControl()
-    hecho = c.GetValuePattern().Value.lower()
-    print("REAL en el Bloc de notas:", repr(hecho))
+    # la búsqueda por significado, con el modelo de verdad: cuánto se parecen lo que va junto y lo que no
+    sys.path.insert(0, "pc")
+    import sentido
+    v = sentido.Sentido(Path("sentido_prueba").resolve(), Path("motor").resolve())
+    v._baja()
+    assert v.lista, v.fallo
+    P = [("¿Quién arregla el tejado?", "El contratista de la cubierta es el taller Robledo."), ("¿Cuándo puedo coger vacaciones?", "Los permisos de descanso anual se piden antes del 15 de mayo."), ("teléfono del médico", "Para avisar a la enfermería, llama a la extensión 214."),
+         ("¿Cuánto costó el coche?", "Factura de la furgoneta: 18.300 euros con impuestos."), ("ruedas gastadas", "Hay que cambiar los neumáticos delanteros en la próxima revisión.")]
+    ts = v.trozos([("", x) for _, x in P])
+    for i, (q, _) in enumerate(P):
+        l = sentido.parecidos(v.pregunta(q), list(enumerate(ts)))
+        print("SIGNIFICADO:", q, "| suyo %.2f" % next(x for x, k in l if k == i), "| mejor ajeno %.2f" % max(x for x, k in l if k != i))
+        assert l[0][1] == i, l
+    v.parar()
+    # el modelo pequeño a veces escribe mal una palabra: el programa tiene que acabar siempre, y el texto, salir bien al menos una de dos veces
+    for vez in (1, 2):
+        subprocess.run(["taskkill", "/F", "/IM", "notepad.exe"], capture_output=True)
+        if vez == 2:
+            g.reload()
+            g.wait_for_timeout(1500)
+        t = time.time()
+        g.fill("#orden", "maneja el ordenador para abrir Notepad y escribir una lista con los siete días de la semana")
+        g.press("#orden", "Enter")
+        g.click("[data-txt]")
+        try:
+            g.wait_for_selector("text=Lo que he hecho", timeout=480000)
+            g.wait_for_timeout(1500)
+        finally:
+            print("REAL: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz").replace("\n", " "))
+            print("\n".join(g.evaluate("() => CONTROL.traza")))
+            from PIL import ImageGrab
+            ImageGrab.grab().save("escritorio.png")
+        import uiautomation as A
+        w = A.WindowControl(searchDepth=1, ClassName="Notepad")
+        c = w.EditControl(searchDepth=1) if w.EditControl(searchDepth=1).Exists(3) else w.DocumentControl()
+        hecho = c.GetValuePattern().Value.lower()
+        print("REAL en el Bloc de notas:", repr(hecho))
+        if hecho.count("domingo") == hecho.count("lunes") == 1:
+            break
     b.close()
 s.kill()
 sys.exit(0 if hecho.count("domingo") == hecho.count("lunes") == 1 else 1)

@@ -7,6 +7,8 @@ from pathlib import Path
 from docx import Document
 
 import memoria
+import numpy as np
+import sentido
 from equipo import Error
 
 
@@ -100,3 +102,44 @@ if __name__ == "__main__":
     y = time.time()
     assert "tesoro 17" in m.consultar("tesoro 17", dentro=True)["trozos"][0]["texto"]
     print("memoria: bien. Leer 4 MB, %.1f s; buscar, %.2f s" % (y - x, time.time() - y))
+
+
+class Falso:
+    """Hace de modelo: las palabras del mismo tema dan el mismo vector."""
+    lista = True
+    TEMAS = (("tejado", "cubierta", "goteras"), ("coche", "furgoneta"), ("comida", "menu"))
+
+    def _v(self, t):
+        v = np.full(sentido.LARGO, .01, "f4")
+        for i, l in enumerate(self.TEMAS):
+            v[i] = any(p in memoria.llano(t) for p in l)
+        return v / np.linalg.norm(v)
+
+    def trozos(self, l):
+        return [self._v(a + " " + b).astype("f2").tobytes() for a, b in l]
+
+    def pregunta(self, t):
+        return self._v(t)
+
+
+with tempfile.TemporaryDirectory() as t:
+    t = Path(t)
+    m = memoria.Memoria(t / "M", t / "m.db", sentido=Falso())
+    for c, n, x in (("Obra", "a.txt", "El contratista de la cubierta es Robledo."), ("Obra", "b.txt", "La furgoneta pasa la revisión en mayo."), ("Bar", "c.txt", "El menú del jueves.")):
+        (t / "M" / c).mkdir(parents=True, exist_ok=True)
+        (t / "M" / c / n).write_text(x, encoding="utf-8")
+    m.repasar(True)
+    m.entender()
+    fin = time.time() + 5
+    while time.time() < fin and m._abre().execute("SELECT count(*) FROM vectores").fetchone()[0] < 3:
+        time.sleep(.05)
+    r = m.consultar("quién arregla el tejado", dentro=True)["trozos"]
+    assert [x["nombre"] for x in r] == ["a.txt"], r
+    assert not m.consultar("quién arregla el tejado", carpeta="Bar", dentro=True)["trozos"]
+    r = m.consultar("quién arregla el tejado")                      # lo privado sigue siendo privado
+    assert not r["trozos"] and r["privadas"] == ["Obra"], r
+    assert not m.consultar("astronomía", dentro=True)["trozos"]
+    (t / "M/Obra/a.txt").unlink()
+    assert not m.consultar("quién arregla el tejado", dentro=True)["trozos"]
+    m.cerrar()
+print("memoria por significado: bien")

@@ -72,8 +72,14 @@ function medir() {
 function listar() { $('#haciendo').hidden = !pasos.length; $('#haciendo').innerHTML = '<h2>Lo que estoy haciendo</h2><ol>' + pasos.slice(-6).map(x => '<li' + (x.ya ? ' class="ya"' : '') + '>' + esc(x.t) + '</li>').join('') + '</ol>'; }
 const canal = window.BroadcastChannel ? new BroadcastChannel('orion') : null;
 const contar = golpe => { if (canal && api.pequena) { const k = piensa || elegida; canal.postMessage({ de: 'grande', modo, color: num(IA[k][1]), colores: CINTO.map(x => num(IA[x][1])), quien: CINTO.map(x => k === 'todas' || k === 'local' ? true : k === x), di: $('#situacion').textContent || $('#el').textContent, golpe }); } };
+let entrando = false;
 const api = {
   pequena: null,
+  /** Al abrir el programa: noche cerrada, prende la hoguera y se arrodillan. Cualquier orden la corta. */
+  entrada() {
+    if (sessionStorage.orion_entrada || matchMedia('(prefers-reduced-motion: reduce)').matches) return; sessionStorage.orion_entrada = 1;
+    entrando = true; HOGUERA.apagar(); setTimeout(() => { if (entrando) HOGUERA.estado('escucha'); }, 1100); setTimeout(() => { if (entrando) { entrando = false; HOGUERA.estado(modo); } }, 4600);
+  },
   /** Orión en una ventanita que siempre está encima. El navegador solo deja abrirla después de un toque. */
   async miniatura() {
     if (!window.documentPictureInPicture) throw new Error('Tu navegador no deja abrir la miniatura. Actualiza Edge o Chrome.');
@@ -91,7 +97,7 @@ const api = {
   },
   /** En qué se trabaja ('' = en nada) y si alguien vigila desde la torre. */
   puesto(p) { if (p !== puesto) { puesto = p; pinta(); } }, guardia(si) { if (si !== guardia) { guardia = si; pinta(); } },
-  estado(m) { if (m !== modo) { modo = m; HOGUERA.estado(m); } contar(); },
+  estado(m) { if (m !== modo) { modo = m; if (!entrando || m !== 'reposo') { entrando = false; HOGUERA.estado(m); } } contar(); },
   ia(k, c) { elegida = IA[k] ? k : 'gemini'; con = c; piensa = ''; if (viva !== false || o.elegir) { quien(); pinta(); } },
   /** La IA que contesta de verdad en cada momento, que puede no ser la elegida. */
   turno(k) { piensa = k; pinta(); },
