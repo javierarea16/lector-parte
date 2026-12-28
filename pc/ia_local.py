@@ -238,7 +238,9 @@ class Local:
         if not exe.is_file():
             raise Error("Falta el motor de la IA. Descomprime otra vez el zip entero.")
         # el propio motor reparte entre gráfica y procesador lo que no quepa; si aun así falla, se le quita peso
-        for extra in ([], ["--no-mmproj-offload"], ["--no-mmproj-offload", "-ngl", "0"]):
+        # con una gráfica pequeña el reparto sale peor: en un portátil con 2 GB, el procesador solo fue mucho más rápido
+        solo = ["--device", "none", "--no-mmproj-offload"]
+        for extra in ([solo] if self.pc["vram"] < 3.5 else [[], ["--no-mmproj-offload"], solo]):
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 puerto = s.getsockname()[1]
