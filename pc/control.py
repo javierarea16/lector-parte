@@ -349,7 +349,7 @@ class Control:
 
     def _leer(self, x):
         """Todos los controles de una ventana, pedidos a Windows de una sola vez: ir uno a uno tarda segundos en una web."""
-        import uiautomation as A
+        from uiautomation import uiautomation as A
         cli = A._AutomationClient.instance()
         u, k = cli.IUIAutomation, cli.UIAutomationCore
         if self._peticion is None:
