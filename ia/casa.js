@@ -94,6 +94,18 @@ api.adelanta = async function (t, dentro) {
   return l2.map(x => ({ clave: 'w' + x.titulo, titulo: 'Wikipedia de ' + r.fecha + ' / ' + x.titulo, de: '«' + x.titulo + '», en la Wikipedia de ' + r.fecha, texto: x.texto }));
 };
 
+/** Lo que la IA de internet pide mirar en el BOE o en la Wikipedia → trozos. De los BOD guardados no le llega nada. */
+api.paraIA = async function (q) {
+  const l = llano(q), dia = /^(?:(?:boe|el|de|del|que|hay|trae|en|lo) )*(?:hoy|ayer|anteayer|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\d{1,2} de [a-z]+)$/.test(l);
+  const r = await di(dia ? { que: 'boe', frase: 'boe de ' + l } : { que: 'boe_buscar', texto: q }), out = [];
+  for (const x of r.lista.slice(0, 10)) { const e = !dia && out.length < 3 ? await di({ que: 'boe_leer', id: x.id }).catch(() => null) : null; out.push({ clave: x.id, titulo: 'BOE del ' + x.dicho + (x.depto ? ', ' + x.depto : ''), de: 'BOE del ' + x.dicho, texto: x.titulo + (e ? '\n' + e.texto.slice(0, 7000) : ''), enlaces: [['BOE del ' + x.dicho + ', ' + x.id, 'https://www.boe.es/diario_boe/txt.php?id=' + x.id]] }); }
+  return out;
+};
+api.enciclopedia = async function (q) {
+  const r = await di(api.wiki ? { que: 'wiki', texto: q, tope: 9000 } : { que: 'wiki_red', texto: q });
+  return r.lista.slice(0, 3).map(x => ({ clave: 'w' + x.titulo, titulo: 'Wikipedia' + (r.fecha ? ' de ' + r.fecha : '') + ' / ' + x.titulo, de: '«' + x.titulo + '», en la Wikipedia', texto: x.texto }));
+};
+
 /* ---------- investigar ---------- */
 api.INVESTIGA = /^(?:oye |hola )?(?:ori[oó]n,? )?(?:invest[ií]ga(?:me)?|haz(?:me)? una investigaci[oó]n (?:sobre|de|acerca de)|inf[oó]rmate (?:sobre|de)|busca informaci[oó]n (?:sobre|de|acerca de))\s+(.+?)(?: en internet)?[.\s]*$/i;
 const INFORME = 'Eres Orión, el asistente de una persona de España. Escribe un informe claro en español, sin relleno y sin tratamientos. Empieza con un título con #, sigue con «En corto» (dos o tres frases con la respuesta) y después los apartados que hagan falta con ##. ' +

@@ -47,7 +47,8 @@ function medir() {
   pinta();
 }
 /* ---------- la tira de abajo ---------- */
-const TIRA = [['memoria', 'Memoria'], ['pendientes', 'Pendientes'], ['guia', 'Guía'], ['boletines', 'BOE y BOD'], ['haciendo', 'Actividad'], ['avisos', 'Avisos'], ['consumo', 'Consumo'], ['pc', 'Este PC'], ['sinred', 'Sin internet'], ['ejemplos', 'Qué puedo pedir'], ['ajustes', 'Ajustes']];
+let carga = 0;
+const TIRA = [['memoria', 'Memoria'], ['misiones', 'Misiones'], ['pendientes', 'Pendientes'], ['guia', 'Guía'], ['boletines', 'BOE y BOD'], ['haciendo', 'Actividad'], ['avisos', 'Avisos'], ['consumo', 'Consumo'], ['pc', 'Este PC'], ['sinred', 'Sin internet'], ['ejemplos', 'Qué puedo pedir'], ['ajustes', 'Ajustes']];
 const DENTRO = ['memoria', 'haciendo', 'consumo', 'pc'];
 function tira() {
   const d = $('#bajo'); d.hidden = false;
@@ -116,7 +117,7 @@ const api = {
   empieza() { pasos = []; listar(); },
   paso(t) { const u = pasos[pasos.length - 1]; if (!t || (u && u.t === t)) return; if (u) u.ya = true; pasos.push({ t }); listar(); },
   fin() { if (pasos.length) { pasos[pasos.length - 1].ya = true; listar(); } piensa = ''; api.mira(''); pinta(); },
-  salud(d) { pc_ = d; const e = $('#t-pc'); if (e) e.textContent = d.cpu == null ? '' : d.cpu + ' %'; if (cajon === 'pc') pintaPC(); },
+  salud(d) { pc_ = d; if (d.cpu != null) { carga = carga * .6 + d.cpu * .4; HOGUERA.cansa(carga > 85); } const e = $('#t-pc'); if (e) e.textContent = d.cpu == null ? '' : d.cpu + ' %'; if (cajon === 'pc') pintaPC(); },
   /** Lo que Orión cree haber aprendido: se guarda solo si la persona dice que sí. */
   propuestas(l) {
     const d = $('#propuestas'); d.hidden = !l.length; if (!l.length) return;

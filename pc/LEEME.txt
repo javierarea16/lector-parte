@@ -18,7 +18,7 @@ LA PANTALLA
 - La hoguera es Orión: se hace enorme cuando te escucha y toma el color de la IA que está pensando. Gemini es azul, Claude naranja, ChatGPT verde y la de este PC, blanca.
 - Cada criatura es una IA. Baila la que trabaja, y cuando Orión contesta bailan todas y el fauno toca la flauta.
 - Cada IA tiene su tienda: toca una para que trabaje esa. "Las tres juntas", en la hoguera, las alterna.
-- Abajo, en una tira: Memoria, Pendientes, Guía, BOE y BOD, Actividad, Avisos, Consumo, Este PC, Sin internet y Ajustes. Arriba a la izquierda, el tiempo de las próximas horas si pones tu ciudad en Ajustes.
+- Abajo, en una tira: Memoria, Misiones, Pendientes, Guía, BOE y BOD, Actividad, Avisos, Consumo, Este PC, Sin internet y Ajustes. Arriba a la izquierda, el tiempo de las próximas horas si pones tu ciudad en Ajustes.
 - Al abrirlo es de noche y prende la hoguera. Cualquier orden corta esa entrada.
 - Di "hazme un horario y guárdalo en mi escritorio" y lo deja en Word ahí. También vale con Documentos y Descargas.
 - El botón de la ventanita deja Orión en miniatura, siempre encima de lo demás.
@@ -30,6 +30,17 @@ Está cerrada abajo. Pulsa "Conversación", o Ctrl + flecha arriba, y sube enter
 - Al abrir un tema, Orión recuerda sus últimos mensajes. Si pasas tres horas sin hablarle, empieza uno nuevo.
 - También: "abre el chat", "nuevo tema", "abre el tema del taller", "cierra el chat". "Borra" quita el tema abierto.
 - Los encargos por QR no se guardan aquí.
+
+MISIONES: QUE TRABAJE SOLO
+- Di "encárgate de comparar tres hoteles en Cuenca para el puente". Hace un plan, busca en internet, en el BOE, en la Wikipedia y en tus archivos no privados, comprueba si falta algo y te lo deja escrito, mientras tú sigues con lo tuyo. Te avisa al acabar, también por Telegram.
+- "Encárgate cada lunes a las 8 de mirar si hay cursos nuevos" lo repite solo. Orión tiene que estar abierto.
+- Si se cierra, o se gasta el límite gratis, sigue después donde iba. Están en "Misiones", abajo, y guardadas en este PC.
+- No envía, borra, paga ni maneja programas por su cuenta: eso te lo deja preparado. Los datos privados que reconoce van siempre ocultos y los trozos donde pone que es reservado no se usan. Lo delicado, mejor en una carpeta privada: ahí no mira. Puede equivocarse: mira las fuentes antes de decidir algo importante.
+
+CÓMO PIENSA
+- Lo sencillo lo contesta deprisa. En lo difícil piensa más, mira en varios sitios a la vez y repasa la respuesta, así que tarda más.
+- Puede mirar tu calendario si le hace falta para contestarte; ese texto va a la IA de internet con los datos privados ocultos. Se quita en Ajustes, Datos privados.
+- "¿Por qué vas lento?" te dice cuánto tarda en oírte y en pensar, y qué lo frena.
 
 CORREOS Y ARCHIVOS
 - Pega un correo o suelta archivos en cualquier sitio, como en cualquier chat, y pide lo que quieras. No hay que revisar nada antes.

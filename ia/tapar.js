@@ -25,7 +25,9 @@ const CORRIENTE = new Set('estado mayor policia militar puerta seguridad general
 const TIPOS = { PERSONA: 'Persona', DNI: 'DNI', TELEFONO: 'Teléfono', CORREO: 'Correo', DIRECCION: 'Dirección', FECHA: 'Fecha de nacimiento', MATRICULA: 'Matrícula', SERIE: 'Nº de serie', CUENTA: 'Cuenta', LUGAR: 'Lugar', OTRO: 'Otro' };
 let mapa = {}, claves = {}, no = new Set(), siempre = [], gente = [];
 const api = { TIPOS };
-api.nuevo = () => { mapa = {}; claves = {}; no = new Set(); };
+/** Preguntas que están fuera ahora mismo: mientras haya alguna no se olvidan las marcas, o volvería sin sus datos. */
+api.fuera = 0;
+api.nuevo = () => { if (!api.fuera) { mapa = {}; claves = {}; } no = new Set(); };
 /** Lo que se sabe de antemano: los contactos y lo que la persona ha pedido ocultar siempre. */
 api.conoce = (contactos, ocultar) => {
   siempre = (ocultar || []).filter(x => limpio(x).length > 1);

@@ -9,7 +9,8 @@ let rec = null, turno = 0;
 /** Si apuntar lo que ha dicho tarda, se enseña: que no parezca que no ha oído. */
 async function entendiendo(p) {
   const reloj = setTimeout(() => api.entiendo(true), 450);
-  try { return await p; } finally { clearTimeout(reloj); api.entiendo(false); }
+  const t0 = performance.now();
+  try { const r = await p; if (r && r.texto && api.tarda) api.tarda('oir', performance.now() - t0); return r; } finally { clearTimeout(reloj); api.entiendo(false); }
 }
 async function pedir(u, body) { const r = await fetch(u, { method: 'POST', body }); if (!r.ok) throw new Error(r.status); return r.json(); }
 
