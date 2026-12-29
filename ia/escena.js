@@ -23,17 +23,15 @@ function pinta() {
 }
 /** Los botones del campamento: eligen quién piensa. */
 function botones(l) {
-  $('#campo').innerHTML = l.map(b => '<button type="button" class="' + b.c + '" ' + b.d + ' style="left:' + Math.round(b.x) + 'px;top:' + Math.round(b.y) + 'px">' + (b.color ? '<i style="background:rgb(' + b.color + ')"></i>' : '') + '<b>' + b.t + '</b><small>' + b.n + '</small></button>').join('');
+  $('#campo').innerHTML = l.map(b => '<button type="button" class="' + b.c + '" ' + b.d + ' style="left:' + Math.round(b.x) + 'px;top:' + Math.round(b.y) + 'px;--an:' + Math.round(b.an) + 'px;--al:' + Math.round(b.al) + 'px">' + (b.color ? '<i style="background:rgb(' + b.color + ')"></i>' : '') + '<b>' + b.t + '</b><small>' + b.n + '</small></button>').join('');
   document.querySelectorAll('#campo [data-cerebro]').forEach(b => { b.onclick = () => o.elegir(b.dataset.cerebro); });
 }
-function acampar(w, h, cx, sy, al) {
-  const libre = w / 2 - Math.max(78, Math.min(150, al * .34)), ex = v => Math.min(libre, v), T = al * .60;
-  const td = [-1.72, -.94, .94, 1.72].map((x, i) => ({ x: cx + Math.sign(x) * ex(Math.abs(x) * al), y: sy - (i % 3 ? .20 : .10) * al, s: T * (i % 3 ? .86 : 1) }));
-  const d = { tiendas: td };
-  HOGUERA.campo(d);
-  const sin = k => con[k] ? 'lista' : k === 'local' ? 'sin instalar' : 'sin conectar';
-  botones(TIENDAS.map((k, i) => ({ c: 'td', d: 'data-cerebro="' + k + '"', x: td[i].x, y: td[i].y - td[i].s * .92, color: IA[k][1], t: k === 'local' ? 'Este PC' : IA[k][0], n: sin(k) }))
-    .concat({ c: 'fg', d: 'data-cerebro="todas"', x: cx, y: sy + al * .16, color: IA.todas[1], t: 'Las tres juntas', n: con.todas ? 'alrededor del fuego' : 'sin conectar' }));
+/** Cada uno es su botón: el letrero va encima de la cabeza y se puede tocar en cualquier parte de su figura. */
+const FIGURA = { claude: [205, 210, 330, 520], chatgpt: [478, 246, 230, 420], gemini: [1196, 240, 250, 420], local: [1500, 262, 300, 500] };
+function acampar() {
+  HOGUERA.campo(true); const e = HOGUERA.punto(1, 0)[0] - HOGUERA.punto(0, 0)[0], sin = k => con[k] ? 'lista' : k === 'local' ? 'sin instalar' : 'sin conectar';
+  const l = TIENDAS.map(k => { const f = FIGURA[k], [x, y] = HOGUERA.punto(f[0], f[1]); return { c: 'td', d: 'data-cerebro="' + k + '"', x, y, an: f[2] * e, al: f[3] * e, color: IA[k][1], t: k === 'local' ? 'Este PC' : IA[k][0], n: sin(k) }; }), [x, y] = HOGUERA.punto(845, 868);
+  botones(l.concat({ c: 'fg', d: 'data-cerebro="todas"', x, y, an: 300 * e, al: 640 * e, color: IA.todas[1], t: 'Las tres juntas', n: con.todas ? 'alrededor del fuego' : 'sin conectar' }));
 }
 function quien() { if (pc) medir(); }
 function medir() {
@@ -41,9 +39,11 @@ function medir() {
   const caja = $('.escena'), w = caja.clientWidth, h = caja.clientHeight; if (!w || !h) return;
   const panel = document.body.classList.contains('panel'), chica = panel && estrecho.matches;
   if (!pc || panel) { HOGUERA.campo(null); $('#campo').innerHTML = ''; }
-  if (chica) { HOGUERA.sitio(62, h - 26, Math.min(96, h * .62)); return; }
-  const arriba = panel ? 20 : estrecho.matches ? 74 : 26, alto = h - arriba - (panel ? 200 : 206), cx = w / 2, al = Math.min(alto * (pc && !panel ? .60 : .66), w * .50), suelo = arriba + alto - al * (pc && !panel ? .22 : .16);
-  HOGUERA.sitio(cx, suelo, al); if (pc && !panel) acampar(w, h, cx, suelo, al);
+  if (chica) { HOGUERA.sitio(62, h - 24, Math.min(118, h * .74)); return; }
+  if (pc && !panel) {                                                 // del pie del logo a la tira de abajo; los cuernos de Orión son lo más alto
+    const logo = $('.rotulo').getBoundingClientRect().bottom || 150, e = Math.min((h - 62 - logo - 4) / 705, w / 1690), suelo = Math.min(h - 62 - 66 * e, logo + 4 + 640 * e + (h - 62 - logo - 705 * e) * .6);
+    HOGUERA.sitio(w / 2, suelo, 640 * e); acampar();
+  } else { const arriba = panel ? 20 : estrecho.matches ? 74 : 26, alto = h - arriba - (panel ? 200 : 206), al = Math.min(alto * .80, w * .82); HOGUERA.sitio(w / 2, arriba + alto - al * .10, al); }
   pinta();
 }
 /* ---------- la tira de abajo ---------- */
@@ -97,13 +97,13 @@ const api = {
     if (!window.documentPictureInPicture) throw new Error('Tu navegador no deja abrir la miniatura. Actualiza Edge o Chrome.');
     if (api.pequena) { api.pequena.close(); return; }
     let v; try { v = await documentPictureInPicture.requestWindow({ width: 260, height: 330 }); } catch (e) { throw new Error('Toca el botón de la miniatura: por voz no me dejan abrirla.'); }
-    api.pequena = v; v.document.title = 'Miniatura'; v.document.body.style.cssText = 'margin:0;background:#070203;overflow:hidden'; const f = v.document.createElement('iframe'); f.src = new URL('mini.html?v=2', location.href).href; f.allow = 'microphone'; f.style.cssText = 'border:0;width:100vw;height:100vh;display:block'; v.document.body.append(f);
+    api.pequena = v; v.document.title = 'Miniatura'; v.document.body.style.cssText = 'margin:0;background:#070203;overflow:hidden'; const f = v.document.createElement('iframe'); f.src = new URL('mini.html?v=3', location.href).href; f.allow = 'microphone'; f.style.cssText = 'border:0;width:100vw;height:100vh;display:block'; v.document.body.append(f);
     v.addEventListener('pagehide', () => { api.pequena = null; });
   },
   cerrarMini() { if (api.pequena) api.pequena.close(); },
   montar(x) {
     o = x; if (canal) canal.onmessage = e => { const d = e.data; if (d.de !== 'mini') return; if (d.que === 'hola') contar(); else o.mini(d); };
-    viva = HOGUERA.montar($('#atras'), $('#fuego'), $('#delante')); HOGUERA.colores(TIENDAS.map(k => num(IA[k][1])));
+    viva = HOGUERA.montar($('#atras'), $('#fuego'), $('#delante')); HOGUERA.colores(TIENDAS.map(k => num(IA[k][1])).concat([[1, .50, .16]]));
     document.body.classList.toggle('conpc', pc); tira(); medir(); pinta();
     new ResizeObserver(medir).observe($('.escena')); new ResizeObserver(() => document.documentElement.style.setProperty('--pie', $('.pie').offsetHeight + 'px')).observe($('.pie')); new MutationObserver(medir).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   },

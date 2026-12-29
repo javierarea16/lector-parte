@@ -3,7 +3,7 @@
 'use strict';
 const c = new BroadcastChannel('orion'), $ = i => document.getElementById(i), mic = $('mic');
 HOGUERA.montar($('atras'), $('fuego'), $('delante'));
-const medir = () => { const e = $('escena'), w = e.clientWidth, h = e.clientHeight, al = Math.min(h * .62, w * .52); HOGUERA.sitio(w / 2, h - al * .20, al); };
+const medir = () => { const e = $('escena'), w = e.clientWidth, h = e.clientHeight, al = Math.min(h * .80, w * .95); HOGUERA.sitio(w / 2, h - al * .12, al); };
 new ResizeObserver(medir).observe($('escena')); medir();
 c.onmessage = e => {
   const d = e.data; if (d.de !== 'grande') return;

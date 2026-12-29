@@ -51,7 +51,7 @@ import tecla
 import voz_pc
 import ya
 
-VERSION = "3.2"
+VERSION = "3.3"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -564,7 +564,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/logo/orion.webp", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css", "/ia/escena/baile.json", "/ia/escena/orion.webp", "/ia/escena/chatgpt.webp", "/ia/escena/gemini.webp", "/ia/escena/claude.webp", "/ia/escena/local.webp", "/ia/escena/atras.webp", "/ia/escena/delante.webp", "/ia/escena/llama.webp", "/ia/escena/b_orion.webp", "/ia/escena/b_chatgpt.webp", "/ia/escena/b_gemini.webp", "/ia/escena/b_claude.webp", "/ia/escena/b_local.webp"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
