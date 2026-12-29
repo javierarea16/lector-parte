@@ -104,23 +104,24 @@ function dibujar(p){
   for(const d of p.dias){
     filas.push({h:36,c:[{cs:nc,t:d.nombre,b:1,g:1,al:"center",fs:22}]});
     for(const s of d.serv){
-      const c=[{t:s.n,b:1,g:s.n==="CONTROL BUS"},{t:"CABO"},{t:s.c,al:"center"},{t:"SDO"},{t:s.s,al:"center"}];
-      if(A)c.push({t:ETQ[s.n]||"ADJ"},{t:"CABO"},{t:s.ac,al:"center"},{t:"SDO"},{t:s.as,al:"center"});
+      const c=[{t:s.n,b:1,g:s.n==="CONTROL BUS"},{t:"CABO"},{t:s.c},{t:"SDO"},{t:s.s}];
+      if(A)c.push({t:ETQ[s.n]||"ADJ"},{t:"CABO"},{t:s.ac},{t:"SDO"},{t:s.as});
       filas.push({c});
     }
   }
   const sa=p.finde[0]||{dia:"SÁBADO",nombres:""},dom=p.finde[1]||{dia:"DOMINGO",nombres:""};
   const k=A?[2,3,2,3]:[1,2,1,1];
-  filas.push({h:44,c:[{cs:k[0],t:sa.dia,b:1,al:"center",fs:19},{cs:k[1],t:sa.nombres,al:"center"},{cs:k[2],t:dom.dia,b:1,al:"center",fs:19},{cs:k[3],t:dom.nombres,al:"center"}]});
+  filas.push({h:44,c:[{cs:k[0],t:sa.dia,b:1,al:"center",fs:19},{cs:k[1],t:sa.nombres},{cs:k[2],t:dom.dia,b:1,al:"center",fs:19},{cs:k[3],t:dom.nombres}]});
   let y=tabla(cx,M,M+48,an,filas);
   /* parte de abajo */
   const izq=[],der=[];
   for(const e of p.esp){izq.push({c:[{t:e.t,b:1,g:1,al:"center"}]});e.n.forEach(n=>izq.push({c:[{t:n}]}));izq.push({c:[{t:""}]})}
-  while(izq.length<3)izq.push({c:[{t:""}]});
   const f=p.firma||{lugar:"",cargo:"",fdo:""},fd=p.finde.map(x=>x.num).filter(Boolean);
-  der.push({c:[{t:f.lugar,b:1,al:"center"}]},{c:[{t:f.cargo,b:1,al:"center"}]},{h:230,c:[{t:""}]},{c:[{t:f.fdo,b:1,al:"center"}]},
-           {c:[{t:"PATRULLA INCIDENCIAS"+(fd.length?" "+fd.join(" Y "):""),b:1,g:1,al:"center"}]});
-  p.patrulla.forEach(n=>der.push({c:[{t:n}]}));der.push({c:[{t:""}]},{c:[{t:""}]});
+  der.push({c:[{t:f.lugar,b:1,al:"center"}]},{c:[{t:f.cargo,b:1,al:"center"}]},{h:230,c:[{t:""}]},{c:[{t:f.fdo,b:1,al:"center"}]});
+  /* sin velocímetro, etilómetro ni limpieza, la patrulla ocupa la columna de la izquierda */
+  const pat=izq.length?der:izq;
+  pat.push({c:[{t:"PATRULLA INCIDENCIAS"+(fd.length?" "+fd.join(" Y "):""),b:1,g:1,al:"center"}]});
+  p.patrulla.forEach(n=>pat.push({c:[{t:n}]}));pat.push({c:[{t:""}]},{c:[{t:""}]});
   const y1=tabla(cx,M,y,[U/2],izq),y2=tabla(cx,M+U/2,y,[U/2],der);
   const alto=Math.max(1754,Math.max(y1,y2)+M);
   const out=document.createElement("canvas");out.width=W;out.height=alto;
