@@ -1,4 +1,4 @@
-"""Si la ventana no carga la página, se abre en el navegador de siempre y, si tampoco, se dice. Con tiempos cortos y sin navegador."""
+"""Si la ventana no llega a verse, se prueba de otra forma y se recuerda la buena; si ninguna, el navegador de siempre. Sin navegador de verdad."""
 import os
 import tempfile
 from pathlib import Path
@@ -11,19 +11,46 @@ import arranque  # noqa: E402
 import orion  # noqa: E402
 
 arranque.empezar(d)
-abiertas, dicho = [], []
-webbrowser.open = abiertas.append
-orion.aviso = dicho.append
-orion.vigilar_ventana("http://x/ia/", .1)
-assert abiertas == ["http://x/ia/"] and "http://x/ia/" in dicho[0] and orion.de_repuesto
-webbrowser.open = lambda u: orion.pagina_vista.set()
-orion.vigilar_ventana("http://x/ia/", .1)
-assert len(dicho) == 1
-orion.vigilar_ventana("http://x/ia/", .1)
-try:
-    raise ValueError("prueba")
-except ValueError:
-    arranque.fallo()
+orion.CARPETA.mkdir(parents=True, exist_ok=True)
+abiertas, dicho, formas = [], [], []
+
+
+class V:
+    returncode, cerrada = 0, False
+
+    def poll(self):
+        return 0 if self.cerrada else None
+
+    def terminate(self):
+        self.cerrada = True
+
+    def wait(self, *_):
+        return 0
+
+
+va = ""
+
+
+def abrir(u, f=""):
+    formas.append(f)
+    if f == va:
+        orion.pagina_vista.set()
+    return V()
+
+
+orion.abrir_ventana, orion.aviso, webbrowser.open = abrir, dicho.append, abiertas.append
+orion.se_ve = orion.pagina_vista.is_set
+una = V()
+orion.vigilar_ventana("http://x/ia/", una, .1)
+assert formas == ["sin grafica", "normal"] and una.cerrada and abiertas == ["http://x/ia/"] and "http://x/ia/" in dicho[0] and orion.de_repuesto
+assert orion.forma_buena() == "propia"
+va = "normal"
+orion.vigilar_ventana("http://x/ia/", V(), .1)
+assert orion.forma_buena() == "normal" and len(dicho) == 1 and len(abiertas) == 1
+formas.clear()
+orion.pagina_vista.set()
+orion.vigilar_ventana("http://x/ia/", V(), .1)                # la próxima vez ya abre con la buena, a la primera
+assert not formas
 t = (Path(d) / "arranque.txt").read_text(encoding="utf-8")
-assert "Tampoco" in t and "Se ha cargado en el navegador" in t and "La página se ha cargado." in t and "ValueError: prueba" in t, t
+assert "Tampoco" in t and t.count("La ventana se ve.") == 2, t
 print("arranque: bien")

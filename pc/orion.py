@@ -605,14 +605,80 @@ def navegador():
     return None
 
 
-def vigilar_ventana(direccion, plazo=45):
-    """Si la ventana no llega a cargar la página, se abre en el navegador de siempre; y si tampoco, se dice dónde está."""
+FORMAS = ("propia", "sin grafica", "normal")     # ventana con su perfil; lo mismo sin la tarjeta gráfica; ventana con el perfil de siempre
+
+
+def forma_buena():
+    try:
+        f = (CARPETA / "ventana.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        f = ""
+    return f if f in FORMAS else FORMAS[0]
+
+
+def se_ve():
+    """¿Hay una ventana de Orión que la persona pueda ver? Puede cargar la página y quedarse escondida o fuera de la pantalla."""
+    if sys.platform != "win32":
+        return pagina_vista.is_set()
+    import ctypes
+    from ctypes import wintypes as w
+    u, hay = ctypes.windll.user32, []
+    u.MonitorFromWindow.restype = ctypes.c_void_p
+    u.MonitorFromWindow.argtypes = [w.HWND, w.DWORD]
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def mira(h, _):
+        t = ctypes.create_unicode_buffer(200)
+        u.GetWindowTextW(h, t, 200)
+        if t.value.startswith("Orión · Encargos") and u.IsWindowVisible(h):
+            r, tapada = w.RECT(), ctypes.c_int(0)
+            u.GetWindowRect(h, ctypes.byref(r))
+            ctypes.windll.dwmapi.DwmGetWindowAttribute(w.HWND(h), 14, ctypes.byref(tapada), 4)
+            if not tapada.value and (u.IsIconic(h) or (r.right - r.left > 200 and u.MonitorFromWindow(h, 0))):
+                hay.append(h)
+        return True
+    u.EnumWindows(mira, 0)
+    return bool(hay)
+
+
+def espera_ventana(plazo):
+    fin = time.monotonic() + plazo
+    while time.monotonic() < fin:
+        if pagina_vista.is_set() and se_ve():
+            return True
+        time.sleep(.5)
+    return False
+
+
+def vigilar_ventana(direccion, ventana, plazo=30):
+    """Si la ventana no llega a verse, se prueba de otra forma, y la que va bien se usa desde entonces. Lo último, el navegador de siempre."""
     global de_repuesto
-    if pagina_vista.wait(plazo):
-        arranque.paso("La página se ha cargado.")
-        return
-    arranque.paso("La ventana no ha cargado la página en %d s. Se abre en el navegador de siempre." % plazo)
+    forma = forma_buena()
+    formas = [forma] + [f for f in FORMAS if f != forma]
+    for i, f in enumerate(formas):
+        if i:
+            de_repuesto = True
+            pagina_vista.clear()
+            try:
+                if ventana and ventana.poll() is None:       # la que no se ve, fuera: si no, tendría cogido el perfil
+                    ventana.terminate()
+                    ventana.wait(10)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            ventana = abrir_ventana(direccion, f)
+        if espera_ventana(plazo):
+            arranque.paso("La ventana se ve.")
+            try:
+                (CARPETA / "ventana.txt").write_text(f, encoding="utf-8")
+            except OSError:
+                pass
+            return
+        arranque.paso("No se ve en %d s. Página cargada: %s. Navegador: %s." % (plazo, "sí" if pagina_vista.is_set() else "no", "sin abrir" if not ventana else "en marcha" if ventana.poll() is None else "cerrado, código %s" % ventana.returncode))
+        if not ventana:
+            break
     de_repuesto = True
+    pagina_vista.clear()
+    arranque.paso("Se abre en el navegador de siempre.")
     import webbrowser
     try:
         webbrowser.open(direccion)
@@ -625,18 +691,20 @@ def vigilar_ventana(direccion, plazo=45):
     aviso("Orión está en marcha, pero su ventana no sale.\n\nAbre tu navegador y escribe:\n%s\n\nLo que ha pasado está apuntado en:\n%s" % (direccion, arranque.sitio or "ningún sitio, no he podido escribirlo"))
 
 
-def abrir_ventana(direccion):
-    exe = navegador()
-    arranque.paso("Ventana con %s" % (exe or "el navegador de siempre: no encuentro Edge ni Chrome"))
+def abrir_ventana(direccion, forma=""):
+    exe, forma = navegador(), forma or forma_buena()
+    arranque.paso("Ventana «%s» con %s" % (forma, exe or "el navegador de siempre: no encuentro Edge ni Chrome"))
     if not exe:
         import webbrowser
         webbrowser.open(direccion)
         return None
     CARPETA.mkdir(parents=True, exist_ok=True)
+    if forma == "normal":
+        return subprocess.Popen([str(exe), "--app=" + direccion], cwd=str(CARPETA))
     return subprocess.Popen([str(exe), "--app=" + direccion, "--user-data-dir=" + str(CARPETA / "navegador"), "--start-maximized",
                              "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                              "--disable-backgrounding-occluded-windows",
-                             "--autoplay-policy=no-user-gesture-required"], cwd=str(CARPETA))
+                             "--autoplay-policy=no-user-gesture-required"] + (["--disable-gpu"] if forma == "sin grafica" else []), cwd=str(CARPETA))
 
 
 def esperar_cierre(ventana):
@@ -738,8 +806,8 @@ def main():
     else:
         ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
     if servidor:
-        if not pagina_vista.is_set():
-            threading.Thread(target=vigilar_ventana, args=("http://127.0.0.1:%d/ia/" % puerto,), daemon=True).start()
+        if ventana:
+            threading.Thread(target=vigilar_ventana, args=("http://127.0.0.1:%d/ia/" % puerto, ventana), daemon=True).start()
         esperar_cierre(ventana)
     return 0
 
