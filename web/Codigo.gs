@@ -9,11 +9,11 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const DIAS_SESION = 60;
 
 // Todo el mundo tiene la cantina y su propia ficha. Lo demás, con permiso. El administrador lo tiene todo.
-const PERMISOS = ['cantina_admin', 'veh_ver', 'veh_editar', 'serv_ver', 'serv_editar', 'fichas_ver', 'fichas_editar'];
+const PERMISOS = ['cantina_admin', 'veh_ver', 'veh_editar', 'serv_ver', 'serv_editar', 'fichas_ver', 'fichas_editar', 'orden_ver'];
 
 const TABLAS = {
   Usuarios: ['id', 'usuario', 'nombre', 'rol', 'hash', 'sal', 'activo', 'cumple', 'debeCambiar', 'creado', 'permisos', 'personaId',
@@ -21,6 +21,7 @@ const TABLAS = {
   Sesiones: ['token', 'usuarioId', 'expira'],
   Personas: ['id', 'orden', 'rango', 'nombre', 'alias', 'deps', 'activo', 'dias', 'caduca', 'base', 'cambiado', 'quien', 'conflicto'],
   Servicios: ['personaId', 'fecha', 'slot', 'codigo', 'base', 'cambiado', 'quien', 'conflicto'],
+  Propios: ['personaId', 'campo', 'valor', 't'],      // datos personales que cada uno cambia aquí; cifrados y solo hasta que pasan al programa
   // cantina
   Productos: ['id', 'nombre', 'categoria', 'icono', 'precio', 'minimo', 'activo', 'orden', 'fotoV'],
   Fotos: ['productoId', 'datos'],
@@ -842,6 +843,7 @@ const WEB = (function () {
       guardarFicha: ['fichas_editar', guardarFicha], guardarUsuario: ['admin', guardarUsuario_], reiniciarClave: ['admin', reiniciarClave_],
       desdeCA: ['admin', desdeCA_]
     };
+    if (a === 'misDatos') { const r = misDatos(p, yo); return { resultado: r, estado: datos(yo) }; }
     if (!Object.prototype.hasOwnProperty.call(ACC, a)) throw new Error('Acción desconocida');
     if (ACC[a][0] === 'admin') { if (yo.rol !== 'admin') throw new Error('Solo el administrador puede hacer esto'); }
     else exige_(yo, ACC[a][0]);
@@ -873,12 +875,16 @@ const WEB = (function () {
     const mia = yo.personaId ? ps.filter(function (p) { return p.id === yo.personaId && p.activo === '1'; })[0] : null;
     if (mia) {
       out.ficha = completa(mia);
+      out.misDatos = {};
+      propios(mia.id).forEach(function (x) { out.misDatos[x.campo] = x.valor ? abrir_(x.valor) : ''; });
+      out.deps = json(ajuste_('gs_deps', ''), []);
       out.ficha.servicios = ss.filter(function (s) { return s.personaId === mia.id && s.fecha >= hoy && s.codigo; })
         .map(function (s) { return [s.fecha, s.codigo, +s.slot]; }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[2] - b[2]; });
     }
     if (mia || ve) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
-    // Lista de ordenanza: la ve el cabo de Estado Mayor el día antes y el mismo día, y quien puede ver los servicios.
-    const listas = [hoy, sumarDias_(hoy, 1)].filter(function (f) { return ve || (mia && caboEM(mia, ss, f)); });
+    // Lista de ordenanza: el cabo de Estado Mayor, el día antes y el mismo día; siempre, los administradores, la oficina y los mandos.
+    const listas = [hoy, sumarDias_(hoy, 1)].filter(function (f) { return ve || puede_(yo, 'orden_ver') || (mia && (mandoOficina(mia) || caboEM(mia, ss, f))); });
+    if (listas.length && !out.tipos) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
     if (listas.length && ajuste_('gs_t', '')) out.ordenanza = listas.map(function (f) { return { fecha: f, lista: ordenanza(ps, ss, f) }; });
     if (ve) {
       const desde = sumarDias_(hoy, -7);
@@ -894,7 +900,7 @@ const WEB = (function () {
     }
     if (fichas) out.departamentos = json(ajuste_('gs_deps', ''), []);
     if (editor) {
-      out.pendientes = ss.filter(function (s) { return s.cambiado; }).length + ps.filter(function (p) { return p.cambiado; }).length;
+      out.pendientes = ss.filter(function (s) { return s.cambiado; }).length + ps.filter(function (p) { return p.cambiado; }).length + (fichas ? leer_('Propios').filter(function (x) { return x.valor; }).length : 0);
     }
     if (yo.rol === 'admin') {
       out.ca = { t: ajuste_('ca_t', '') };
@@ -913,6 +919,11 @@ const WEB = (function () {
       .sort(function (a, b) { return a.slot - b.slot; }).map(function (s) { return s.codigo; });
   }
   function soldado(p) { return /SOLDADO|SDO/.test(norm_(p.rango)); }
+  /** Oficina y mandos según el programa («base»), no según lo que cada uno se haya cambiado aquí. */
+  function mandoOficina(p) {
+    const b = json(p.base, {});
+    return /OFICINA|MANDO/.test(norm_(b.deps)) || /SGTO|SARGENTO|BRIGADA|SUBTTE|SUBTENIENTE|SBTTE|TTE|TENIENTE|ALFEREZ|CAPITAN|CAP\b|COMANDANTE|CTE/.test(norm_(b.rango));
+  }
   function lleva(cs, que) { return cs.some(function (c) { return norm_(c) === que; }); }
   function caboEM(p, ss, f) { return !soldado(p) && lleva(delDia(ss, p.id, f), 'ESTADO MAYOR'); }
   /** Los tipos traen la casilla «Falta al trabajo» del programa (desde la 4.6); sin ella, faltan los del grupo LIBRE. */
@@ -971,6 +982,33 @@ const WEB = (function () {
     return true;
   }
 
+  /* ---- cada uno, sus datos personales (los días libres no) ---- */
+  const FECHAS = ['nacimiento', 'ingreso', 'ingreso_ejercito'];
+  const PROPIOS = FECHAS.concat(['telefono', 'telefono2', 'direccion', 'origen', 'estudios', 'seguro', 'sangre']);
+  function propios(id) { return leer_('Propios').filter(function (x) { return x.personaId === id; }); }
+  function misDatos(p, yo) {
+    if (!yo.personaId) throw new Error('Tu usuario todavía no está unido a tu ficha');
+    const per = persona(yo.personaId), d = p.datos || {}, pon = {};
+    Object.keys(d).forEach(function (k) {
+      const carne = /^carne:[A-Z0-9+ ]{1,12}$/.test(k), v = texto_(d[k], 100);
+      if (!carne && PROPIOS.indexOf(k) < 0) throw new Error('Ese dato no se puede cambiar aquí');
+      if (!v) return;
+      if (carne || FECHAS.indexOf(k) >= 0) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || sumarDias_(v, 0) !== v || v < '1930' || (!carne && v > hoy_())) throw new Error('Hay una fecha que no es correcta');
+      }
+      pon[k] = v;
+    });
+    if (p.ficha) guardarFicha({ id: per.id, rango: p.ficha.rango, nombre: p.ficha.nombre, alias: p.ficha.alias, deps: p.ficha.deps }, yo);
+    Object.keys(pon).forEach(function (k) {
+      const ya = propios(per.id).filter(function (x) { return x.campo === k; })[0];
+      if (ya && ya.valor && abrir_(ya.valor) === pon[k]) return;
+      if (ya) cambiar_('Propios', ya, { valor: cerrar_(pon[k]), t: ahora_() });
+      else agregar_('Propios', { personaId: per.id, campo: k, valor: cerrar_(pon[k]), t: ahora_() });
+    });
+    if (Object.keys(pon).length) registrar_(yo, 'cambia sus datos', Object.keys(pon).join(', '));      // qué ha cambiado, nunca el valor
+    return true;
+  }
+
   /** Cuando el programa y la web han cambiado lo mismo: vale = 'web' o 'programa'. */
   function resolver(p, yo) {
     const s = p.tipo === 'ficha' ? persona(p.personaId)
@@ -991,15 +1029,28 @@ const WEB = (function () {
 
   /** Lo cambiado en la web que el programa todavía no tiene. */
   function cambios(yo) {
+    const suyos = {};
+    let ult = '';
+    if (puede_(yo, 'fichas_editar')) leer_('Propios').forEach(function (x) {
+      if (!x.valor) return;
+      (suyos[x.personaId] = suyos[x.personaId] || {})['dp:' + x.campo] = ['', abrir_(x.valor)];
+      if (x.t > ult) ult = x.t;
+    });
+    const fichas = {};
+    if (puede_(yo, 'fichas_editar')) leer_('Personas').forEach(function (p) {
+      const c = suyos[p.id] || {};
+      if (p.cambiado && !p.conflicto) {
+        const b = json(p.base, {});
+        CAMPOS.forEach(function (k) { if (p[k] !== (b[k] || '')) c[k] = [b[k] || '', p[k]]; });
+      }
+      if (Object.keys(c).length) fichas[p.id] = c;
+    });
     return {
       f: 'PM', v: 1, o: 'WEB', m: 'SERV', t: ahora_(), u: yo.nombre,
       C: puede_(yo, 'serv_editar') ? leer_('Servicios').filter(function (s) { return s.cambiado && !s.conflicto; })
         .map(function (s) { return [+s.personaId, s.fecha, +s.slot, s.codigo, s.base]; }) : [],
-      P: puede_(yo, 'fichas_editar') ? leer_('Personas').filter(function (p) { return p.cambiado && !p.conflicto; }).map(function (p) {
-        const b = json(p.base, {}), c = {};
-        CAMPOS.forEach(function (k) { if (p[k] !== (b[k] || '')) c[k] = [b[k] || '', p[k]]; });
-        return [+p.id, c];
-      }) : []
+      P: Object.keys(fichas).map(function (id) { return [+id, fichas[id]]; }),
+      W: ult          // hasta aquí llegan los datos personales; el programa lo devuelve y entonces se borran de la web
     };
   }
 
@@ -1078,6 +1129,7 @@ const WEB = (function () {
     });
     CACHE_.Servicios = { filas: quedan, nuevas: [], sucias: [], base: 2, reescribir: true };
 
+    if (d.W) leer_('Propios').forEach(function (x) { if (x.valor && x.t <= String(d.W)) { cambiar_('Propios', x, { valor: '' }); r.confirmados++; } });
     ponerAjuste_('gs_tipos', JSON.stringify(d.S || []));
     if (d.F) ponerAjuste_('gs_festivos', JSON.stringify(d.F));      // [[fecha, nombre]], desde la 4.6 del programa
     ponerAjuste_('gs_deps', JSON.stringify(deps));

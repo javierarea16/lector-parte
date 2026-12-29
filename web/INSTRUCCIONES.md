@@ -19,4 +19,4 @@ Entrarás con tu usuario y contraseña de la cantina. Los demás, también con l
 **El día del cambio:** repite los pasos 4 y 5 justo antes de avisar a la gente, para traer lo último que se haya apuntado en las webs antiguas. Después de ese día no lo repitas: sustituiría lo apuntado en la nueva.
 
 ## Cambiar el motor más adelante
-Pega el `Codigo.gs` nuevo, guarda, y en **Implementar › Gestionar implementaciones** pulsa el lápiz, elige **Nueva versión** e Implementar. Así la dirección no cambia.
+En Apps Script tiene que haber **un solo archivo de código**. Borra todo lo que tenga dentro (Ctrl+A, Supr), pega el `Codigo.gs` nuevo una vez, guarda, y en **Implementar › Gestionar implementaciones** pulsa el lápiz, elige **Nueva versión** e Implementar. Así la dirección no cambia.
