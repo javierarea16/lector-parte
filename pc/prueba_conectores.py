@@ -78,7 +78,10 @@ with tempfile.TemporaryDirectory() as t:
     assert c.decir_tiempo("va a llover mañana") == "En Zaragoza, mañana con lluvia débil, entre 1 y 9 grados, con un 80 % de probabilidad de lluvia."
     r = c.resumen()
     assert "Reunión de taller" in r and "nublado" in r and r.endswith("Titulares: Uno & medio. Dos. Tres."), r
-    c.poner("telegram", CLAVE)
+    c.poner("telegram", " " + CLAVE.replace(":", ": ")[:-9] + "\n" + CLAVE[-9:] + " ")                # como llega al copiarla del móvil
+    assert c.d["telegram"]["clave"] == CLAVE
+    c.poner("telegram", "Use this token to access the HTTP API:\n%s\nKeep your token secure" % CLAVE)
+    assert c.d["telegram"]["clave"] == CLAVE
     cod, m = c.estado()["telegram"]["codigo"], lambda i, x, tipo="private": c.llega({"chat": {"id": i, "type": tipo}, "text": x, "date": time.time()})
     m(9, "000"), m(9, "hola"), m(7, cod, "group")
     assert not c.estado()["telegram"]["unido"] and not mandado

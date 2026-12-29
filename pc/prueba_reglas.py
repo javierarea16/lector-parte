@@ -47,3 +47,9 @@ assert direccion("elpais.com/a?b=1") == "https://elpais.com/a?b=1"
 for u in ("file:///c:/x", "https://a.com/malo.exe", "javascript:1", "https://usuario:clave@a.com", "ms-settings:x", "https://a b"):
     no(direccion, u)
 print("reglas: bien")
+
+# en un PC lento la frase se transcribe por trozos: tiene que quedar como si se hubiera hecho entera
+import voz_pc  # noqa: E402
+assert voz_pc.une(["Busca el boletín.", "", "De hoy en internet."]) == "Busca el boletín de hoy en internet."
+assert voz_pc.une(["Llama a Marta.", "Paco no puede."]) == "Llama a Marta Paco no puede." and voz_pc.une([]) == ""
+print("voz por trozos bien")

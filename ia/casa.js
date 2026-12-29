@@ -34,6 +34,17 @@ async function enWiki(q) {
 api.YA = [
   [/^(?:avisame|dime) (?:si|cuando) (?:(?:en|sale en|salga en) (?:el |los )?(?:boe|bod|boletin(?:es)?(?: oficial)?) .+|(?:sale|salga|aparece|aparezca|hay|publican|publiquen) .+ en (?:el |los )?(?:boe|bod|boletin(?:es)?))$/, (m, real) =>
     sigue(fin(real, /(?:en|sale en|salga en) (?:el |los )?(?:boe|bod|bolet[ií]n(?:es)?(?: oficial)?) (?:sale |salga |hay |aparece |aparezca |publican |publiquen )?(.+)$/i) || fin(real, /(?:si|cuando) (?:sale|salga|aparece|aparezca|hay|publican|publiquen) (.+) en (?:el |los )?(?:boe|bod|bolet)/i))],
+  // «busca el boletín oficial del estado en internet, el de hoy»: sobra todo menos el día; si queda algo, es lo que hay que buscar dentro
+  // el BOD entra con Cl@ve: «busca el boletín de Defensa» abre su página
+  [/^(?!avisame)(?:(?:oye|vale|quiero que me|quiero|puedes) )*(?:(?:busca|busques|buscar|buscame|mira|abre|ensename|dame|traeme|trae|ver) )?(?:en (?:internet|google|la web) )?(?:el |la |los )?(?:pagina del )?(?:ultimo )?(?:bod|boletin(?: oficial)? (?:del? )?(?:ministerio de )?defensa)(?: (?:de |del )?(?:hoy|ultimo))?(?: en (?:internet|google|la web))?(?: (?:el )?de hoy)?$/, m => /^(?:bod|ver bod|abre bod)$/.test(m[0]) ? null : abreBod()],
+  [/^(?!avisame)(?:.* )?(?:boe|boletin oficial(?: del estado)?)(?: .*)?$/, (m, real) => {
+    const l = m[0]; if (l.length > 140 || !/^(?:(?:oye|vale|a ver|por favor|quiero|puedes|necesito) )*(?:que me )?(?:busca|busques|buscar|buscame|mira|mirar|abre|abrir|ensename|dime|digas|dame|lee|leer|leeme|ver|trae|traeme|el|en|del|que|hay|boe|boletin)/.test(l)) return null;
+    const dia = /\b(?:hoy|ayer|anteayer|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\d{1,2} de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(?: (?:de |del )?\d{4})?)\b/.exec(l);
+    const queda = l.replace(dia ? dia[0] : /$^/, ' ').replace(/boletin(?:es)? oficial(?:es)?(?: del estado)?/g, ' ').split(/\s+/).filter(x => x && !/^(?:oye|vale|ver|por|favor|quiero|puedes|necesito|que|me|busca|busques|buscar|buscame|buscalo|mira|mirar|abre|abrir|ensename|dime|digas|dame|lee|leer|leeme|trae|traeme|traer|viene|sale|dice|pone|hay|algo|nuevo|ultimo|el|la|los|las|lo|de|del|dia|a|o|y|u|e|en|un|una|both|bot|bod|boz|vos|boe|boletin|oficial|estado|defensa|internet|web|pagina|google|archivos|sus|mis)$/.test(x));
+    if (!queda.length) return enBoe('boe', dia ? dia[0] : 'hoy').then(t => t + (/\b(?:both|bot|bod)\b/.test(l) ? ' Para el BOD di «abre el BOD»: ese pide Cl@ve.' : ''));
+    if (!/\b(?:busca|buscar|buscame|busques|sale|hay)\b/.test(l) || queda.length > 7) return null;
+    return buscaBoletines(real.split(/\s+/).filter(x => queda.includes(llano(x).replace(/[^a-z0-9]/g, ''))).join(' ') || queda.join(' '));
+  }],
   [/^(?:busca|buscame|mira|mira si (?:sale|hay)|ha salido|hay|sale)(?: algo (?:de|sobre))? (.+) en (?:el |los )?(?:boe|bod|boletines)$/, (m, real) => buscaBoletines(fin(real, /^(?:busca|b[uú]scame|mira si sale|mira si hay|mira|ha salido|hay|sale)(?: algo (?:de|sobre))? (.+) en (?:el |los )?(?:boe|bod|boletines)$/i) || m[1])],
   [/^(?:busca|buscame|mira|mira si (?:sale|hay)) en (?:el |los )?(?:boe|bod|boletines) (.+)$/, (m, real) => buscaBoletines(fin(real, /(?:boe|bod|boletines) (?:si (?:sale|hay) )?(.+)$/i))],
   [/^(?:abre|abreme|descarga|baja|bajame|ve a|entra en)(?: la pagina (?:del|de))?(?: el)? bod$/, abreBod],

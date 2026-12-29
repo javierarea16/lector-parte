@@ -103,6 +103,22 @@ const gemini = {
     });
   },
   agotados: {}, usado: '',
+  /** Busca en Google y contesta con lo que encuentra → { texto, fuentes: [[nombre, dirección]], busquedas: [] }. No todos los modelos lo dan gratis: se queda con el que conteste. */
+  async buscar(clave, sistema, texto) {
+    const todos = ['gemini-2.5-flash', L, F6, 'gemini-2.5-flash-lite'], va = localStorage.orion_buscador, l = va && todos.includes(va) ? [va, ...todos.filter(x => x !== va)] : todos; let mal;
+    for (const m of l) {
+      let r; try {
+        r = await llamar('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents: [{ role: 'user', parts: [{ text: texto }] }], tools: [{ google_search: {} }] }) }, 25000);
+      } catch (e) { mal = e; if (e.red) break; continue; }
+      if (!r.ok) { mal = new Error(errorGemini(r.estado, r.datos)); if (r.estado === 401) break; continue; }
+      const c = (r.datos.candidates || [])[0] || {}, t = ((c.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim(), g = c.groundingMetadata || {};
+      if (!t || !(g.webSearchQueries || g.groundingChunks || []).length) { mal = new Error('No ha buscado.'); continue; }
+      CONSUMO.apunta(m, r); localStorage.orion_buscador = m;
+      return { texto: t, fuentes: (g.groundingChunks || []).filter(x => x.web && /^https:/.test(x.web.uri)).map(x => [x.web.title || x.web.uri, x.web.uri]), busquedas: g.webSearchQueries || [] };
+    }
+    throw mal || new Error('No he podido buscar.');
+  },
   async uno(clave, modelo, piensa, plazo, sistema, texto, json, imagen, va, corte) {
     const fotos = (Array.isArray(imagen) ? imagen : imagen ? [imagen] : []).map(x => ({ inlineData: typeof x === 'string' ? { mimeType: 'image/jpeg', data: x } : { mimeType: x.tipo, data: x.datos } }));
     const mandar = pensar => llamar('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + (va ? ':streamGenerateContent?alt=sse' : ':generateContent'), {

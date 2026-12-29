@@ -17,6 +17,25 @@ ABREV = [(r"\[\[([A-Z_]+)_(\d+)\]\]", lambda m: m[1].lower().replace("_", " ") +
          (r"[«»\"“”*#|•]", " "), ("…", "."), (r"\b[A-ZÁÉÍÓÚÜÑ]{4,}\b", lambda m: m[0].lower())]
 
 
+LENTO, TROZO = .1, 1.2                                          # segundos de cálculo por segundo de voz a partir de los que se transcribe por trozos; lo más corto que se entiende bien suelto
+UNEN = {"a", "al", "ante", "con", "cual", "cuando", "de", "del", "desde", "donde", "el", "en", "entre", "es", "ese", "esta", "este", "hasta", "la", "las", "lo", "los", "me", "mi", "no", "o", "para", "pero", "por", "porque", "que", "se", "si",
+        "sin", "sobre", "su", "también", "te", "un", "una", "y", "ya", "dile", "dime", "busca", "pon"}
+
+
+def une(l):
+    """Los trozos de una misma frase, sin el punto ni la mayúscula que cada uno lleva por ir suelto."""
+    l = [x for x in l if x]
+    out = ""
+    for i, x in enumerate(l):
+        if i < len(l) - 1:
+            x = x.rstrip(" .")
+        p = x.split(" ", 1)[0]
+        if i and p.lower().strip(",.") in UNEN:
+            x = p.lower() + x[len(p):]
+        out += (" " if out else "") + x
+    return out
+
+
 def se_parece(texto, nombre):
     """¿Puede que en ese texto lo hayan llamado? Con manga ancha: lo decide de verdad la página (VOZ.llamada)."""
     f = lambda s: re.sub(r"[^a-z]", "", "".join(c for c in unicodedata.normalize("NFD", s.lower()) if not unicodedata.combining(c)))
@@ -28,6 +47,7 @@ class Voz:
     def __init__(self, carpeta, huella=None):
         self.quien = quien_habla.Quien(lambda: self.c / "quien.onnx", huella or carpeta / "mi_voz.npy")
         self.base, self.cerrojo, self.habla, self.oido = carpeta, threading.Lock(), None, None
+        self.ritmo = 0                                       # lo que tarda este PC en transcribir un segundo de voz
 
     @property
     def c(self):
@@ -58,6 +78,23 @@ class Voz:
     def preparar(self):
         self._carga_oido()
         self._carga_habla()
+        try:                                                 # con una frase de verdad: así ya se sabe si este PC es lento antes de la primera
+            import numpy as np
+            with wave.open(io.BytesIO(self.decir("Busca el informe de la semana pasada y dime qué pone."))) as w:
+                a = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768
+                self.texto(a, w.getframerate())
+        except Exception:
+            pass
+
+    def texto(self, x, frecuencia=SR):
+        with self.cerrojo:
+            t0 = time.perf_counter()
+            s = self.oido.create_stream()
+            s.accept_waveform(frecuencia, x)
+            self.oido.decode_stream(s)
+            va = (time.perf_counter() - t0) / max(1.5, len(x) / frecuencia)
+            self.ritmo = va if not self.ritmo else self.ritmo * .6 + va * .4
+        return s.result.text.strip()
 
     def nuevo(self, siempre=False, aprende=False):
         return Frase(self, self._carga_oido(), siempre, aprende)
@@ -91,6 +128,7 @@ class Frase:
         c.sample_rate = SR
         self.vad = S.VoiceActivityDetector(c, buffer_size_in_seconds=MAXIMO + 10)
         self.todo, self.n, self.pend, self.ini, self.ult, self.adelanto = [], 0, np.zeros(0, np.float32), None, 0, None
+        self.lento, self.corte, self.hechos, self.hila = voz.ritmo > LENTO, 0, [], None      # en un PC lento, cada trozo entre pausas se transcribe mientras se sigue hablando
 
     def oir(self, sonido, fin):
         """→ {'habla': …, 'fin': …, 'texto': …}. El texto llega al final."""
@@ -112,7 +150,10 @@ class Frase:
             self.quitado += len(self.todo.pop(0))       # el silencio no se acumula
         habla = self.ini is not None and self.n - self.ult < SR * .3
         acaba = fin or self.n - (self.ini or self.n if self.siempre else 0) > MAXIMO * SR or (self.ini is not None and self.n - self.ult > CALLA * SR) or (self.ini is None and not self.siempre and self.n > ESPERA * SR)
-        if not acaba and self.charla and self.ini is not None and self.n - self.ult > PAUSA * SR and (not self.adelanto or self.adelanto[0] != self.ult):
+        calla = self.n - self.ult
+        if not acaba and self.lento and self.charla and self.ini is not None and self.ult > self.corte and calla > .1 * SR and (self.ult - max(self.corte, self.ini) > TROZO * SR or calla > PAUSA * SR):
+            self._otro_trozo()
+        elif not acaba and not self.lento and self.charla and self.ini is not None and self.n - self.ult > PAUSA * SR and (not self.adelanto or self.adelanto[0] != self.ult):
             self._adelanta()                                 # casi siempre ha terminado: cuando se cumpla el silencio, el texto ya está
         if not acaba:
             return {"habla": habla, "fin": False, "texto": ""}
@@ -125,7 +166,12 @@ class Frase:
             suya = self.voz.quien.es(hablado)
             if not suya or (len(x) > 7 * SR and not any(se_parece(self._texto(t), self.nombre) for t in (x[:int(3.5 * SR)], x[-3 * SR:]))):
                 return {"habla": False, "fin": True, "texto": "", "suya": suya}
-        if self.adelanto and self.adelanto[0] == self.ult:
+        if self.hechos:
+            if self.ult > self.corte:
+                self._otro_trozo()
+            self.hila.join()
+            texto = une([y[0] for y in self.hechos])
+        elif self.adelanto and self.adelanto[0] == self.ult:
             self.adelanto[1].join()
             texto = self.adelanto[2][0]
         else:
@@ -137,17 +183,27 @@ class Frase:
             r["suya"] = self.voz.quien.es(hablado) if suya is None else suya
         return r
 
+    def _otro_trozo(self):
+        """De donde se quedó hasta esta pausa. Van en orden, uno detrás de otro."""
+        a, b = self.corte or self.ini - int(.7 * SR), self.ult + int(.2 * SR)
+        x, antes, sale = self.np.concatenate(self.todo)[max(0, a - self.quitado):b - self.quitado], self.hila, [""]
+
+        def va():
+            if antes:
+                antes.join()
+            sale[0] = self._texto(x)
+        self.corte = b
+        self.hechos.append(sale)
+        self.hila = threading.Thread(target=va, daemon=True)
+        self.hila.start()
+
     def _trozo(self):
         return self.np.concatenate(self.todo)[max(0, self.ini - self.quitado - int(.7 * SR)):]
 
     def _texto(self, x):
         np = self.np
         x = np.concatenate([np.zeros(SR // 5, np.float32), x * min(.7 / (float(np.abs(x).max()) or 1), 20), np.zeros(SR // 5, np.float32)]).astype(np.float32)
-        with self.voz.cerrojo:
-            s = self.voz.oido.create_stream()
-            s.accept_waveform(SR, x)
-            self.voz.oido.decode_stream(s)
-        return s.result.text.strip()
+        return self.voz.texto(x)
 
     def _adelanta(self):
         if self.adelanto and self.adelanto[1].is_alive():

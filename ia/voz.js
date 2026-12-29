@@ -6,6 +6,11 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition, tts = win
 const PC = location.hostname === '127.0.0.1';
 let rec = null, turno = 0;
 
+/** Si apuntar lo que ha dicho tarda, se enseña: que no parezca que no ha oído. */
+async function entendiendo(p) {
+  const reloj = setTimeout(() => api.entiendo(true), 450);
+  try { return await p; } finally { clearTimeout(reloj); api.entiendo(false); }
+}
 async function pedir(u, body) { const r = await fetch(u, { method: 'POST', body }); if (!r.ok) throw new Error(r.status); return r.json(); }
 
 /** Mismo trato que SpeechRecognition, pero manda el sonido al programa que corre en este PC. */
@@ -28,7 +33,7 @@ class Local {
     }
     const mandar = (datos, fin) => { cola = cola.then(async () => {
       if (this.fuera || this.hecho) return;
-      const r = await pedir('/api/voz/' + id + (fin ? '?fin=1' : ''), datos);
+      const r = await entendiendo(pedir('/api/voz/' + id + (fin ? '?fin=1' : ''), datos));
       if (this.fuera) return;
       if (r.habla && this.onvoz) this.onvoz();
       if (r.fin && this.aprende) this.aprende(r);
@@ -56,7 +61,7 @@ async function siempre(frase, atiende, voz, fallo) {
   const mandar = datos => { cola = cola.then(async () => {
     if (!vale()) return;
     if (!id) id = (await pedir('/api/voz/nueva?siempre=1')).id;
-    let r; try { r = await pedir('/api/voz/' + id + (api.llamado() ? '' : '?nombre=' + encodeURIComponent(api.nombre())), datos); } catch (e) { if (e.message !== '410') throw e; id = ''; return; }      // el PC ha estado suspendido
+    let r; try { r = await entendiendo(pedir('/api/voz/' + id + (api.llamado() ? '' : '?nombre=' + encodeURIComponent(api.nombre())), datos)); } catch (e) { if (e.message !== '410') throw e; id = ''; return; }      // el PC ha estado suspendido
     if (!vale()) return;
     if (r.habla) { if (!empezo) empezo = Date.now(); voz(); }
     // si conoce la voz de la persona, las demás no cuentan
@@ -166,6 +171,6 @@ let abierta = false;
 function abrir() { if (!abierta && tts) { abierta = true; tts.speak(new SpeechSynthesisUtterance('')); } }
 if (tts) tts.getVoices();
 /* llamado(): ya se está hablando con él. Si no, el programa solo mira si dicen su nombre, que gasta mucho menos. */
-const api = { mujer: false, llamado: () => true, nombre: () => 'Orión', pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, boca, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, aprender, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
+const api = { mujer: false, entiendo: () => {}, llamado: () => true, nombre: () => 'Orión', pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, boca, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, aprender, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
 return api;
 })();

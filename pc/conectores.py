@@ -121,12 +121,17 @@ class Conectores:
             v = valor if "://" in valor else "https://" + valor
             self._titulares(v)
         elif que == "notion":
+            valor = re.sub(r"\s+", "", valor)
             self._red("https://api.notion.com/v1/users/me", None, {**NOTION, "Authorization": "Bearer " + valor}, "Notion no acepta esa clave.")
             v = valor
         elif que == "telegram":
-            if not re.fullmatch(r"\d{5,}:[\w-]{30,}", valor):
-                raise Error("Esa no parece la clave que da BotFather.")
-            v = {"clave": valor, "bot": self._red("https://api.telegram.org/bot%s/getMe" % valor, malo="Telegram no acepta esa clave.")["result"]["username"], "chat": 0}
+            # al copiarla del móvil se cuelan huecos y saltos de línea; si viene el mensaje entero de BotFather, se saca de ahí
+            junta = re.sub(r"[\s\u200b-\u200d\u2060\ufeff]+", "", valor)
+            m = re.fullmatch(r"\d{5,}:[\w-]{30,}", junta, re.A) or re.search(r"\b\d{5,}:[\w-]{30,}", valor, re.A)
+            if not m:
+                raise Error("A esa clave le falta un trozo o le sobra algo. Son números, dos puntos y unas 35 letras, como te la da BotFather.")
+            valor = m[0]
+            v = {"clave": valor, "bot": self._red("https://api.telegram.org/bot%s/getMe" % valor, malo="Telegram no reconoce esa clave. Si la has cambiado con /revoke, pega la nueva.")["result"]["username"], "chat": 0}
         else:
             raise Error("No conozco esa conexión.")
         with self.cerrojo:

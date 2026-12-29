@@ -47,7 +47,8 @@ Cuando aparece alguien con sus datos, propone agregarlo a "Guía": quién es, d�
 SIN ESPERAR A NINGUNA IA
 - "sube el volumen", "pon el volumen al 30", "pausa la música", "siguiente canción", "baja el brillo", "bloquea el PC", "enséñame el escritorio".
 - "¿qué hora es?", "¿cuánta batería queda?", "¿cómo está el ordenador?", "¿qué ocupa más sitio?". No borra nada: "libera espacio" abre la limpieza de Windows.
-- "abre YouTube", "abre Gmail", "busca recetas de lentejas en internet", "pon Paco de Lucía en YouTube".
+- "abre YouTube", "abre Gmail", "pon Paco de Lucía en YouTube".
+- "busca recetas de lentejas en internet": lo mira y te lo cuenta con sus fuentes. Si no puede, te abre los resultados en el navegador. Para tus archivos di "busca el archivo cuadrante". Si no dices dónde, mira en tus archivos y, si no está, en internet.
 - "Ejemplos", en la pantalla principal, trae frases para pulsar.
 - Rutinas: "crea la rutina trabajo: abre Word, pon el volumen al 20". Luego, "rutina trabajo".
 
@@ -166,7 +167,7 @@ CADA ENCARGO
 ARCHIVOS Y PROGRAMAS
 En Ajustes eliges las carpetas que puede usar y los programas o webs que puede abrir. Fuera de eso no ve nada.
 - Suelta un Word, un PDF o una foto encima de la hoguera: lo lee sin guardarlo, lo revisas y luego dices "resúmelo" o lo que quieras.
-- "busca cuadrante", "abre el 2", "usa el 1", "guarda el documento"
+- "busca el archivo cuadrante", "abre el 2", "usa el 1", "guarda el documento"
 - "mueve el 2 a la carpeta Informes", "cambia el nombre del 3 a Novedades": pregunta antes, y "deshaz" lo revierte.
 - "abre" y el nombre de un programa de tu lista.
 No borra ni pisa archivos. Los nombres y el contenido no se envían a la IA hasta que tú apruebas el texto.

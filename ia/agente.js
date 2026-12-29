@@ -12,6 +12,7 @@ const DECIDIR = '\n\nResponde solo con un objeto JSON: {"accion":"documento"|"pr
   '- documento: escribe el documento completo, o el que ya hay con los cambios pedidos, en "documento".\n' +
   '- preguntar: solo si sin ese dato el documento no sirve. Una única pregunta en "di".\n' +
   '- responder: para charlar o aclarar algo, sin documento.\n' +
+  'No acabes preguntando si quiere algo más ni pidas permiso para algo que ya te ha pedido: hazlo o di lo que sabes.\n' +
   '"di" es lo que dices en voz alta: una o dos frases, sin Markdown; si te pide explicar o leer algo, las que hagan falta. Escribe las claves en ese orden, "accion" siempre primero.\n' +
   'No esperes a que te lo pidan todo: si en el material o en lo que dice la persona hay algo que conviene guardar, añade al final "apunta":[...], con objetos de estas formas y solo con lo que ponga de verdad:\n' +
   '{"que":"contacto","nombre":"...","cargo":"...","trabajo":"oficina o empresa","telefono":"...","correo":"...","trato":"cómo escribirle: de tú o de usted, tono, despedida","notas":"..."}: una persona con algún dato útil, por ejemplo la que firma un correo. Nunca la persona con la que hablas. Si está en la GUÍA, solo si hay algo nuevo.\n' +
@@ -45,9 +46,10 @@ function abrir(t) {
 }
 const bloque = (n, t) => t ? n + '\n<<<\n' + t + '\n>>>\n\n' : '';
 /** c: { material, pide, titulo, doc, charla:[{q,t}], orden, gustos:[], yaPregunto }.  pedir(sistema, texto, nivel) → texto.  vivo() = nadie lo ha parado. */
-const EQUIPO = '\n- ordenador: si basta con una de estas órdenes sencillas sobre sus archivos. Pon en "orden" una de estas frases, tal cual, con los huecos rellenos: ' +
-  '«busca X», «abre el N», «usa el N», «abre X» (programa), «crea la carpeta X», «mueve el N a la carpeta X», «copia el N a la carpeta X», «cambia el nombre del N a X», «guarda el documento», «deshaz». N es el número en la lista que ve la persona; tú no ves la lista, así que si no lo dice, busca primero.' +
-  '\n- manejar: si hay que usar programas o páginas web del ordenador: buscar algo en internet, rellenar, consultar, configurar. Pon en "objetivo" qué hay que conseguir, completo y claro, con todos los datos que ha dado la persona. Úsalo también cuando la respuesta dependa de información actual.';
+const EQUIPO = '\n- ordenador: si basta con una de estas órdenes sencillas sobre los archivos que tiene en su ordenador; nunca para buscar información. Pon en "orden" una de estas frases, tal cual, con los huecos rellenos: ' +
+  '«busca el archivo X», «abre el N», «usa el N», «abre X» (programa), «crea la carpeta X», «mueve el N a la carpeta X», «copia el N a la carpeta X», «cambia el nombre del N a X», «guarda el documento», «deshaz». N es el número en la lista que ve la persona; tú no ves la lista, así que si no lo dice, busca primero.' +
+  '\n- manejar: si hay que usar programas o páginas web del ordenador: rellenar, configurar, trabajar en una web. Pon en "objetivo" qué hay que conseguir, completo y claro, con todos los datos que ha dado la persona.';
+const INTERNET = '\n- internet: si te pide buscar algo que no es un archivo suyo, o la respuesta depende de información actual. Pon en "buscar" lo que hay que buscar, completo y con lo que ya se sabe por la conversación. No digas que no puedes mirar internet: usa esto.';
 /** La memoria son los archivos que la persona ha guardado en carpetas. c.memoria = { carpetas:[{nombre, es}], mas } ; c.consulta(…) → { trozos:[{clave, titulo, de, texto}], pedir? } o { di } */
 const MEMORIA = m => '\n- memoria: si la respuesta o el documento depende de los archivos que la persona ha guardado en su memoria. Pon en "buscar" las palabras clave que aparecerían en el texto buscado, con sinónimos; en "carpeta", una de la lista si está claro cuál es; y "entero":true solo si hace falta leer la carpeta completa, por ejemplo para resumirla o compararla. Te devolveré lo encontrado y entonces contestas.' +
   '\nCarpetas de la memoria:\n' + m.carpetas.map(x => '- ' + x.nombre + (x.es ? ': ' + x.es : '')).join('\n') + (m.mas ? '\nHay más carpetas que no puedes ver. Si lo que pide no encaja con estas, usa igualmente «memoria» y deja la carpeta vacía.' : '');
@@ -58,7 +60,7 @@ async function correr(c, pedir, buenas, paso, vivo) {
   const fondo = bloque('TÍTULO', c.titulo) + bloque('MATERIAL', c.material) + bloque('MODELO', c.ejemplo) + bloque('ENCARGO', c.pide);
   const charla = c.charla.map(x => (x.q === 'tu' ? 'Persona: ' : 'Orión: ') + x.t).join('\n');
   paso(c.doc ? 'Estudiando los cambios' : 'Pensando');
-  let hallado = null, quedan = 0, lee = '';
+  let hallado = null, quedan = 0, lee = '', harta = false;
   let salta = false;                                                 // lo rápido ha visto que hay que redactar: se corta y escribe el modelo bueno
   const va = nivel => c.va && (t => {
     if (!vivo()) return false;
@@ -67,7 +69,7 @@ async function correr(c, pedir, buenas, paso, vivo) {
     if (!['documento', 'responder', 'preguntar'].includes(a.t)) return;
     const di = campo(t, 'di'), d = a.t === 'documento' && campo(t, 'documento'); c.va(di || { t: '', fin: false }, d ? d.t : '');
   });
-  const pide = nivel => pedir(sis + DECIDIR + (c.equipo ? EQUIPO : '') + (hallado ? CON_MEMORIA(quedan) : c.memoria ? MEMORIA(c.memoria) : '') + (c.yaPregunto ? '\nYa has preguntado una vez: no preguntes más; si falta algo, ponlo en DUDAS.' : ''),
+  const pide = nivel => pedir(sis + DECIDIR + (c.equipo ? EQUIPO : '') + (c.internet ? INTERNET : '') + (hallado ? CON_MEMORIA(quedan) : c.memoria ? MEMORIA(c.memoria) : '') + (harta ? '\nNo puedes preguntar nada. Contesta o redacta ya con lo que tienes, y di qué has dado por hecho.' : c.yaPregunto ? '\nYa has preguntado una vez: no preguntes más; si falta algo, ponlo en DUDAS.' : ''),
     fondo + lee + bloque('DOCUMENTO ACTUAL', c.doc) + bloque('GUÍA', c.gente) + bloque('CONVERSACIÓN', charla) + (c.hoy ? 'HOY ES ' + c.hoy + '\n\n' : '') + 'ORDEN DE AHORA\n' + c.orden, nivel, va(nivel));
   const leer = cortado => { lee = bloque('MEMORIA', hallado.map((t, k) => '[' + (k + 1) + '] ' + t.titulo + '\n' + t.texto).join('\n\n') + (cortado ? '\n\n(Hay más texto que no cabe aquí.)' : '')); };
   // si lo que pide está claramente en la memoria, se le da ya leído: una petición menos, y una IA pequeña no se pierde
@@ -81,7 +83,14 @@ async function correr(c, pedir, buenas, paso, vivo) {
   // lo rápido vale para charlar; un documento lo escribe el modelo bueno
   if (facil && vivo() && (salta || (c.redacta && (abrir(crudo) || {}).accion === 'documento'))) { paso('Redactando'); crudo = await pide(1); }
   if (!vivo()) return null;
-  let r = abrir(crudo), fuentes = [];
+  // una respuesta mal cerrada se aprovecha si se entiende lo que dice; si no, se pide otra vez
+  const entera = async t => {
+    const o = abrir(t); if (o || !/^\s*(?:```(?:json)?\s*)?[{[]/.test(t)) return o;
+    const a = campo(t, 'accion'), d = campo(t, 'di'), x = campo(t, 'documento');
+    if (a && a.fin && a.t === 'documento' ? x && x.fin : d && d.t.trim() && !(a && !['responder', 'preguntar'].includes(a.t))) return { accion: a && a.fin ? a.t : 'responder', di: d ? d.t.trim() : '', documento: x ? x.t : '' };
+    crudo = await pide(1); return vivo() ? abrir(crudo) : null;
+  };
+  let r = await entera(crudo), fuentes = []; if (!vivo()) return null;
   // Busca, lee y, si ata un cabo nuevo, vuelve a buscar con otras palabras. Tres veces como mucho.
   for (let van = hallado ? 2 : 1; van <= BUSQUEDAS && r && r.accion === 'memoria' && c.memoria; van++) {
     paso(van === 1 ? 'Buscando en la memoria' : 'Atando cabos en la memoria');
@@ -94,15 +103,17 @@ async function correr(c, pedir, buenas, paso, vivo) {
     quedan = hallado.length === antes ? 0 : BUSQUEDAS - van;
     leer(h.cortado);
     paso('Leyendo lo encontrado'); crudo = await pide(1); if (!vivo()) return null;
-    r = abrir(crudo);
+    r = await entera(crudo); if (!vivo()) return null;
   }
+  if (c.yaPregunto && r && r.accion === 'preguntar') { harta = true; crudo = await pide(1); if (!vivo()) return null; const o = await entera(crudo); if (!vivo()) return null; r = o || r; if (r.accion === 'preguntar') r.accion = 'responder'; }
+  if (c.internet && r && r.accion === 'internet') return { accion: 'internet', buscar: String(r.buscar || c.orden).trim() };
   if (r && typeof r.aprende === 'string' && r.aprende.trim() && c.aprendido) c.aprendido(r.aprende.trim().slice(0, 160));
   if (hallado && r) {
     fuentes = [...new Set((Array.isArray(r.fuentes) ? r.fuentes : []).map(n => hallado[n - 1] && hallado[n - 1].de).filter(Boolean))];
     if (r.accion === 'memoria') r = { accion: 'responder', di: 'He buscado en la memoria y no lo encuentro.' };
   }
   const apunta = r && Array.isArray(r.apunta) ? r.apunta.filter(x => x && typeof x === 'object' && ['contacto', 'asunto', 'espero', 'evento', 'aviso'].includes(x.que)).slice(0, 12) : [];
-  if (!r) return { accion: 'responder', di: /^\s*[{[]/.test(crudo) ? 'No he entendido mi propia respuesta. Pídemelo otra vez.' : crudo.trim() };
+  if (!r) return { accion: 'responder', di: /^\s*[{[]/.test(crudo) ? 'La IA me ha contestado mal dos veces. Prueba a decírmelo de otra forma.' : crudo.trim() };
   if (c.equipo && r.accion === 'ordenador' && typeof r.orden === 'string') return { accion: 'ordenador', orden: r.orden.trim() };
   if (c.equipo && r.accion === 'manejar' && typeof r.objetivo === 'string' && r.objetivo.trim()) return { accion: 'manejar', objetivo: r.objetivo.trim() };
   if (r.accion !== 'documento' || typeof r.documento !== 'string' || !r.documento.trim()) return { accion: r.accion === 'preguntar' ? 'preguntar' : 'responder', di: String(r.di || (apunta.length ? 'Apuntado.' : 'No sé qué decirte. ¿Me lo pides de otra forma?')), fuentes, apunta };
