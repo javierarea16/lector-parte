@@ -22,6 +22,15 @@ UNEN = {"a", "al", "ante", "con", "cual", "cuando", "de", "del", "desde", "donde
         "sin", "sobre", "su", "también", "te", "un", "una", "y", "ya", "dile", "dime", "busca", "pon"}
 
 
+# al modelo se le cae a veces la ñ y deja un hueco («ma ana»). Solo palabras que partidas no quieren decir nada
+SIN_EÑE = re.compile(r"\b(ma (?=anas?\b)|espa (?=(?:a|ol(?:a|es|as)?)\b)|se (?=or(?:a|es|as|ita)?\b)|monta (?=as?\b)|compa (?=(?:er[oa]s?|[ií]as?)\b)|peque (?=[oa]s?\b)|cumplea (?=os\b)|ense (?=(?:a|ar|ame|anza)\b)|contrase (?=as?\b)|campa (?=as?\b)|oto (?=o\b)|tama (?=os?\b))", re.I)
+
+
+def arregla(t):
+    t = SIN_EÑE.sub(lambda m: m[1][:-1] + "ñ", t)
+    return re.sub(r"\b(?:b\.? ?o\.? ?e\b\.?|beo\b)", "BOE", t, flags=re.I)
+
+
 def une(l):
     """Los trozos de una misma frase, sin el punto ni la mayúscula que cada uno lleva por ir suelto."""
     l = [x for x in l if x]
@@ -94,10 +103,33 @@ class Voz:
             self.oido.decode_stream(s)
             va = (time.perf_counter() - t0) / max(1.5, len(x) / frecuencia)
             self.ritmo = va if not self.ritmo else self.ritmo * .6 + va * .4
-        return s.result.text.strip()
+        return arregla(s.result.text.strip())
 
     def nuevo(self, siempre=False, aprende=False):
         return Frase(self, self._carga_oido(), siempre, aprende)
+
+    def nota(self, sonido):
+        """Una nota de voz entera (16 bits, 16 kHz), con sus pausas → texto. Se corta por los silencios en partes de menos de 20 s."""
+        import numpy as np
+        S = self._carga_oido()
+        x = np.frombuffer(sonido[:len(sonido) // 2 * 2], dtype="<i2").astype(np.float32) / 32768
+        x = np.concatenate([np.zeros(SR // 2, np.float32), x, np.zeros(SR, np.float32)])
+        c = S.VadModelConfig()
+        c.silero_vad.model = str(self.c / "silencio.onnx")
+        c.silero_vad.threshold, c.silero_vad.min_silence_duration, c.silero_vad.min_speech_duration, c.silero_vad.max_speech_duration = .4, .3, .12, 18
+        c.sample_rate = SR
+        vad, partes = S.VoiceActivityDetector(c, buffer_size_in_seconds=60), []
+        for i in range(0, len(x) - 511, 512):
+            vad.accept_waveform(x[i:i + 512])
+            while not vad.empty():
+                a, b = vad.front.start, vad.front.start + len(vad.front.samples)
+                vad.pop()
+                if partes and b - partes[-1][0] < 18 * SR:
+                    partes[-1][1] = b
+                else:
+                    partes.append([a, b])
+        f = Frase(self, S)
+        return " ".join(t for t in (f._texto(x[max(0, a - SR // 4):b + SR // 4]) for a, b in partes) if t)
 
     def decir(self, texto, mujer=False):
         """→ wav"""

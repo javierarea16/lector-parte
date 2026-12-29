@@ -182,7 +182,7 @@ const CON = [
   ['calendario', 'Calendario', 'Dirección secreta en formato iCal', 'En Google Calendar, desde el ordenador: Ajustes, tu calendario, «Integrar el calendario», y copia la «Dirección secreta en formato iCal». Solo lo leo. No se manda a ninguna IA.'],
   ['tiempo', 'El tiempo', 'Tu ciudad', 'Lo da Open-Meteo. Solo le llega dónde está esa ciudad.'],
   ['noticias', 'Noticias', 'Dirección RSS del periódico', 'Sin poner nada uso la portada de El Mundo. Vale cualquier periódico que tenga RSS.'],
-  ['telegram', 'Telegram, para hablarme desde el móvil', 'Clave de tu bot', 'En Telegram habla con @BotFather, escríbele /newbot, sigue los pasos y pega aquí la clave. Desde el móvil puedes preguntar, poner recordatorios y recibir los avisos, con Orión abierto en el PC. No maneja el ordenador ni lee carpetas privadas.'],
+  ['telegram', 'Telegram, para hablarme desde el móvil', 'Clave de tu bot', 'En Telegram habla con @BotFather, escríbele /newbot, sigue los pasos y pega aquí la clave. Desde el móvil puedes preguntar, escribiendo o con notas de voz, buscar en internet y en el BOE, poner recordatorios y recibir los avisos, con Orión abierto en el PC. No maneja el ordenador ni lee carpetas privadas.'],
   ['notion', 'Notion', 'Clave de la integración', 'En notion.so/my-integrations crea una integración, comparte con ella las páginas que quieras y pega aquí su clave. Copio las páginas en la memoria, en una carpeta privada.']
 ];
 /** Apartado de Ajustes: conexiones y la voz de la persona. */

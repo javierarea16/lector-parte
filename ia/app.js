@@ -440,19 +440,25 @@ async function enInternet(que, t, antes) {
   if (!dentro && !await permiso(t + '\n' + que + '\n' + contexto)) return; if (trabajando) return;
   const mio = ++turno; trabajando = true; yo.textContent = t; situar('Buscando en internet'); bloquear(true); if (S.charla.at(-1)?.t !== t) nota('tu', t);
   const texto = 'HOY ES ' + hoyEs() + '\n\n' + (contexto ? 'CONVERSACIÓN\n' + contexto + '\n\n' : '') + 'QUÉ HAY QUE BUSCAR\n' + que;
+  const r = await traeInternet(texto, dentro, () => mio === turno);
+  if (mio !== turno) return; trabajando = false; bloquear(false);
+  if (!r) {
+    try { await CAMPO.orden({ que: 'web', url: enGoogle(que) }); } catch (e) { return decir(e.message); }
+    return decir((antes || '') + 'Te abro los resultados en el navegador.' + (dentro || buscadores().length ? '' : ' Para que te lo cuente yo, conecta Gemini, Claude o ChatGPT en Ajustes.'));
+  }
+  CAMPO.lista('He mirado en', r.fuentes.slice(0, 8).map(x => [x[0], '', x[1]]).concat(r.busquedas.slice(0, 3).map(x => ['Buscar «' + x + '» en Google', '', enGoogle(x)]))); decir((antes || '') + r.texto);
+}
+const enGoogle = q => 'https://www.google.com/search?q=' + encodeURIComponent(q).replace(/'/g, '%27'), buscadores = () => [...(aj.claves.gemini ? ['gemini'] : []), ...['claude', 'chatgpt'].filter(k => NUBE.lista(k))].sort((a, b) => (b === aj.ia) - (a === aj.ia));
+/** Pregunta a la primera IA que pueda buscar → { texto, fuentes, busquedas } o null si ninguna puede. */
+async function traeInternet(texto, dentro, sigue) {
   const nube = k => [k, async () => {
     const r = await tapada((s, x) => NUBE.orden({ que: 'pedir', cual: k, sistema: s, texto: x, nivel: 0, red: true }).then(y => y.texto))(BUSCA + ' Acaba con una línea que ponga FUENTES: y debajo las direcciones completas de las páginas que has usado.', texto), i = r.search(/\n\W*FUENTES?\b/i);
     const f = CASA.enlaces(r); if (!f.length) throw new Error('No ha traído fuentes.'); return { texto: (i > 0 ? r.slice(0, i) : r).replace(/\[([^\]]+)\]\(https?:[^)]+\)/g, '$1').replace(/https?:\S+/g, '').trim(), fuentes: f, busquedas: [] };
   }];
   const google = ['gemini', async () => { let g = null; const x = await tapada(async (s, y) => { g = await IAS.gemini.buscar(aj.claves.gemini, s, y); return g.texto; })(BUSCA, texto); return { ...g, texto: x }; }];
-  const l = dentro ? [] : [...(aj.claves.gemini ? [google] : []), ...['claude', 'chatgpt'].filter(k => NUBE.lista(k)).map(nube)].sort((a, b) => (b[0] === aj.ia) - (a[0] === aj.ia));
-  let r = null; for (const [, f] of l) { try { r = await f(); if (r.texto) break; } catch (e) { r = null; } if (mio !== turno) return; }
-  if (mio !== turno) return; trabajando = false; bloquear(false);
-  if (!r) {
-    try { await CAMPO.orden({ que: 'web', url: 'https://www.google.com/search?q=' + encodeURIComponent(que).replace(/'/g, '%27') }); } catch (e) { return decir(e.message); }
-    return decir((antes || '') + 'Te abro los resultados en el navegador.' + (dentro || l.length ? '' : ' Para que te lo cuente yo, conecta Gemini, Claude o ChatGPT en Ajustes.'));
-  }
-  CAMPO.lista('He mirado en', r.fuentes.slice(0, 8).map(x => [x[0], '', x[1]]).concat(r.busquedas.slice(0, 3).map(x => ['Buscar «' + x + '» en Google', '', 'https://www.google.com/search?q=' + encodeURIComponent(x).replace(/'/g, '%27')]))); decir((antes || '') + r.texto.replace(/\*\*|\s*\[\d+(?:, ?\d+)*\]/g, ''));
+  if (dentro) return null;
+  for (const k of buscadores()) { try { const r = await (k === 'gemini' ? google : nube(k))[1](); if (r.texto) return { ...r, texto: r.texto.replace(/\*\*|\s*\[\d+(?:, ?\d+)*\]/g, '') }; } catch (e) { /* la siguiente */ } if (!sigue()) return null; }
+  return null;
 }
 async function buscar(t) { ensenaArchivos(await equipo({ que: 'buscar', valor: t })); }
 function ensenaArchivos(r) {
@@ -911,16 +917,35 @@ function proponer1(x) {
   aj.propuestas = (aj.propuestas || []).concat(x).slice(-5); guardar(localStorage, 'ia_ajustes', aj); ESCENA.propuestas(aj.propuestas);
 }
 let charlaMovil = [];
+/** La nota de voz de Telegram → lo que dice. Se transcribe en este PC. */
+async function notaDeVoz(b64) {
+  const x = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), a = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(x.buffer), c = a.getChannelData(0), s = new Int16Array(c.length);
+  for (let i = 0; i < c.length; i++) s[i] = Math.max(-1, Math.min(1, c[i])) * 32767;
+  const r = await fetch('/api/voz/nota', { method: 'POST', body: s.buffer }); if (!r.ok) throw new Error('voz'); return (await r.json()).texto;
+}
 /** Lo que llega por Telegram → la respuesta. No maneja el ordenador, y lo privado de la memoria no sale por ahí. */
 async function movil(t) {
-  const y = /^(?:que |qué |mi |agenda|calendario|el tiempo|va a|como est|noticias|titulares|recu[eé]rdame|av[ií]same|buenos d[ií]as|resumen|ponme al d[ií]a|cu[aá]nta bater|c[oó]mo (?:est[aá]|va))/i.test(t.trim()) ? CAMPO.ya(t, true) : null;
+  if (t && t.nota) {
+    const o = await notaDeVoz(t.nota).catch(() => null); if (o === null) return 'No he podido escuchar esa nota. Mándamela otra vez o escríbemelo.';
+    return o ? '«' + o + '»\n\n' + await movil(o) : 'En esa nota no oigo a nadie hablar.';
+  }
+  t = t.trim(); const l = llanear(t).replace(/^[¿¡\s]+/, ''), pasa = (q, a) => { charlaMovil = charlaMovil.concat({ q: 'tu', t: q }, { q: 'el', t: a }).slice(-10); return a; };
+  const b = await CASA.movil(t); if (b) return pasa(t, b);
+  const y = /^(?:que |qué |mi |agenda|calendario|el tiempo|va a|como est|noticias|titulares|recu[eé]rdame|av[ií]same|buenos d[ií]as|resumen|ponme al d[ií]a|cu[aá]nta bater|c[oó]mo (?:est[aá]|va))/i.test(t.replace(/^[¿¡\s]+/, '')) ? CAMPO.ya(t, true) : null;
   if (y) { const z = await y; return z && z.di ? z.fuera : z || 'Hecho.'; }
   if (!conIA()) return 'No tengo ninguna IA conectada. Conéctala en el PC.';
+  const red = async q => {
+    const que = q.replace(/\s*\b(?:en|por) (?:internet|google|la web|la red)\b/ig, '').replace(/[¿?]/g, '').trim(), hablado = charlaMovil.slice(-4).map(x => (x.q === 'tu' ? 'Persona: ' : 'Orión: ') + x.t.slice(0, 500)).join('\n');
+    const r = navigator.onLine ? await traeInternet('HOY ES ' + hoyEs() + '\n\n' + (hablado ? 'CONVERSACIÓN\n' + hablado + '\n\n' : '') + 'QUÉ HAY QUE BUSCAR\n' + que, aj.ia === 'local', () => true) : null;
+    return pasa(t, r ? r.texto + (r.fuentes.length ? '\n\n' + r.fuentes.slice(0, 4).map(x => x[0] + ': ' + x[1]).join('\n') : '') : (aj.ia === 'local' ? 'Ahora mismo trabajo sin salir del PC, así que no busco en internet.' : buscadores().length ? 'Ahora no consigo buscar.' : 'Para buscar yo, conecta Gemini, Claude o ChatGPT en el PC.') + ' Aquí tienes los resultados: ' + enGoogle(que));
+  };
+  const m = /^(?:oye,? )?(?:busca(?:me)?|averigua|investiga|consulta|encuentra(?:me)?|mira)\b/.test(l) && !/\b(?:memoria|archivos?|carpetas?|notas?|guia)\b/.test(l) && (EN_RED.test(l) || !/^(?:oye,? )?mira\b/.test(l)); if (m) return red(t.replace(/^\s*(?:oye,? )?\S+\s*/i, '') || t);
   const f = await MEMORIA.orden({ que: 'ficha' }).catch(() => null), previa = charlaMovil.slice(-8);
-  const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, modelo: MODELOS.para(t), ejemplo: MODELOS.texto(t), hoy: hoyEs(), gente: await GUIA.paraIA(t), yaPregunto: false, equipo: false, redacta: true,
+  const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, modelo: MODELOS.para(t), ejemplo: MODELOS.texto(t), hoy: hoyEs(), gente: await GUIA.paraIA(t), yaPregunto: false, equipo: false, redacta: true, internet: navigator.onLine && aj.ia !== 'local' && buscadores().length > 0,
     memoria: f && f.carpetas.length ? { carpetas: f.carpetas, mas: false } : null,
     consulta: async d => { const x = await MEMORIA.orden({ que: 'consultar', buscar: d.buscar, carpeta: d.carpeta, entero: d.entero, dentro: false, tope: soloPC() ? 5000 : 20000 }); return x.trozos.length ? { trozos: x.trozos.map(trozo), cortado: x.cortado } : { di: 'En lo que puedo leer desde aquí no encuentro nada sobre eso.' }; } },
   (s, x, n) => (soloPC() ? LOCAL.pedir : aInternet)(s.replace(/Orión/g, nombre()), x, true, '', n), REVISION.marcas(t), () => {}, () => true);
+  if (r.accion === 'internet') return red(r.buscar || t);
   charlaMovil = previa.concat({ q: 'tu', t }, { q: 'el', t: r.di }); if (r.apunta && r.apunta.length) GUIA.apuntar(r.apunta, brindis);
   return r.di + (r.documento ? '\n\n' + r.documento : '') + deDonde(r.fuentes);
 }

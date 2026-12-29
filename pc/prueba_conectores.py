@@ -89,6 +89,19 @@ with tempfile.TemporaryDirectory() as t:
     assert c.estado()["telegram"]["unido"] and mandado[-1]["chat_id"] == 7
     m(9, "soy otro"), m(7, "¿qué tengo hoy?")
     assert c.recoger() == ["¿qué tengo hoy?"] and c.recoger() == []
+    # notas de voz: se bajan y las transcribe la página; si no se puede, se dice sin enseñar la clave
+    baja, vio, n = c._tg, [], len(mandado)
+    c._tg = lambda k, q, d=None, plazo=20: {"result": {"file_path": "voice/x y.oga"}} if q == "getFile" else baja(k, q, d, plazo)
+    c.crudo = lambda u: (vio.append(u), b"OggS")[1]
+    v = lambda i, s: c.llega({"chat": {"id": i, "type": "private"}, "voice": {"file_id": "a", "duration": s}, "date": time.time()})
+    v(9, 5), v(7, 5)
+    assert c.recoger() == [{"nota": "T2dnUw=="}] and len(vio) == 1 and vio[0].endswith("/voice/x%20y.oga")
+    v(7, 500)
+    assert not c.recoger() and "tres minutos" in mandado[-1]["text"]
+    c.crudo = lambda u: (_ for _ in ()).throw(OSError(u))
+    v(7, 5)
+    assert not c.recoger() and len(mandado) == n + 2 and CLAVE not in mandado[-1]["text"]
+    c._tg = baja
     assert CLAVE not in json.dumps(c.estado()) and "cal.ejemplo" not in json.dumps(c.estado())
     otra = C.Conectores(t / "conf", av, bajar, pedir)
     assert otra.estado()["telegram"]["unido"] and otra.estado()["calendario"]

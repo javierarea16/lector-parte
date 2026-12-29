@@ -52,4 +52,6 @@ print("reglas: bien")
 import voz_pc  # noqa: E402
 assert voz_pc.une(["Busca el boletín.", "", "De hoy en internet."]) == "Busca el boletín de hoy en internet."
 assert voz_pc.une(["Llama a Marta.", "Paco no puede."]) == "Llama a Marta Paco no puede." and voz_pc.une([]) == ""
+assert voz_pc.arregla("Recuérdame ma ana en Espa a que el señor venga.") == "Recuérdame mañana en España que el señor venga."
+assert voz_pc.arregla("Busca el Boe, el beo y el B.O.E. de Loeches") == "Busca el BOE, el BOE y el BOE de Loeches" and voz_pc.arregla("Se ordena a Compa y al ma") == "Se ordena a Compa y al ma"
 print("voz por trozos bien")

@@ -76,7 +76,7 @@ Están en Ajustes, y todas son opcionales. Las claves se guardan cifradas con tu
 - Calendario: pega la dirección secreta en formato iCal de Google Calendar u otro. Solo lo lee.
 - El tiempo: escribe tu ciudad. Noticias: vienen puestas las de El Mundo, y puedes poner otra dirección RSS.
 - Notion: copia las páginas que compartas con la clave a una carpeta privada de la memoria.
-- Telegram, para hablarle desde el móvil: crea un bot con @BotFather, pega su clave y mándale el número que sale. Contesta preguntas y pone avisos con Orión abierto en el PC. No maneja el ordenador ni lee carpetas privadas. Lo que escribas ahí pasa por Telegram.
+- Telegram, para hablarle desde el móvil: crea un bot con @BotFather, pega su clave y mándale el número que sale. Contesta preguntas, busca en internet y en el BOE, entiende notas de voz (se transcriben en tu PC) y pone avisos, con Orión abierto en el PC. No maneja el ordenador ni lee carpetas privadas. Lo que escribas ahí pasa por Telegram.
 - Google Drive, OneDrive y Dropbox: instala su programa oficial y añade su carpeta en Ajustes.
 
 HABLAR

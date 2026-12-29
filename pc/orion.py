@@ -561,6 +561,8 @@ class Servidor(SimpleHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
                 return self.wfile.write(b)
+            if u.path == "/api/voz/nota":
+                return self.json({"texto": voz.nota(sonido)})
             if u.path == "/api/voz/nueva":
                 return self.json({"id": nuevo_oido(u.query == "siempre=1", u.query == "aprende=1")})
             if u.path.startswith("/api/voz/"):

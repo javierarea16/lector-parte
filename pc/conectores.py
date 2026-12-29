@@ -65,7 +65,14 @@ def _json(url, datos=None, cabeceras=None, plazo=20):
         return json.load(r)
 
 
+def _crudo(url, plazo=30):
+    with urllib.request.urlopen(url, timeout=plazo) as r:
+        return r.read(9_000_000)
+
+
 class Conectores:
+    crudo = staticmethod(_crudo)
+
     def __init__(self, carpeta, av, bajar=avisos.bajar, pedir=_json, mia=None):
         self.mia = mia                                       # la agenda de este PC (agenda.py)
         self.f, self.av, self.bajar, self.pedir = carpeta / "conexiones.dat", av, bajar, pedir
@@ -498,16 +505,33 @@ class Conectores:
                     if self.intentos >= 5:                   # nadie lo adivina probando
                         self.codigo, self.intentos = "%06d" % secrets.randbelow(10**6), 0
                     return
+                nota = None
             elif chat.get("id") != t["chat"]:
                 return
             else:
-                saluda = False
+                saluda, nota = False, None
                 if txt and time.time() - m.get("date", 0) < 6 * 3600:
                     self.llegan = (self.llegan + [txt])[-20:]
+                elif not txt and time.time() - m.get("date", 0) < 6 * 3600:
+                    nota = m.get("voice") or m.get("audio")
         if saluda:
             self.responder("Ya estamos unidos. Pregúntame lo que quieras mientras Orión esté abierto en tu PC.")
+        elif nota:
+            self._nota(t["clave"], nota)
         elif not txt:
-            self.responder("Por aquí solo leo texto. Escríbemelo.")
+            self.responder("Por aquí leo textos y escucho notas de voz. Las fotos y los archivos, en el PC.")
+
+    def _nota(self, clave, n):
+        """Una nota de voz: la página la descodifica y se transcribe en este PC."""
+        if n.get("duration", 0) > 180 or n.get("file_size", 0) > 8e6:
+            return self.responder("Esa nota es muy larga. Mándame como mucho tres minutos.")
+        try:
+            r = self._tg(clave, "getFile", {"file_id": n["file_id"]})["result"]["file_path"]
+            b = self.crudo("https://api.telegram.org/file/bot%s/%s" % (clave, urllib.parse.quote(r)))
+        except (Error, OSError, KeyError, ValueError):       # sin el detalle: la clave va en la dirección
+            return self.responder("No he podido bajar esa nota de voz. Mándamela otra vez.")
+        with self.cerrojo:
+            self.llegan = (self.llegan + [{"nota": base64.b64encode(b).decode()}])[-20:]
 
     def recoger(self):
         with self.cerrojo:
