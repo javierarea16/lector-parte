@@ -596,16 +596,18 @@ def arrancar():
 de_repuesto = False
 
 
-def navegador():
-    for raiz in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
-        for exe in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+def navegador(cual=""):
+    """Edge o Chrome, el que se pida o el primero que haya."""
+    for n, exe in (("edge", r"Microsoft\Edge\Application\msedge.exe"), ("chrome", r"Google\Chrome\Application\chrome.exe")):
+        for raiz in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
             p = Path(os.environ.get(raiz) or "?") / exe
-            if p.is_file():
+            if cual in ("", n) and p.is_file():
                 return p
     return None
 
 
-FORMAS = ("propia", "sin grafica", "normal")     # ventana con su perfil; lo mismo sin la tarjeta gráfica; ventana con el perfil de siempre
+# ventana con su perfil; lo mismo con Chrome; sin la tarjeta gráfica; con el perfil de siempre
+FORMAS = ("edge propia", "chrome propia", "edge sin grafica", "edge normal", "chrome normal")
 
 
 def forma_buena():
@@ -613,7 +615,8 @@ def forma_buena():
         f = (CARPETA / "ventana.txt").read_text(encoding="utf-8").strip()
     except OSError:
         f = ""
-    return f if f in FORMAS else FORMAS[0]
+    hay = [x for x in FORMAS if navegador(x.split()[0])] or [FORMAS[0]]
+    return f if f in hay else hay[0]
 
 
 def se_ve():
@@ -654,7 +657,7 @@ def vigilar_ventana(direccion, ventana, plazo=30):
     """Si la ventana no llega a verse, se prueba de otra forma, y la que va bien se usa desde entonces. Lo último, el navegador de siempre."""
     global de_repuesto
     forma = forma_buena()
-    formas = [forma] + [f for f in FORMAS if f != forma]
+    formas = [forma] + [f for f in FORMAS if f != forma and navegador(f.split()[0])]
     for i, f in enumerate(formas):
         if i:
             de_repuesto = True
@@ -666,7 +669,7 @@ def vigilar_ventana(direccion, ventana, plazo=30):
             except (OSError, subprocess.TimeoutExpired):
                 pass
             ventana = abrir_ventana(direccion, f)
-        if espera_ventana(plazo):
+        if espera_ventana(plazo if not i else plazo * .7):
             arranque.paso("La ventana se ve.")
             try:
                 (CARPETA / "ventana.txt").write_text(f, encoding="utf-8")
@@ -692,19 +695,21 @@ def vigilar_ventana(direccion, ventana, plazo=30):
 
 
 def abrir_ventana(direccion, forma=""):
-    exe, forma = navegador(), forma or forma_buena()
+    forma = forma or forma_buena()
+    cual, modo = forma.split(" ", 1)
+    exe = navegador(cual)
     arranque.paso("Ventana «%s» con %s" % (forma, exe or "el navegador de siempre: no encuentro Edge ni Chrome"))
     if not exe:
         import webbrowser
         webbrowser.open(direccion)
         return None
     CARPETA.mkdir(parents=True, exist_ok=True)
-    if forma == "normal":
+    if modo == "normal":
         return subprocess.Popen([str(exe), "--app=" + direccion], cwd=str(CARPETA))
-    return subprocess.Popen([str(exe), "--app=" + direccion, "--user-data-dir=" + str(CARPETA / "navegador"), "--start-maximized",
+    return subprocess.Popen([str(exe), "--app=" + direccion, "--user-data-dir=" + str(CARPETA / ("navegador" if cual == "edge" or not navegador("edge") else "navegador_chrome")), "--start-maximized",
                              "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
                              "--disable-backgrounding-occluded-windows",
-                             "--autoplay-policy=no-user-gesture-required"] + (["--disable-gpu"] if forma == "sin grafica" else []), cwd=str(CARPETA))
+                             "--autoplay-policy=no-user-gesture-required"] + (["--disable-gpu"] if modo == "sin grafica" else []), cwd=str(CARPETA))
 
 
 def esperar_cierre(ventana):
