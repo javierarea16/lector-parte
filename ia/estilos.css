@@ -187,3 +187,9 @@ textarea.corto { min-height: 62px; }
 /* boletines y «Sin internet» */
 .bole { padding: 12px 0; border-top: 1px solid rgba(255,255,255,.09); } .bole p { margin: 0; overflow-wrap: anywhere; } .bole b { font-weight: 500; } .bole .acciones { margin-top: 8px; }
 .luz { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 9px; background: #5b4a45; } .luz.on { background: #ff8a3d; box-shadow: 0 0 8px rgba(255,120,40,.7); }
+/* en el móvil: la respuesta larga no tapa el nombre, se desliza con el dedo, y las páginas van en su fila */
+@media (max-width: 999px) {
+  body:not(.panel) .dicho:not(:empty) { padding: 5px 24px; } body:not(.panel) .dicho.el { font-size: 20px; line-height: 1.32; max-height: calc(100vh - 16vh - 305px); max-height: calc(100dvh - 16dvh - 305px); overflow-y: auto; -webkit-overflow-scrolling: touch; pointer-events: auto; text-wrap: pretty; }
+  .atajos { gap: 7px; padding: 0 8px; } .atajos .b { padding: 10px 11px; font-size: 14.5px; white-space: nowrap; }
+}
+#miras { bottom: calc(var(--barra) + 58px); } #miras .b { font-size: 14px; padding: 7px 12px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } body:has(#miras):not(.panel) .dicho.el { margin-bottom: 50px; }

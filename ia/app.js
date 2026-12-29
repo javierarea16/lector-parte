@@ -458,6 +458,7 @@ async function enInternet(que, t, antes) {
   const texto = 'HOY ES ' + hoyEs() + '\n\n' + (contexto ? 'CONVERSACIÓN\n' + contexto + '\n\n' : '') + 'QUÉ HAY QUE BUSCAR\n' + que;
   const r = await traeInternet(texto, dentro, () => mio === turno);
   if (mio !== turno) return; trabajando = false; bloquear(false);
+  if (!r && !VOZ.pc) { CAMPO.lista('Míralo tú', [['Buscar «' + que + '» en Google', '', enGoogle(que)]]); return decir('Google no me ha dejado buscar ahora. Te dejo aquí la búsqueda para abrirla.'); }
   if (!r) {
     try { await CAMPO.orden({ que: 'web', url: enGoogle(que) }); } catch (e) { return decir(e.message); }
     return decir((antes || '') + 'Te abro los resultados en el navegador.' + (dentro || buscadores().length ? '' : ' Para que te lo cuente yo, conecta Gemini, Claude o ChatGPT en Ajustes.'));
@@ -548,7 +549,8 @@ async function consultarMemoria(d) {
 }
 /** Dónde puede mirar la IA para contestar, y qué se le da. Lo de la web de la unidad nunca le llega: se dice aquí, detrás de su respuesta. */
 function sitiosDe(deLejos) {
-  const s = {}; if (!VOZ.pc) return null;
+  const s = {};
+  if (!VOZ.pc) { if (!navigator.onLine || !aj.claves.gemini) return null; return { internet: 'noticias, precios, horarios, normas, leyes, personas públicas, productos, cualquier cosa actual o que haya que comprobar', ...MOVIL.sitios }; }
   if (navigator.onLine && buscadores().length) s.internet = 'noticias, precios, horarios, normas, personas públicas, productos, cualquier cosa actual o que haya que comprobar';
   s.boe = 'el Boletín Oficial del Estado de los últimos días. En "buscar", palabras clave, o «hoy», «ayer» o un día para ver qué trae';
   if (VOZ.pc) s.leyes = 'las leyes y normas de Defensa y de la administración militar, enteras: derechos, deberes, vacaciones, permisos, retribuciones, disciplina, destinos. En "buscar", palabras que aparecerían en el artículo';
@@ -560,6 +562,7 @@ function sitiosDe(deLejos) {
 }
 async function mirarEn(x, sola) {
   if (!sola && S.privado && x.en === 'internet') return { di: 'Este tema es privado: no se busca en internet.' };
+  if (!VOZ.pc && x.en !== 'internet') return MOVIL.ve(x);
   const uno = (titulo, texto, de, mas) => ({ trozos: [{ clave: x.en + '|' + x.buscar, titulo, texto, de: de || '', ...mas }] });
   if (x.en === 'internet') {
     const r = await traeInternet('HOY ES ' + hoyEs() + '\n\nQUÉ HAY QUE BUSCAR\n' + x.buscar, false, () => true); if (!r) return { di: 'No se ha podido buscar en internet ahora.' };
@@ -656,6 +659,7 @@ async function lectorUSB(t) {
 let dicha = '', antesDicha = '';                     // lo último que ha pedido, por si luego dice «búscalo en internet»
 function orden(t, porVoz, sinCampo) {
   if (/^\s*PM1 \d+ \d+ /i.test(t)) return lectorUSB(t);
+  if (!VOZ.pc) paginas();
   if (!sinCampo) { antesDicha = dicha; if (!/^(?:s[ií]|no|vale|ok|gracias)\b/i.test(t)) dicha = t; }
   callar(); if (CHATS.viejo() && !S.enc && !S.adj.length) { CHATS.limpia(); S.charla = []; S.tema = ''; S.privado = false; TAPAR.nuevo(); }   // tras horas sin hablar empieza un tema nuevo
   yo.textContent = t; el.textContent = ''; CHATS.pideAlgo(t);
@@ -718,12 +722,12 @@ function orden(t, porVoz, sinCampo) {
   if (VOZ.pc && MISIONES.ESTADO.test(llano)) { ver('misiones'); return MISIONES.resumen().then(x => decir(x)); }
   const inv = VOZ.pc && CASA.INVESTIGA.exec(t); if (inv) return investigar(inv[1], t);
   // «búscalo en internet»: lo de la frase de antes, con lo que se añada ahora
-  const lo = VOZ.pc && /^(?:.{0,25} )?(?:buscalo|miralo|buscala)(?: (?:en|por) (?:internet|google|la web|la red))?(?: (.+))?$/.exec(llano);
+  const lo = (VOZ.pc || aj.claves.gemini) && /^(?:.{0,25} )?(?:buscalo|miralo|buscala)(?: (?:en|por) (?:internet|google|la web|la red))?(?: (.+))?$/.exec(llano);
   if (lo && antesDicha) {
     const suyo = lo[1] && /archivos|carpetas|documentos|ordenador|\bpc\b/.test(lo[1]), o = antesDicha.replace(/\s*\b(?:en|por) (?:internet|google|la web|la red)\b/ig, '').replace(/^¿|[.?!\s]+$/g, '') + (lo[1] && !suyo ? ' ' + lo[1] : '') + (suyo ? ' en mis archivos' : ' en internet');
     return orden(/^(?:busca|b[uú]scame|mira)/i.test(o) ? o : 'busca ' + o, porVoz);
   }
-  if (VOZ.pc && EN_RED.test(llano) && !(S.adj.length && /\b(est[oea]s?|es[oea]s?|adjunto|archivo|documento|correo)\b/.test(llano))) { const m = t.match(/^(?:oye,? )?(?:busca(?:me)?|b[uú]scame|mira|averigua|consulta|encuentra|puedes buscar)\b(?:me)?\s*(.+?)[.?!\s]*$/i); if (m) return enInternet(m[1], t); }
+  if ((VOZ.pc || aj.claves.gemini) && EN_RED.test(llano) && !(S.adj.length && /\b(est[oea]s?|es[oea]s?|adjunto|archivo|documento|correo)\b/.test(llano))) { const m = t.match(/^(?:oye,? )?(?:busca(?:me)?|b[uú]scame|mira|averigua|consulta|encuentra|puedes buscar)\b(?:me)?\s*(.+?)[.?!\s]*$/i); if (m) return enInternet(m[1], t); }
   if (VOZ.pc && ordenPC(t)) return;
   trabajar(t);
 }
@@ -771,8 +775,8 @@ async function trabajar(t, delMaterial) {
   };
   const dice = x => { trabajando = false; if (!habla || !habla.vale()) return decir(x); apunta(x); el.textContent = x; situar(); habla.acaba(x); };
   try {
-    const listo = !todo && !delMaterial && VOZ.pc ? sitiosDe() : null;
-    const r = await AGENTE.correr({ mira: listo && { sitios: listo, ve: mirarEn }, mision: !!listo && !adj && suelto && !S.res,
+    const listo = !todo && !delMaterial && (VOZ.pc || !adj) ? sitiosDe() : null;
+    const r = await AGENTE.correr({ mira: listo && { sitios: listo, ve: mirarEn, nota: VOZ.pc ? '' : MOVIL.nota }, mision: VOZ.pc && !!listo && !adj && suelto && !S.res,
       titulo: suelto ? '' : S.enc.titulo, material: suelto ? adj : S.enc.texto, doc, charla: previa, orden: t, gustos: aj.gustos, gente, hoy: hoyEs(), fotos: fotos.length, va, modelo: MODELOS.para(t), ejemplo: MODELOS.texto(t), aprendido: proponer1, revisores: revisan, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial && !adj, internet: VOZ.pc && !delMaterial && !adj && navigator.onLine, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adj || !VOZ.pc ? null : adelantarMemoria,
       memoria: ficha && ficha.hay ? { carpetas: todo ? ficha.todas : ficha.carpetas, mas: !todo && ficha.todas.length > ficha.carpetas.length } : null,
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
@@ -1053,6 +1057,10 @@ ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
   mini: d => { if (d.que === 'aprieta') { if (trabajando) detener(); else if (VOZ.abierto()) { callar(); abrirVentana(); } else aprieta(); } else if (d.que === 'suelta') suelta(); else if (d.que === 'orden' && !trabajando) { manos = false; VOZ.dejar(); orden(String(d.t).slice(0, 2000)); } },
   crear: enMemoria(async n => { const r = await MEMORIA.orden({ que: 'crear', nombre: n, ruta: '' }); MEMORIA.busqueda = null; MEMORIA.carpeta = r.nueva; ver('memoria'); }),
   soltar: enMemoria(async (ruta, l) => { let n = 0; for (const f of l) { brindis('Guardando ' + (n + 1) + ' de ' + l.length + ': ' + f.name); await MEMORIA.subir(ruta, f); n++; } if (n) brindis(n === 1 ? 'Guardado en la memoria.' : 'Guardados ' + n + ' archivos en la memoria.'); }) }); refrescarIA();
+/** En el móvil las páginas van en botones, encima de los atajos: cambiar de pantalla taparía la respuesta. */
+const paginas = l => { const v = document.getElementById('miras'), a = raiz.querySelector('.atajos'); if (v) v.remove(); if (!a || !l) return; const d = document.createElement('div'); d.id = 'miras'; d.className = 'atajos';
+  l.filter(x => /^https:/.test(x[2] || '')).slice(0, 3).forEach(x => { const b = document.createElement('a'); b.className = 'b sec mini'; b.href = x[2]; b.target = '_blank'; b.rel = 'noopener noreferrer'; b.textContent = x[0].length > 42 ? x[0].slice(0, 40) + '…' : x[0]; d.append(b); }); a.before(d); };
+CAMPO.lista = (t, l) => { if (!VOZ.pc) return paginas(l); listado = { t, l }; if (S.paso === 0) S.paso = pasoPrevio; ver('lista'); };
 if (VOZ.pc) {
   /* ---------- la torre, las rutinas, la voz, el móvil y la miniatura ---------- */
   CAMPO.antes(CASA.YA); CASA.ver = v => { if (S.paso === 0) S.paso = pasoPrevio; ver(v); };
@@ -1061,7 +1069,6 @@ if (VOZ.pc) {
   CAMPO.brindis = brindis; CAMPO.ocupado = () => trabajando || hablando; setTimeout(CAMPO.mirarVersion, 6000); setInterval(CAMPO.mirarVersion, 36e5);
   CAMPO.rutinas = aj.rutinas || {}; CAMPO.guardar = () => { aj.rutinas = CAMPO.rutinas; guardar(localStorage, 'ia_ajustes', aj); };
   CAMPO.abrir = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('torre'); };
-  CAMPO.lista = (t, l) => { listado = { t, l }; if (S.paso === 0) S.paso = pasoPrevio; ver('lista'); };
   let otras = [];
   const repetir = x => { guia = x.pasos.slice(); guia.para = x.que; otras = []; if (vista === 'lista') { vista = ''; } proponerManejo(x.que); return ''; };
   CAMPO.repetir = async (frase, sobre) => {
