@@ -23,6 +23,8 @@ const mote = p => p.alias || p.nombre;
 const puede = p => S.d.yo.permisos.includes(p);
 const admin = () => S.d.yo.rol === 'admin';
 function color(cod) { const t = (S.d.tipos || []).find(x => norma(x[0]) === norma(cod)); return (t && /^#[0-9a-f]{6}$/i.test(t[2]) && t[2]) || '#2a3356'; }
+const festivo = iso => { const f = (S.d.festivos || []).find(x => x[0] === iso); return f ? f[1] : ''; };
+const finde = iso => [0, 6].includes(aFecha(iso).getDay()) || !!festivo(iso);
 function tinta(c) { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140 ? '#000' : '#fff'; }
 const pinta = cod => { const c = color(cod); return 'background:' + c + ';color:' + tinta(c); };
 
@@ -200,7 +202,7 @@ function vInicio() {
   if (!f) return html + '<div class="bloque"><h2>Mi ficha</h2><p class="dim" style="margin:0">' + (S.d.gs.t ? 'Tu usuario todavía no está unido a tu ficha. Pídeselo al administrador.' : 'Todavía no se han traído los datos de Gestión de servicios.') + '</p></div>';
   html += '<div class="bloque"><h2>Mis servicios <span class="der dim">hasta el ' + fmt(S.d.gs.d2) + '</span></h2>' + (f.servicios.length ? tramos(f.servicios).slice(0, S.todos ? 999 : 7).map(t => {
     const d = aFecha(t.d1), n = dif(t.d1, S.d.hoy);
-    return '<div class="serv"><div class="dia"><small>' + DIAS[d.getDay()].slice(0, 3) + '</small><b>' + d.getDate() + '</b><small>' + MESES[d.getMonth()].slice(0, 3) + '</small></div><div class="crece"><span class="cod" style="' + pinta(t.c) + '">' + h(t.c) + '</span>' +
+    return '<div class="serv"><div class="dia' + (finde(t.d1) ? ' finde' : '') + '"><small>' + DIAS[d.getDay()].slice(0, 3) + '</small><b>' + d.getDate() + '</b><small>' + MESES[d.getMonth()].slice(0, 3) + '</small></div><div class="crece"><span class="cod" style="' + pinta(t.c) + '">' + h(t.c) + '</span>' +
       (t.d2 !== t.d1 ? '<div class="dim peq" style="margin-top:3px">hasta el ' + h(largo(t.d2).toLowerCase()) + '</div>' : '') + '</div><span class="dim peq">' + (n <= 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días') + '</span></div>';
   }).join('') + (!S.todos && tramos(f.servicios).length > 7 ? '<div class="acciones"><button class="b sec" data-acc="todos">Ver todos</button></div>' : '') : '<div class="vacio">No tienes servicios puestos.</div>') + '</div>';
   html += bloqueDias(f) + bloqueCaduca(f) +
@@ -231,6 +233,8 @@ function vServicios() {
   const m = {};
   S.d.servicios.forEach(s => { (m[s[0] + s[1]] = m[s[0] + s[1]] || []).push(s); });
   const ev = S.d.eventos.filter(e => sem ? e[2] <= suma(l, 6) && e[3] >= l : e[2] <= S.dia && e[3] >= S.dia);
+  const fs = (sem ? Array.from({ length: 7 }, (_, i) => suma(l, i)) : [S.dia]).filter(festivo);
+  if (fs.length) html += '<div class="bloque"><h2>Festivo</h2>' + fs.map(d => '<div class="aviso">' + punto('warn') + '<span>' + h(festivo(d)) + (sem ? ' <span class="dim peq">' + h(largo(d).toLowerCase()) + '</span>' : '') + '</span></div>').join('') + '</div>';
   if (ev.length) html += '<div class="bloque"><h2>Eventos</h2>' + ev.map(e => '<div class="aviso">' + punto('info') + '<span>' + h(e[0]) + ' <span class="dim peq">' + fmt(e[2]) + (e[3] !== e[2] ? ' al ' + fmt(e[3]) : '') + '</span></span></div>').join('') + '</div>';
   if (!S.d.gs.t) return html + '<div class="vacio">Todavía no se han traído los datos de Gestión de servicios.</div>';
   if (!sem) {
@@ -245,8 +249,8 @@ function vServicios() {
     return html;
   }
   const ds = Array.from({ length: 7 }, (_, i) => suma(l, i));
-  return html + '<div class="semana"><table><tr><th></th>' + ds.map(d => '<th class="' + (d === S.d.hoy ? 'hoy' : '') + '">' + 'DLMXJVS'[aFecha(d).getDay()] + ' ' + aFecha(d).getDate() + '</th>').join('') + '</tr>' +
-    S.d.personas.map(p => '<tr><td>' + h(mote(p)) + '</td>' + ds.map(d => '<td ' + (puede('serv_editar') ? 'data-celda="' + p.id + '|' + d + '"' : '') + '>' +
+  return html + '<div class="semana"><table><tr><th></th>' + ds.map(d => '<th class="' + (d === S.d.hoy ? 'hoy ' : '') + (finde(d) ? 'finde' : '') + '">' + 'DLMXJVS'[aFecha(d).getDay()] + ' ' + aFecha(d).getDate() + '</th>').join('') + '</tr>' +
+    S.d.personas.map(p => '<tr><td>' + h(mote(p)) + '</td>' + ds.map(d => '<td ' + (finde(d) ? 'class="finde" ' : '') + (puede('serv_editar') ? 'data-celda="' + p.id + '|' + d + '"' : '') + '>' +
       (m[p.id + d] || []).map(s => '<span class="c ' + (s[5] ? 'choque' : s[4] ? 'pend' : '') + '" style="' + (s[3] ? pinta(s[3]) : 'color:var(--dim)') + '">' + (h(s[3]) || 'quitado') + '</span>').join('') + '</td>').join('') + '</tr>').join('') + '</table></div>' +
     (puede('serv_editar') ? '<p class="dim peq">Toca una casilla para cambiarla. Con borde discontinuo: cambiado aquí y todavía sin pasar al programa. En rojo: el programa dice otra cosa.</p>' : '');
 }
