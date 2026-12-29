@@ -29,6 +29,7 @@ jobs:
           python pc/prueba_memoria.py
           python pc/prueba_avisos.py
           python pc/prueba_conectores.py
+          python pc/prueba_web.py
           python pc/prueba_escaneados.py
           python pc/prueba_diario.py
           python pc/prueba_agenda.py
@@ -77,7 +78,7 @@ jobs:
         run: |
           python pc/icono.py
           python -m PyInstaller --noconfirm --clean --windowed --name Orion --icon "$PWD/orion.ico" --collect-all sherpa_onnx --collect-all uiautomation --collect-all libzim --hidden-import olefile --collect-submodules comtypes --hidden-import control --collect-data docx --hidden-import pypdf --hidden-import openpyxl --hidden-import docx --collect-all tzdata --collect-all icalendar --collect-all recurring_ical_events --collect-all x_wr_timezone --collect-all winrt --hidden-import escaneados \
-            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "voz;voz" --add-data "motor;motor" \
+            --add-data "ia;ia" --add-data "web/qr.js;web" --add-data "web/config.js;web" --add-data "voz;voz" --add-data "motor;motor" \
             --add-data "vehiculos/estilos.css;vehiculos" --add-data "vehiculos/jsqr.js;vehiculos" --add-data "vehiculos/qrcode.js;vehiculos" \
             --add-data "vehiculos/icono-192.png;vehiculos" --add-data "vehiculos/apple-touch-icon.png;vehiculos" pc/orion.py
 

@@ -32,7 +32,7 @@ function nota(q, t, x = {}) {
   if (q === 'el' && pendiente) mete({ q: 'tu', t: pendiente, h }, g);
   if (q !== 'doc') pendiente = '';
   if (q === 'tu' && g) { if (!vale) hechas.titulo = t; vale = true; }
-  hechas.privado = !!x.privado; mete(Object.assign({ q, t, h }, x.doc ? { doc: x.doc } : {}), g); vivo(''); guarda();
+  hechas.privado = !!x.privado; mete(Object.assign({ q, t, h }, x.doc ? { doc: x.doc } : {}, x.casa ? { casa: true } : {}), g); vivo(''); guarda();
   if (!vale && porGuardar.length > 20) porGuardar.splice(0, porGuardar.length - 20);
 }
 /** Si se ha corregido el documento a mano, el tema se queda con la versión corregida. */

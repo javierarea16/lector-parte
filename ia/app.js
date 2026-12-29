@@ -192,13 +192,14 @@ if (VOZ.pc) {
   const b = document.getElementById('siempre'); b.hidden = false;
   b.onclick = () => { VOZ.abrir(); const si = !VOZ.abierto(); escucharSiempre(si); brindis(si ? 'Di «' + nombre() + '» una vez y ya hablamos seguido. Para acabar, «gracias». Lo que oigo no sale de este PC; lo que me pidas sí puede ir a ' + quien() + '.' : 'Ya no escucho.'); };
 }
-function decir(t, luegoQue) {
-  apunta(t); el.textContent = t; hablando = true; situar(); const fin = finDe(luegoQue);
+function decir(t, luegoQue, casa) {
+  if (t && t.di) { casa = t.casa; t = t.di; }
+  nota('el', t, '', casa); el.textContent = t; hablando = true; situar(); const fin = finDe(luegoQue);
   if (aj.habla && VOZ.puedeHablar && !VOZ.sinVoz()) VOZ.hablar(t, () => ESCENA.golpe(), fin);
   else { ESCENA.golpe(); const mio = el.textContent; setTimeout(() => { if (el.textContent === mio) fin(); }, 1800); }
 }
 /** Un mensaje más: a los últimos, que son los que lee la IA, y a la conversación guardada. Lo de un encargo por QR no se guarda: se va al terminar. */
-const nota = (q, t, doc) => { if (q !== 'doc') S.charla = S.charla.concat({ q, t }).slice(-10); salvar(); CHATS.nota(q, t, { doc, privado: S.privado, guarda: !(S.enc && S.enc.id) }); };
+const nota = (q, t, doc, casa) => { if (q !== 'doc' && !casa) S.charla = S.charla.concat({ q, t }).slice(-10); salvar(); CHATS.nota(q, t, { doc, casa, privado: S.privado, guarda: !(S.enc && S.enc.id) }); };
 const apunta = t => nota('el', t);
 const finDe = luegoQue => () => { hablando = false; if (VOZ.abierto() && el.textContent.includes('?')) ventana = Math.max(ventana, Date.now() + 1); situar(); if (luegoQue) luegoQue(); else if (manos) return escuchar(); sigueCharla(); };
 function callar() { VOZ.callar(); hablando = false; situar(); }
@@ -788,7 +789,7 @@ CHATS.montar({ aviso: brindis, ocupado: () => trabajando, sigue: id => { S.tema 
   abrirTema: x => {
     if (S.enc && S.enc.id) { brindis('Termina antes el encargo que tienes abierto.', true); return false; }
     terminar(); const d = x.mensajes.filter(m => m.doc).pop();
-    S.charla = x.mensajes.filter(m => m.q !== 'doc').slice(-10).map(m => ({ q: m.q, t: m.t })); S.tema = x.id; S.privado = x.privado;
+    S.charla = x.mensajes.filter(m => m.q !== 'doc' && !m.casa).slice(-10).map(m => ({ q: m.q, t: m.t })); S.tema = x.id; S.privado = x.privado;
     if (d) { S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: '' }; aceptar(d.doc); } salvar(); pintar(); return true;
   } });
 CHATS.usa(S.tema);
@@ -858,8 +859,8 @@ function proponer1(x) {
 let charlaMovil = [];
 /** Lo que llega por Telegram → la respuesta. No maneja el ordenador, y lo privado de la memoria no sale por ahí. */
 async function movil(t) {
-  const y = /^(?:que |qué |mi |agenda|calendario|el tiempo|va a|como est|noticias|titulares|recu[eé]rdame|av[ií]same|buenos d[ií]as|resumen|ponme al d[ií]a|cu[aá]nta bater|c[oó]mo (?:est[aá]|va))/i.test(t.trim()) ? CAMPO.ya(t) : null;
-  if (y) return (await y) || 'Hecho.';
+  const y = /^(?:que |qué |mi |agenda|calendario|el tiempo|va a|como est|noticias|titulares|recu[eé]rdame|av[ií]same|buenos d[ií]as|resumen|ponme al d[ií]a|cu[aá]nta bater|c[oó]mo (?:est[aá]|va))/i.test(t.trim()) ? CAMPO.ya(t, true) : null;
+  if (y) { const z = await y; return z && z.di ? z.fuera : z || 'Hecho.'; }
   if (!conIA()) return 'No tengo ninguna IA conectada. Conéctala en el PC.';
   const f = await MEMORIA.orden({ que: 'ficha' }).catch(() => null), previa = charlaMovil.slice(-8);
   const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, modelo: MODELOS.para(t), ejemplo: MODELOS.texto(t), hoy: hoyEs(), gente: await GUIA.paraIA(t), yaPregunto: false, equipo: false, redacta: true,
@@ -912,9 +913,9 @@ if (VOZ.pc) {
     otras = l; CAMPO.lista('¿Cuál repito?', l.map((x, i) => [(i + 1) + '. ' + x.que, x.cuando.replace('T', ', ')])); return 'Hay ' + l.length + '. Dime «repite la 1», o la que sea.';
   };
   CAMPO.correr = async l => {
-    const dice = [];
-    for (const x of l) { try { const y = CAMPO.ya(x); if (y) dice.push(await y); else if (!ordenPC(x)) dice.push('«' + x + '» no sé hacerlo en una rutina.'); else await new Promise(z => setTimeout(z, 1500)); } catch (e) { dice.push(e.message); } }
-    const t = dice.filter(Boolean).join(' '); if (t) decir(t); return '';
+    const dice = []; let casa = false;
+    for (const x of l) { try { const y = await CAMPO.ya(x); if (y !== null) dice.push(y && y.di ? (casa = true, y.di) : y); else if (!ordenPC(x)) dice.push('«' + x + '» no sé hacerlo en una rutina.'); else await new Promise(z => setTimeout(z, 1500)); } catch (e) { dice.push(e.message); } }
+    const t = dice.filter(Boolean).join(' '); if (t) decir(t, undefined, casa); return '';
   };
   CAMPO.ensenarVoz = async luego => {
     const frases = ['Orión, abre el correo y léeme lo último que ha llegado.', 'Orión, dime qué tengo mañana en el calendario y si va a llover.', 'Orión, busca en la memoria el informe de la semana pasada.'], di = t => new Promise(ok => { el.textContent = t; hablando = true; situar(); const f = () => { hablando = false; situar(); ok(); }; if (aj.habla) VOZ.hablar(t, () => ESCENA.golpe(), f); else setTimeout(f, 1500); });
@@ -941,7 +942,7 @@ if (VOZ.pc) {
   const mesaIdea = () => { const t = document.querySelector('#tarjetas .tarjeta:last-child'); if (t) t.classList.add('idea'); };
   setTimeout(propone, 25000); setInterval(propone, 3e5);
   // la primera vez que se abre por la mañana, cómo viene el día
-  setTimeout(async () => { const h = new Date(), d = h.toDateString(); if (h.getHours() < 5 || h.getHours() > 12 || aj.saludo === d || libre() || !quieto()) return; aj.saludo = d; guardar(localStorage, 'ia_ajustes', aj); try { const r = await CAMPO.orden({ que: 'resumen' }); if (quieto()) decir(r.di); } catch (e) { /* otro día */ } }, 7000);
+  setTimeout(async () => { const h = new Date(), d = h.toDateString(); if (h.getHours() < 5 || h.getHours() > 12 || aj.saludo === d || libre() || !quieto()) return; aj.saludo = d; guardar(localStorage, 'ia_ajustes', aj); try { const r = await CAMPO.orden({ que: 'resumen' }); if (quieto()) decir(r); } catch (e) { /* otro día */ } }, 7000);
   /* Ctrl + Alt + espacio, desde cualquier programa */
   (async () => { let n = 0; for (;;) { try { const r = await (await fetch('/api/tecla?n=' + n)).json(); n = r.n; if (r.va) llamarlo(); if (!r.puesta && r.n < 0) await new Promise(z => setTimeout(z, 3000)); } catch (e) { await new Promise(z => setTimeout(z, 4000)); } } })();
   const llamarlo = () => { VOZ.abrir(); if (trabajando) return; if (hablando) callar(); ESCENA.golpe(); if (VOZ.abierto()) return abrirVentana(); if (VOZ.oyendo()) { manos = false; return VOZ.acabar(); } manos = true; escuchar(); };
@@ -954,9 +955,9 @@ if (VOZ.pc) {
     if (moviles.length && !atendiendo) { atendiendo = true; while (moviles.length) await CAMPO.orden({ que: 'responder', texto: await movil(moviles.shift()).catch(e => e.message) }).catch(() => {}); atendiendo = false; }
     if (trabajando || hablando || VOZ.oyendo() || permisoDe) return;
     const k = libre() ? cola.findIndex(x => !x.web && !/^(En la carpeta|En el BOE|Ha cambiado|Ya sale|He guardado|No he podido)/.test(x.texto || '')) : 0; if (k < 0 || !cola[k]) return;      // estando libre, lo que vigila espera
-    const a = cola.splice(k, 1)[0]; let t;
-    if (a.accion === 'resumen') t = (await CAMPO.orden({ que: 'resumen' }).catch(e => ({ di: e.message }))).di; else t = (a.tarde ? 'Se te ha pasado, era ' + a.tarde + ': ' : a.web || /^(En la carpeta|Ha cambiado|Ya sale|He guardado|No he podido)/.test(a.texto) ? '' : 'Recuerda: ') + a.texto.replace(/\.$/, '') + '.';
-    brindis(t); decir(t); CAMPO.orden({ que: 'responder', texto: t }).catch(() => {});
+    const a = cola.splice(k, 1)[0]; let t, r = {};
+    if (a.accion === 'resumen') t = (r = await CAMPO.orden({ que: 'resumen' }).catch(e => ({ di: e.message }))).di; else t = (a.tarde ? 'Se te ha pasado, era ' + a.tarde + ': ' : a.web || /^(En la carpeta|Ha cambiado|Ya sale|He guardado|No he podido)/.test(a.texto) ? '' : 'Recuerda: ') + a.texto.replace(/\.$/, '') + '.';
+    brindis(t); decir(t, undefined, r.casa); CAMPO.orden({ que: 'responder', texto: r.fuera || t }).catch(() => {});
     if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Orión', { body: t });
   };
   setInterval(torre, 4000); setTimeout(torre, 1500);

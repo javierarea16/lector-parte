@@ -57,12 +57,13 @@ try:
     import tecla
     import voz_pc
     import wiki
+    import web_unica
     import ya
 except BaseException:
     arranque.fallo()
     raise
 
-VERSION = "3.5.2"
+VERSION = "3.6"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -101,6 +102,7 @@ av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
 fuera = conectores.Conectores(CARPETA, av, mia=mia)
 bole = boletines.Boletines(RAIZ / "Datos" / "boletines", mem, av, lambda: equipo.conocida("Downloads"))
 fuera.mas = bole.para_resumen
+fuera.unir_web(web_unica.direccion(BASE))
 enciclopedia = wiki.Wiki(RAIZ / "Datos" / "wiki.json", RAIZ)
 copias = copia.Copia(RAIZ)
 
@@ -301,12 +303,18 @@ def orden_campo(d):
         if t("carpeta"):
             return av.vigilar("", carpeta=pc.carpeta_de(t("carpeta")))
         return av.vigilar(t("donde"), t("si"))
+    if que == "conectar" and t("cual") == "web":
+        return fuera.entrar_web(t("usuario"), str(d.get("clave") or "")[:200])
+    if que == "preguntar_web":
+        return fuera.preguntar_web(t("frase"))
     if que == "conectar":
         return fuera.poner(t("cual"), t("valor"))
     if que == "desconectar":
         return fuera.quitar(t("cual"))
-    if que in ("agenda", "tiempo"):
-        return {"di": getattr(fuera, "decir_" + que)(t("frase"))}
+    if que == "agenda":
+        return fuera.con_web(fuera.decir_agenda(t("frase")), que, t("frase"))
+    if que == "tiempo":
+        return {"di": fuera.decir_tiempo(t("frase"))}
     if que == "horas":
         return fuera.horas()
     if que == "contactos":
@@ -336,7 +344,7 @@ def orden_campo(d):
     if que == "oficiales":
         return fuera.oficiales(t("cual"))
     if que == "resumen":
-        return {"di": fuera.resumen()}
+        return fuera.con_web(fuera.resumen(), que)
     if que == "notion":
         return fuera.notion(mem)
     if que == "responder":

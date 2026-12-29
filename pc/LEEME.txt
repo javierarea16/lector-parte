@@ -57,6 +57,14 @@ AVISOS Y VIGILANCIAS
 - "buenos días" cuenta el tiempo, el calendario, los avisos y los titulares. En Avisos puedes pedir que lo haga solo cada mañana.
 - Solo avisa con Orión abierto. Al abrirlo te dice lo que se haya pasado.
 
+LA WEB DE LA UNIDAD
+- En Ajustes, Conexiones, "La web de la unidad": entra con tu usuario y tu contraseña de la web. Orión solo lee, nunca cambia nada en ella.
+- "¿qué servicio tengo mañana?", "¿cuándo tengo servicio?", "¿quién está de puerta el viernes?", "¿qué tiene Pérez esta semana?".
+- "¿cuánto debo en la cantina?", "¿qué vehículos fallan?", "¿qué vehículos tienen que pasar la ITV?", "¿qué me caduca?", "¿cuántos AP me quedan?", "¿cuándo es el próximo festivo?".
+- Ves lo mismo que te deja ver tu usuario en la web. "buenos días" también cuenta lo tuyo.
+- Contesta Orión en este PC, sin ninguna IA. Lo que sale de la web no va a las IA de internet ni a Telegram.
+- La contraseña no se guarda. El pase de entrada y los últimos datos quedan en este PC, cifrados por Windows, y se borran al desconectar. Sin internet te dice lo último que vio y de cuándo es.
+
 EL DIARIO
 - "¿qué hiciste ayer?", "¿qué has hecho hoy?". Apunta las tareas en el ordenador, los documentos que guarda y los archivos que mueve.
 - "hazlo como el martes" o "abre el Excel de los kilómetros como la última vez" repite una tarea con los pasos de entonces. Antes te la enseña.

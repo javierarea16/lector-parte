@@ -20,6 +20,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import avisos
+import web_unica
 from equipo import Error, llano, nombre_valido
 
 TIEMPO = {0: "despejado", 1: "casi despejado", 2: "con algunas nubes", 3: "nublado", 45: "con niebla", 48: "con niebla helada", 51: "con llovizna", 53: "con llovizna", 55: "con llovizna fuerte", 56: "con llovizna helada",
@@ -68,12 +69,27 @@ class Conectores:
     def __init__(self, carpeta, av, bajar=avisos.bajar, pedir=_json, mia=None):
         self.mia = mia                                       # la agenda de este PC (agenda.py)
         self.f, self.av, self.bajar, self.pedir = carpeta / "conexiones.dat", av, bajar, pedir
+        self.web = None                                      # la web de la unidad: unir_web
         self.mas, self.ultimo, self.viejo = None, carpeta / "ultimo.json", {}      # frases de más para el resumen; lo último que se trajo, para cuando no hay internet
         self.cerrojo, self.visto, self.llegan, self.codigo, self.fallo, self.hilo = threading.RLock(), {}, [], "", "", None
         try:
             self.d = json.loads(_dpapi(self.f.read_bytes(), False))
         except (OSError, ValueError):
             self.d = {}
+
+    def unir_web(self, url):
+        """La web de la unidad. El pase va con las demás claves; lo que se trae, aparte y también cifrado."""
+        self.web = web_unica.WebUnica(url, self.pedir, self.f.with_name("web.dat"), _dpapi)
+        self.web.token = (self.d.get("web") or {}).get("pase", "")
+        self.web.calentar()
+
+    def entrar_web(self, usuario, clave):
+        v = self.web.entrar(usuario, clave)
+        with self.cerrojo:
+            self.d["web"] = v
+            self._salva()
+        self.web.calentar()
+        return self.estado()
 
     def _salva(self):
         self.f.parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +100,7 @@ class Conectores:
     def estado(self):
         """Nunca devuelve una clave a la página: solo si está puesta."""
         t = self.d.get("telegram") or {}
-        return {"calendario": bool(self.d.get("calendario")), "tiempo": (self.d.get("tiempo") or {}).get("nombre", ""), "noticias": self.d.get("noticias", ""), "notion": bool(self.d.get("notion")),
+        return {"calendario": bool(self.d.get("calendario")), "tiempo": (self.d.get("tiempo") or {}).get("nombre", ""), "noticias": self.d.get("noticias", ""), "notion": bool(self.d.get("notion")), "web": (self.d.get("web") or {}).get("nombre", ""),
                 "telegram": {"bot": t.get("bot", ""), "unido": bool(t.get("chat")), "codigo": self.codigo if t and not t.get("chat") else "", "fallo": self.fallo}}
 
     def poner(self, que, valor):
@@ -125,6 +141,8 @@ class Conectores:
         return self.estado()
 
     def quitar(self, que):
+        if que == "web" and self.web:
+            self.web.salir()
         with self.cerrojo:
             self.d.pop(que, None)
             self.visto.clear()
@@ -225,6 +243,15 @@ class Conectores:
 
     def decir_agenda(self, frase):
         """«qué tengo mañana», «esta semana», «el viernes» → lo que se dice en voz alta."""
+        desde, dias, cual = self.dias(frase)
+        x = self.agenda(desde, dias)
+        if not x:
+            return cual + " no tienes nada en el calendario."
+        return cual + (" tienes una cosa: " if len(x) == 1 else " tienes %d cosas: " % len(x)) + "; ".join(self._cita(e, dias > 1) for e in x[:12]) + "."
+
+    @staticmethod
+    def dias(frase):
+        """→ desde, cuántos días, cómo se dice."""
         l, hoy = llano(frase), dt.date.today()
         desde, dias, cual = hoy, 1, "Hoy"
         if "pasado manana" in l:
@@ -240,10 +267,7 @@ class Conectores:
         elif m := re.search(r"\b(" + "|".join(avisos.DIAS) + r")\b", l):
             i = avisos.DIAS.index(m[1])
             desde, cual = hoy + dt.timedelta(days=(i - hoy.weekday()) % 7), "El " + avisos.DICHOS[i]
-        x = self.agenda(desde, dias)
-        if not x:
-            return cual + " no tienes nada en el calendario."
-        return cual + (" tienes una cosa: " if len(x) == 1 else " tienes %d cosas: " % len(x)) + "; ".join(self._cita(e, dias > 1) for e in x[:12]) + "."
+        return desde, dias, cual
 
     @staticmethod
     def _cita(e, con_dia):
@@ -386,6 +410,23 @@ class Conectores:
         except Exception:
             pass
         return " ".join(x for x in t if x)
+
+    def con_web(self, di, que, frase=""):
+        """Lo de la agenda o el resumen con lo de la web. «fuera» es lo que puede salir de este PC: sin lo de la web."""
+        x = ""
+        if self.web and self.web.token:
+            try:
+                x = self.web.para_resumen() if que == "resumen" else self.web.mio(*self.dias(frase)[:2])
+            except (Error, ValueError, KeyError, TypeError, IndexError):
+                pass                                         # la web ha cambiado o no contesta: lo demás se dice igual
+        return {"di": di + " " + x, "fuera": di, "casa": True} if x else {"di": di}
+
+    def preguntar_web(self, frase):
+        try:
+            r = self.web.contestar(frase) if self.web else None
+        except (ValueError, KeyError, TypeError, IndexError):
+            raise Error("Tu web ha contestado algo que no entiendo.") from None
+        return {**r, "casa": True} if r else {}
 
     # ------------------------------------------------------------ Notion
     def notion(self, mem):

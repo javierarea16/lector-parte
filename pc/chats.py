@@ -76,7 +76,7 @@ class Chats:
 
     def guarda(self, i, mensajes, titulo="", carpeta="", privado=False):
         """Añade lo nuevo a un tema; sin id, lo crea."""
-        limpio = [{"q": m["q"], "t": str(m.get("t", ""))[:60000], "h": float(m.get("h") or time.time()), **({"doc": str(m["doc"])[:200000]} if m.get("doc") else {})}
+        limpio = [{"q": m["q"], "t": str(m.get("t", ""))[:60000], "h": float(m.get("h") or time.time()), **({"doc": str(m["doc"])[:200000]} if m.get("doc") else {}), **({"casa": True} if m.get("casa") else {})}
                   for m in mensajes if m.get("q") in ("tu", "el", "doc")][:200]
         if i and i in self.temas:
             x = self._lee(i)

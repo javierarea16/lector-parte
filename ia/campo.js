@@ -57,6 +57,14 @@ async function volver() {
 api.pintarVersion = d => { d.dataset.version = ''; return version('estado').then(verVersion); };
 api.mirarVersion = async () => { try { const v = await version(Date.now() - (+localStorage.orion_mirada || 0) > 72e6 ? 'buscar' : 'estado'); if (!v.fase) localStorage.orion_mirada = v.nueva ? 0 : Date.now(); verVersion(v); } catch (e) { /* sin internet se mira otro día */ } };
 /** [frase sin tildes ni signos, qué hacer]. Lo que devuelven es lo que se dice. */
+/** Lo que sale de la web de la unidad lleva «casa»: se dice y se enseña aquí, pero ni pasa a la IA de internet ni al móvil. «fuera» es lo mismo sin eso. */
+const deCasa = r => r.casa ? r : r.di;
+/** Preguntas sobre la web de la unidad (servicios, cantina, vehículos, caducidades). La frase la entiende pc/web_unica.py; null si no iba de eso. */
+async function preguntarWeb(real) {
+  const r = await api.orden({ que: 'preguntar_web', frase: real }); if (!r.di) return null;
+  if (r.lista && r.lista.length) api.lista(r.titulo, r.lista); return r;
+}
+const PREGUNTA = /^(?:y )?(?:(?:dime|ensename|mira|sabes|me dices|a ver) )?(?:a |en |de |hasta )?(?:que|quien|quienes|cuando|cuant[oa]s?|cual|cuales|como|donde|tengo|tenemos|estoy|estamos|debo|hay|esta|quedan?|me (?:toca|quedan?|caduca)|(?:el |los |las |la |mis? )?(?:proxim[oa]s?|servicios?|guardias?|cantina|saldo|vehiculos|caducidades|festivos?|eventos|lista de ordenanza|ordenanza|itv|ap|dias libres))\b/;
 const YA = [
   [re('(sube|baja)(?:le)?(?: un poco)?' + EL + ' (?:volumen|sonido)'), async m => { await ya(m[1]); return m[1] === 'sube' ? 'Más alto.' : 'Más bajo.'; }],
   [re('(?:pon|sube|baja|deja)' + EL + ' (?:volumen|sonido)(?: al| a| a la| en)* ' + NUM + '(?: por ciento)?'), async m => { await ya('volumen', cuanto(m[1])); return 'Volumen al ' + cuanto(m[1]) + '.'; }],
@@ -73,14 +81,14 @@ const YA = [
   [/^(?:como (?:esta|va)|revisa|haz una revision|que tal (?:esta|va))(?: de| del| el| mi)* (?:pc|ordenador|equipo)$/, estadoPC],
   [/^(?:que (?:me )?ocupa (?:mas )?(?:sitio|espacio).*|(?:ensename |busca )?(?:los )?archivos (?:mas )?grandes)$/, async () => { const l = (await ya('grandes')).grandes; if (!l.length) return 'No veo archivos grandes en Descargas, Escritorio, Documentos ni Vídeos.'; api.lista('Lo que más ocupa', l.map(x => [x.nombre, x.gb + ' GB · ' + x.donde])); return 'Lo que más ocupa es ' + l[0].nombre + ', con ' + String(l[0].gb).replace('.', ',') + ' gigas. Yo no borro nada: míralo tú.'; }],
   [/^(?:limpia el (?:pc|ordenador|disco)|libera (?:espacio|sitio)|haz sitio(?: en el disco)?)$/, async () => { await ya('limpieza'); return 'Te abro la limpieza de Windows, que es la segura. Tú eliges qué quitar.'; }],
-  [re('(?:que (?:tengo|hay)|tengo algo|que me toca|mi agenda|agenda|calendario|mira (?:el|mi) calendario|que (?:citas|reuniones) tengo)(?: en (?:el|mi) calendario)?(?: (?:para |de )?(' + DIA + '))?(?: en (?:el|mi) calendario)?'), async m => (await api.orden({ que: 'agenda', frase: m[1] || 'hoy' })).di],
+  [re('(?:que (?:tengo|hay)|tengo algo|que me toca|mi agenda|agenda|calendario|mira (?:el|mi) calendario|que (?:citas|reuniones) tengo)(?: en (?:el|mi) calendario)?(?: (?:para |de )?(' + DIA + '))?(?: en (?:el|mi) calendario)?'), async m => deCasa(await api.orden({ que: 'agenda', frase: m[1] || 'hoy' }))],
   [re('(?:que tiempo (?:hace|hara|va a hacer|hay)|como (?:esta|estara) el tiempo|el tiempo|va a llover|llueve|llovera|hace frio|que temperatura (?:hace|hay|hara))(?: (?:para |de )?' + DIA + ')?'), async m => (await api.orden({ que: 'tiempo', frase: m[0] })).di],
   [/^(?:(?:que |dime |leeme |ponme |ensename |hay )?(?:las |los )?(?:noticias|titulares|novedades|notas de prensa)(?: hay)?(?: nuevas)?|que (?:hay|cuenta|dice)(?: de nuevo)?) (?:del?|en|sobre)?(?: ?el| ?la)? ?(?:ministerio de )?(defensa|ejercito(?: de tierra)?|isfas)(?: hoy)?$/, async m => {
     const r = await api.orden({ que: 'oficiales', cual: m[1].split(' ')[0] }), l = r.lista; api.lista('Noticias de ' + r.de.replace(/^el /, ''), l.map(x => [x.titulo, x.dicho]));
     return 'Lo último que publica ' + r.de + (l[0].dicho ? ' es del ' + l[0].dicho : '') + ': ' + l[0].titulo.replace(/\.$/, '') + '.' + (r.nota ? ' ' + r.nota : '');
   }],
   [/^(?:noticias|titulares|las noticias|que noticias hay|dime las noticias|leeme las noticias|ponme las noticias)(?: de hoy)?$/, async () => { const r = await api.orden({ que: 'noticias' }), l = r.titulares; api.lista('Titulares', l.map(x => [x, ''])); return l.slice(0, 3).join('. ') + '.' + (r.nota ? ' ' + r.nota : ''); }],
-  [/^(?:buenos dias|(?:dame |hazme )?(?:el )?resumen (?:de la manana|del dia|de hoy)|ponme al dia)$/, async () => (await api.orden({ que: 'resumen' })).di],
+  [/^(?:buenos dias|(?:dame |hazme )?(?:el )?resumen (?:de la manana|del dia|de hoy)|ponme al dia)$/, async () => deCasa(await api.orden({ que: 'resumen' }))],
   [/^(?:mis |ver |que |ensename (?:los |mis )?|abre (?:la )?)?(?:avisos|recordatorios|torre)(?: tengo| hay)?$/, () => { api.abrir(); return ''; }],
   [/^(?:que (?:has hecho|hiciste|hicimos)|(?:ensename|abre|cuentame|ver)(?: el| tu)? diario|(?:el )?diario)(?: tu)?(?: (.+))?$/, async m => { const r = await api.orden({ que: 'diario', frase: m[1] || (/diario/.test(m[0]) ? 'todo' : 'hoy') }); if (r.lista.length > 1) api.lista('Lo que he hecho', r.lista); return r.di; }],
   [/^(?:borra|olvida|vacia)(?: el| tu)? diario$/, async () => { await api.orden({ que: 'borrar_diario' }); return 'Diario borrado.'; }],
@@ -132,7 +140,7 @@ YA.push(
 );
 api.antes = l => YA.unshift(...l);
 /** Para pulsar y no tener que adivinar qué se le puede pedir. */
-const EJEMPLOS = [['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Redacta un oficio para pedir material de pintura', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']],
+const EJEMPLOS = [['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Redacta un oficio para pedir material de pintura', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']], ['La web de la unidad (conéctala en Ajustes)', ['¿Qué servicio tengo mañana?', '¿Quién está de servicio hoy?', '¿Cuánto debo en la cantina?', '¿Qué vehículos fallan?', '¿Qué me caduca?']],
   ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias', 'Noticias de Defensa']], ['Boletines y saber', ['¿Qué hay hoy en el BOE?', 'Avísame si en el BOE sale policía militar', 'Busca ayudas de vivienda en el BOE', 'Investiga qué ayudas hay para cambiar las ventanas de casa', '¿Qué funciona sin internet?', 'Haz una copia de seguridad']],
   ['En el PC', ['Abre YouTube', 'Busca recetas de lentejas en internet', 'Pon el volumen al 30', '¿Cómo está el ordenador?', 'Vigila la carpeta Descargas', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
   ['Quién piensa', ['Usa Gemini', 'Alterna entre las tres', 'Trabaja sin internet', 'Aprende mi voz']]];
@@ -142,10 +150,11 @@ api.pintarEjemplos = function (d, mandarla) {
 };
 const llano = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:«»"]/g, '').replace(/\s+/g, ' ').trim();
 /** → una promesa con lo que hay que decir ('' si nada), o null si la frase no es de estas. */
-api.ya = function (t) {
+api.ya = function (t, movil) {
   if (!pc) return null;
   const real = t.replace(/[¿?¡!]/g, '').replace(/^(?:oye |hola )?(?:ori[oó]n),? /i, '').replace(/[.,\s]+$/, '').replace(/,? por favor$/i, '').trim(), l = llano(real);
   for (const [r, f] of YA) { const m = r.exec(l); if (m) { const x = f(m, real); if (x !== null) return Promise.resolve(x); } }
+  if (!movil && l.length < 130 && PREGUNTA.test(l)) return preguntarWeb(real);
   return null;
 };
 /* ---------- pantallas ---------- */
@@ -169,6 +178,7 @@ api.pintarTorre = async function (d, aviso) {
   d.querySelector('#rm').onchange = res; d.querySelector('#rh').onchange = () => { if (d.querySelector('#rm').checked) res(); };
 };
 const CON = [
+  ['web', 'La web de la unidad', '', 'Con tu usuario y tu contraseña de la web. Solo leo, nunca cambio nada. Pregúntame «¿qué servicio tengo mañana?», «¿quién está de puerta el viernes?», «¿cuánto debo en la cantina?» o «¿qué vehículos fallan?». Contesto yo en este PC: los nombres no van a ninguna IA de internet ni al móvil. La contraseña no la guardo.'],
   ['calendario', 'Calendario', 'Dirección secreta en formato iCal', 'En Google Calendar, desde el ordenador: Ajustes, tu calendario, «Integrar el calendario», y copia la «Dirección secreta en formato iCal». Solo lo leo. No se manda a ninguna IA.'],
   ['tiempo', 'El tiempo', 'Tu ciudad', 'Lo da Open-Meteo. Solo le llega dónde está esa ciudad.'],
   ['noticias', 'Noticias', 'Dirección RSS del periódico', 'Sin poner nada uso la portada de El Mundo. Vale cualquier periódico que tenga RSS.'],
@@ -178,15 +188,16 @@ const CON = [
 /** Apartado de Ajustes: conexiones y la voz de la persona. */
 api.pintarConexiones = async function (d, aviso) {
   const e = await api.orden({ que: 'estado' }), c = e.conexiones, tg = c.telegram; if (!d.isConnected) return;
-  const puesto = { calendario: c.calendario && 'Conectado', tiempo: c.tiempo, noticias: c.noticias, notion: c.notion && 'Conectado', telegram: tg.bot && (tg.unido ? 'Unido a @' + tg.bot : 'Falta unir tu móvil: abre @' + tg.bot + ' en Telegram y mándale este número: ' + tg.codigo) + (tg.fallo ? '. ' + tg.fallo : '') };
+  const puesto = { web: c.web, calendario: c.calendario && 'Conectado', tiempo: c.tiempo, noticias: c.noticias, notion: c.notion && 'Conectado', telegram: tg.bot && (tg.unido ? 'Unido a @' + tg.bot : 'Falta unir tu móvil: abre @' + tg.bot + ' en Telegram y mándale este número: ' + tg.codigo) + (tg.fallo ? '. ' + tg.fallo : '') };
   d.innerHTML = '<section class="bloque"><p class="et">Conexiones</p>' + CON.map(x => '<details data-con="' + x[0] + '"' + (x[0] === 'telegram' && tg.codigo ? ' open' : '') + '><summary><b>' + x[1] + '</b>' + (puesto[x[0]] ? ': ' + esc(x[0] === 'telegram' && tg.codigo ? 'falta un paso' : puesto[x[0]]) : '') + '</summary><p class="nota">' + x[3] + '</p>' +
-      (puesto[x[0]] ? '<p>' + esc(puesto[x[0]]) + '</p><div class="acciones">' + (x[0] === 'notion' ? '<button class="b azul" data-trae>Copiar las páginas</button>' : '') + (x[0] === 'telegram' && tg.codigo ? '<button class="b azul" data-mira>Ya lo he mandado</button>' : '') + '<button class="b sec" data-des>Desconectar</button></div>' : '<form class="mem-b" style="margin:10px 0"><input class="cj" autocomplete="off" spellcheck="false"' + (/Clave|secreta/.test(x[2]) ? ' type="password"' : '') + ' aria-label="' + x[2] + '" placeholder="' + x[2] + '"><button class="b azul">Conectar</button></form>') + '</details>').join('') +
+      (puesto[x[0]] ? '<p>' + esc(puesto[x[0]]) + '</p><div class="acciones">' + (x[0] === 'notion' ? '<button class="b azul" data-trae>Copiar las páginas</button>' : '') + (x[0] === 'telegram' && tg.codigo ? '<button class="b azul" data-mira>Ya lo he mandado</button>' : '') + '<button class="b sec" data-des>Desconectar</button></div>' : x[0] === 'web' ? '<form style="margin:10px 0"><input class="cj" name="usuario" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Usuario de la web" placeholder="Usuario"><input class="cj" name="clave" type="password" autocomplete="off" aria-label="Contraseña de la web" placeholder="Contraseña" style="margin:8px 0"><button class="b azul">Conectar</button></form>' : '<form class="mem-b" style="margin:10px 0"><input class="cj" autocomplete="off" spellcheck="false"' + (/Clave|secreta/.test(x[2]) ? ' type="password"' : '') + ' aria-label="' + x[2] + '" placeholder="' + x[2] + '"><button class="b azul">Conectar</button></form>') + '</details>').join('') +
     '<details><summary><b>Google Drive, OneDrive o Dropbox</b></summary><p class="nota">Instala su programa oficial en este PC. Crea una carpeta normal de Windows con tus archivos: añádela aquí debajo, en «Carpetas que puede usar», y los busco y los leo como los demás.</p></details></section>' +
     '<section class="bloque"><p class="et">Tu voz</p><p style="margin:0">' + (e.voz ? 'La conozco. Con «Escuchar siempre» encendido, solo te hago caso a ti.' : 'Todavía no la conozco: con «Escuchar siempre» encendido hago caso a cualquiera que diga mi nombre.') + '</p><p class="nota">Guardo un resumen de tu voz, no el sonido, y no sale de este PC. Filtra a otros, pero no es una contraseña: una grabación podría engañarme.</p><div class="acciones"><button class="b azul" data-voz>' + (e.voz ? 'Enseñármela otra vez' : 'Enseñarme tu voz') + '</button>' + (e.voz ? '<button class="b sec" data-olvida>Olvidarla</button>' : '') + '</div></section>';
   const otra = () => api.pintarConexiones(d, aviso), prueba = (b, f) => { b.disabled = true; return f().then(t => { if (t) aviso(t); return otra(); }).catch(x => { b.disabled = false; aviso(x.message, true); }); };
   d.querySelectorAll('[data-con]').forEach(x => {
     const k = x.dataset.con, f = x.querySelector('form'), q = x.querySelector('[data-des]'), n = x.querySelector('[data-trae]'), m = x.querySelector('[data-mira]');
-    if (f) f.onsubmit = z => { z.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) prueba(f.querySelector('button'), async () => { await api.orden({ que: 'conectar', cual: k, valor: v }); return k === 'telegram' ? '' : 'Conectado.'; }); };
+    if (f && k === 'web') f.onsubmit = z => { z.preventDefault(); const u = f.usuario.value.trim(), c = f.clave.value; if (u && c) prueba(f.querySelector('button'), async () => { await api.orden({ que: 'conectar', cual: k, usuario: u, clave: c }); f.clave.value = ''; return 'Conectada.'; }); };
+    else if (f) f.onsubmit = z => { z.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) prueba(f.querySelector('button'), async () => { await api.orden({ que: 'conectar', cual: k, valor: v }); return k === 'telegram' ? '' : 'Conectado.'; }); };
     if (q) q.onclick = () => prueba(q, async () => { await api.orden({ que: 'desconectar', cual: k }); return 'Desconectado.'; });
     if (n) n.onclick = () => prueba(n, async () => 'Páginas copiadas en la memoria: ' + (await api.orden({ que: 'notion' })).paginas + '.'); if (m) m.onclick = otra;
   });
