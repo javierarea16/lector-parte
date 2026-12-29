@@ -26,7 +26,15 @@ with sync_playwright() as p:
     g.press("#orden", "Enter")
     g.select_option("#ia", "local")
     g.click("[data-ia=instalar]")
-    g.wait_for_selector("text=Instalada: Qwen3.5 4B", timeout=300000)
+    try:                                                                # 3,4 GB: según el día, la descarga va a 5 o a 40 MB por segundo
+        for i in range(30):
+            g.wait_for_timeout(30000)
+            if g.locator("text=Instalada: Qwen3.5 4B").count():
+                break
+            print("INSTALA:", g.inner_text("#raiz").replace("\n", " ")[-900:] if not i % 4 else "")
+        g.wait_for_selector("text=Instalada: Qwen3.5 4B", timeout=5000)
+    finally:
+        g.screenshot(path="ajustes_local.png")
     g.screenshot(path="ajustes_local.png")
     # la memoria: dos archivos inventados en una carpeta privada y una pregunta que solo se contesta con ellos
     g.evaluate("""async () => {
