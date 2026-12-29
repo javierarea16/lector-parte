@@ -58,7 +58,8 @@ def _json(url, datos=None, cabeceras=None, plazo=20):
 
 
 class Conectores:
-    def __init__(self, carpeta, av, bajar=avisos.bajar, pedir=_json):
+    def __init__(self, carpeta, av, bajar=avisos.bajar, pedir=_json, mia=None):
+        self.mia = mia                                       # la agenda de este PC (agenda.py)
         self.f, self.av, self.bajar, self.pedir = carpeta / "conexiones.dat", av, bajar, pedir
         self.cerrojo, self.visto, self.llegan, self.codigo, self.fallo, self.hilo = threading.RLock(), {}, [], "", "", None
         try:
@@ -164,9 +165,14 @@ class Conectores:
         return sorted(out, key=lambda x: (x["dia"], x["orden"]))
 
     def agenda(self, desde, dias=1):
-        if not self.d.get("calendario"):
+        hasta = desde + dt.timedelta(days=dias - 1)
+        l = self.mia.eventos(desde, hasta) if self.mia else []
+        if self.d.get("calendario"):
+            vistos = {(llano(x["que"]), x["dia"]) for x in l}
+            l += [x for x in self._agenda(self.d["calendario"], desde, hasta) if (llano(x["que"]), x["dia"]) not in vistos]
+        elif not self.mia:
             raise Error("Todavía no tengo tu calendario. Se conecta en Ajustes.")
-        return self._agenda(self.d["calendario"], desde, desde + dt.timedelta(days=dias - 1))
+        return sorted(l, key=lambda x: (x["dia"], x["orden"]))
 
     def decir_agenda(self, frase):
         """«qué tengo mañana», «esta semana», «el viernes» → lo que se dice en voz alta."""
@@ -180,6 +186,8 @@ class Conectores:
             desde, dias, cual = hoy + dt.timedelta(days=7 - hoy.weekday()), 7, "La semana que viene"
         elif "semana" in l:
             dias, cual = 7 - hoy.weekday(), "Esta semana"
+        elif "proximos dias" in l or "plazos" in l:
+            dias, cual = 14, "En los próximos quince días"
         elif m := re.search(r"\b(" + "|".join(avisos.DIAS) + r")\b", l):
             i = avisos.DIAS.index(m[1])
             desde, cual = hoy + dt.timedelta(days=(i - hoy.weekday()) % 7), "El " + avisos.DICHOS[i]
@@ -194,13 +202,31 @@ class Conectores:
         return ("el " + avisos.DICHOS[d.weekday()] + ", " if con_dia else "") + (("a la " if e["hora"].startswith("1:") else "a las ") + e["hora"] + ", " if e["hora"] else "todo el día, ") + e["que"] + (" en " + e["donde"].split(",")[0] if e["donde"] else "")
 
     # ------------------------------------------------------------ tiempo
-    def decir_tiempo(self, frase=""):
+    def _tiempo(self):
         s = self.d.get("tiempo")
         if not s:
             raise Error("No sé dónde estás. Dime tu ciudad en Ajustes.")
         u = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({"latitude": s["lat"], "longitude": s["lon"], "current": "temperature_2m,weather_code", "timezone": "auto", "forecast_days": 7,
+                                                                                "hourly": "temperature_2m,precipitation_probability,weather_code",
                                                                                 "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"})
-        d, l = self._guardado("tiempo", lambda: self._red(u)), llano(frase)
+        return s, self._guardado("tiempo", lambda: self._red(u))
+
+    def horas(self, n=9):
+        """Las próximas horas, para el dibujo pequeño de la pantalla: [{hora, t, ll, cod}], y si va a llover."""
+        s, d = self._tiempo()
+        h, ahora = d["hourly"], d["current"].get("time") or dt.datetime.now().strftime("%Y-%m-%dT%H:%M")
+        i = next((k for k, x in enumerate(h["time"]) if x[:13] >= ahora[:13]), 0)
+        l = [{"hora": int(h["time"][k][11:13]), "t": round(h["temperature_2m"][k]), "ll": h["precipitation_probability"][k] or 0, "cod": h["weather_code"][k] or 0} for k in range(i, min(i + n, len(h["time"])))]
+        # un código de lluvia con poca probabilidad no es noticia; a partir del 40 %, sí
+        moja = next((x for x in l if x["ll"] >= 40), None)
+        luz = lambda x: "a la una" if x["hora"] % 24 == 1 else "a las %d" % x["hora"]
+        nieva = moja and 71 <= moja["cod"] <= 77
+        di = ("%s ahora, un %d %%" % ("Nieve" if nieva else "Lluvia", moja["ll"]) if moja is l[0] else "%s %s, un %d %%" % ("Nieve" if nieva else "Lluvia", luz(moja), moja["ll"])) if moja else "Sin lluvia en %d horas" % len(l)
+        return {"sitio": s["nombre"], "ahora": round(d["current"]["temperature_2m"]), "cod": d["current"]["weather_code"], "es": TIEMPO.get(d["current"]["weather_code"], "variable"), "horas": l, "di": di}
+
+    def decir_tiempo(self, frase=""):
+        s, d = self._tiempo()
+        l = llano(frase)
         i, cual = 0, "hoy"
         if "pasado manana" in l:
             i, cual = 2, "pasado mañana"
@@ -242,11 +268,17 @@ class Conectores:
                 t.append(self.decir_tiempo())
             except (Error, KeyError, IndexError, TypeError):
                 t.append("No he podido mirar el tiempo.")
-        if self.d.get("calendario"):
+        if self.d.get("calendario") or self.mia:
             try:
                 t.append(self.decir_agenda("hoy"))
+                l = [x for x in self.mia.eventos(a.date() + dt.timedelta(days=1), a.date() + dt.timedelta(days=7)) if x["plazo"]] if self.mia else []
+                if l:
+                    t.append("Esta semana vence%s: " % ("n" if len(l) > 1 else "") + "; ".join("el " + avisos.DICHOS[dt.date.fromisoformat(x["dia"]).weekday()] + ", " + x["que"][7:] for x in l[:5]) + ".")
             except Error:
                 t.append("No he podido mirar el calendario.")
+        l = [x for x in self.mia.abiertos() if not x.get("espero")] if self.mia else []
+        if l:
+            t.append("Tienes %s sin contestar: " % ("una cosa" if len(l) == 1 else "%d cosas" % len(l)) + "; ".join((x["quien"] + ", " if x["quien"] else "") + x["que"] for x in l[:4]) + (", y más" if len(l) > 4 else "") + ".")
         fin = a.replace(hour=23, minute=59, second=59).timestamp()
         r = [x for x in self.av.estado()["avisos"] if x["cuando"] <= fin and not x.get("accion")]
         if r:

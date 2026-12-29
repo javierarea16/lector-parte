@@ -93,6 +93,28 @@ def _atar(p):
     return j
 
 
+class Cortado(Exception):
+    """La página ya no quiere el resto: cerrar la conexión para también al motor."""
+
+
+def _en_directo(f, va):
+    t, piensa, fin, n = "", "", "", 0
+    for l in f:
+        if not l.startswith(b"data:") or b"[DONE]" in l:
+            continue
+        j = json.loads(l[5:])
+        c = (j.get("choices") or [{}])[0]
+        d = c.get("delta") or {}
+        fin = c.get("finish_reason") or fin
+        piensa += d.get("reasoning_content") or ""
+        if d.get("content"):
+            t += d["content"]
+            if len(t) - n >= 12:
+                n = len(t)
+                va(t)
+    return {"choices": [{"finish_reason": fin, "message": {"content": t, "reasoning_content": piensa}}]}
+
+
 class Local:
     def __init__(self, carpeta, motor):
         self.base, self.motor, self.elegido = Path(carpeta), Path(motor), ""
@@ -279,14 +301,34 @@ class Local:
                 finally:
                     self.cerrojo.release()
 
-    def pedir(self, sistema, texto, en_json=False, imagen="", nivel=0):
-        """nivel: 0 contesta sin pensar; 1 piensa un poco, si hay gráfica; 2 piensa a fondo, o un poco si no la hay."""
+    def _recorta(self, sistema, texto, imagen):
+        """Lo que no cabe no se puede mandar: se quita de en medio, que la orden va al final. Antes fallaba entero."""
+        cabe = CONTEXTO.get(self.modelo, 12288) - 3000 - 1400 - (1400 if imagen else 0)
+        if len(sistema) + len(texto) < cabe * 2:             # ni en el peor caso se pasa
+            return texto
+
+        def cuenta(t):
+            with abrir(urllib.request.Request(self.url + "/tokenize", json.dumps({"content": t}).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + self.clave}), timeout=60) as f:
+                return len(json.load(f)["tokens"])
+        try:
+            n, s = cuenta(texto), cuenta(sistema)
+        except (OSError, ValueError, KeyError):
+            n, s = len(texto) // 3, len(sistema) // 3
+        if n + s <= cabe:
+            return texto
+        quedan = int(len(texto) * max(.05, (cabe - s) / n) * .95)
+        fin = min(5000, quedan // 2)
+        return texto[:quedan - fin] + "\n\n(Aquí falta un trozo: el texto es más largo de lo que puedes leer. Si la respuesta depende de lo que falta, dilo.)\n\n" + texto[-fin:]
+
+    def pedir(self, sistema, texto, en_json=False, imagen="", nivel=0, va=None):
+        """va(texto hasta ahora): para ir enseñándolo según sale. nivel: 0 contesta sin pensar; 1 piensa un poco, si hay gráfica; 2 piensa a fondo, o un poco si no la hay."""
         if not self.lista:
             raise Error("La IA de este PC no está instalada.")
         with self.cerrojo:
             self.uso = time.monotonic() + QUIETA
             try:
                 self._arranca()
+                texto = self._recorta(sistema, texto, bool(imagen))
                 partes = ([{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}}] if imagen else []) + [{"type": "text", "text": texto}]
                 d = {"messages": [{"role": "system", "content": sistema}, {"role": "user", "content": partes}], "max_tokens": 3000, "temperature": .3, "top_p": .9}
                 piensa = (PENSAR if self.pc["vram"] >= 3.5 else PENSAR_LENTO)[min(2, max(0, int(nivel)))]
@@ -294,11 +336,19 @@ class Local:
                     d.update(chat_template_kwargs={"enable_thinking": True}, thinking_budget_tokens=piensa, max_tokens=3000 + piensa, temperature=.6, top_p=.95)
                 if en_json:
                     d["response_format"] = {"type": "json_object"}
-                r = json.load(abrir(urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(d).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + self.clave}), timeout=1200))
+                if va:
+                    d["stream"] = True
+                with abrir(urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(d).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + self.clave}), timeout=1200) as f:
+                    if va and "event-stream" in (f.headers.get("Content-Type") or ""):
+                        r = _en_directo(f, va)
+                    else:
+                        r = json.load(f)
             except urllib.error.HTTPError as e:
                 if b"context" in e.read():
                     raise Error("Es demasiado texto para la IA de este PC. Usa una de internet o dale menos material.")
                 raise Error("La IA de este PC ha fallado. Prueba otra vez.")
+            except Cortado:
+                raise
             except (OSError, ValueError):
                 self.parar()
                 raise Error("La IA de este PC se ha parado. Prueba otra vez.")

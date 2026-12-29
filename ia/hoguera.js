@@ -157,7 +157,7 @@ function paisaje(g, w, h, fuego) {
     else { g.strokeStyle = fuego ? tono(tinte, .75, luz * .75) : 'rgba(26,34,44,.95)'; g.lineWidth = z * .8; for (let k = -2; k < 3; k++) { g.beginPath(); g.moveTo(x + k * z, y); g.quadraticCurveTo(x + k * z * 1.6, y - z * 5, x + k * z * 3.1, y - z * (8 - Math.abs(k) * 1.7)); g.stroke(); } }
   }
   if (campo) {                                                       // sombras largas, huyendo del fuego
-    if (fuego) { g.globalCompositeOperation = 'destination-out'; for (const [d, an] of campo.tiendas.map(d => [d, .50]).concat(['mesa', 'cofre', 'yunque'].map(k => [campo[k], .30]))) { const dx = d.x - cx, dy = d.y - sy + al * .02, e = 1.45; g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath(); g.moveTo(d.x - an * d.s, d.y); g.lineTo(d.x + an * d.s, d.y); g.lineTo(cx + dx * e + an * d.s * 1.3, sy + dy * e + d.s * .10); g.lineTo(cx + dx * e - an * d.s * 1.3, sy + dy * e + d.s * .10); g.fill(); } g.globalCompositeOperation = 'source-over'; }
+    if (fuego) { g.globalCompositeOperation = 'destination-out'; for (const [d, an] of campo.tiendas.map(d => [d, .50]).concat(['mesa', 'cofre', 'yunque'].filter(k => campo[k]).map(k => [campo[k], .30]))) { const dx = d.x - cx, dy = d.y - sy + al * .02, e = 1.45; g.fillStyle = 'rgba(0,0,0,.62)'; g.beginPath(); g.moveTo(d.x - an * d.s, d.y); g.lineTo(d.x + an * d.s, d.y); g.lineTo(cx + dx * e + an * d.s * 1.3, sy + dy * e + d.s * .10); g.lineTo(cx + dx * e - an * d.s * 1.3, sy + dy * e + d.s * .10); g.fill(); } g.globalCompositeOperation = 'source-over'; }
     campo.tiendas.map((d, i) => [d, i]).sort((p, q) => p[0].y - q[0].y).forEach(([d, i]) => tienda(g, d, cols[i]));
   }
   if (!fuego && w > al * 3.2) for (const [x, k, n] of [[-.01, 1.65, 1], [.075, 1.18, 2], [1.01, 1.72, 3], [.93, 1.22, 4]]) { g.fillStyle = '#04050a'; pino(g, x * w, h * .99, Math.min(h * .98, al * k * 1.25), n * 100); }
@@ -222,7 +222,7 @@ const PUESTO = {
 function pintaCampo(g, t, dt) {
   if (!campo) return; campo.tiendas.forEach((d, i) => { luces[i] = mz(luces[i], quien[i] && modo !== 'error' ? 1 : 0, Math.min(1, dt * 4)); vidaTienda(g, d, cols[i], luces[i], t); });
   const dentro = Object.entries(oficio);
-  for (const k of Object.keys(PUESTO)) { const q = dentro.find(x => x[1] === k); enSitio(g, campo[k], () => PUESTO[k](g, !!q && crias[q[0]].v >= 1, t)); }
+  for (const k of Object.keys(PUESTO)) if (campo[k]) { const q = dentro.find(x => x[1] === k); enSitio(g, campo[k], () => PUESTO[k](g, !!q && crias[q[0]].v >= 1, t)); }
 }
 const luces = [0, 0, 0, 0];
 let N, I, hecho = '', colHecho = null, cuandoHecho = 0;               // las dos capas quietas y con qué se pintaron

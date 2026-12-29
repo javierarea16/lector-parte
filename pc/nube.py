@@ -43,8 +43,12 @@ def entorno():
 
 
 class Nube:
-    def __init__(self):
-        self.vacia, self.sabe, self.cerrojo = None, {}, threading.Lock()
+    def __init__(self, fichero=None):
+        self.vacia, self.sabe, self.cerrojo, self.gasto, self.fichero = None, {}, threading.Lock(), {}, fichero
+        try:
+            self.gasto = json.loads(fichero.read_text("utf-8")) if fichero else {}
+        except (OSError, ValueError):
+            pass
 
     def _exe(self, cual):
         c = CUALES[cual]
@@ -124,7 +128,58 @@ class Nube:
             self._corre([exe, *CUALES[cual]["salir"]], plazo=60)
         return self.estado()
 
-    def pedir(self, cual, sistema, texto, nivel=1, imagen=""):
+    def limites(self):
+        """Lo gastado de cada plan, dicho por sus programas oficiales: {'claude': {'ventanas': [{que, usado %, vuelve}], 'cuando': …}, …}.
+        El de ChatGPT se puede preguntar sin gastar; el de Claude llega con cada respuesta suya."""
+        exe = self._exe("chatgpt") if self.sabe.get("chatgpt", {}).get("lista") else ""
+        if exe and time.time() - self.gasto.get("chatgpt", {}).get("mirado", 0) > 240:
+            self.gasto["chatgpt"] = {**self.gasto.get("chatgpt", {}), "mirado": time.time()}
+            try:
+                self._apunta("chatgpt", self._codex(exe))
+            except (OSError, ValueError, KeyError, TypeError, Error):
+                pass
+        return {k: v for k, v in self.gasto.items() if v.get("ventanas") and self.sabe.get(k, {}).get("lista")}
+
+    def _apunta(self, cual, ventanas):
+        if ventanas:
+            self.gasto[cual] = {"ventanas": ventanas, "cuando": time.time(), "mirado": time.time()}
+            if self.fichero:
+                try:
+                    self.fichero.parent.mkdir(parents=True, exist_ok=True)
+                    self.fichero.write_text(json.dumps(self.gasto), "utf-8")
+                except OSError:
+                    pass
+
+    def _codex(self, exe):
+        """Pregunta el uso a «codex app-server», que habla por la entrada y la salida, una línea por mensaje."""
+        p = subprocess.Popen([exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self._sitio(), env=entorno(), creationflags=OCULTO)
+        reloj = threading.Timer(20, p.kill)
+        reloj.start()
+        try:
+            def di(d):
+                p.stdin.write(json.dumps(d).encode() + b"\n")
+                p.stdin.flush()
+            di({"method": "initialize", "id": 1, "params": {"clientInfo": {"name": "orion", "title": "Orion", "version": "3"}}})
+            for l in p.stdout:
+                try:
+                    j = json.loads(l)
+                except ValueError:
+                    continue
+                if j.get("id") == 1:
+                    if "result" not in j:
+                        return []
+                    di({"method": "initialized", "params": {}})
+                    di({"method": "account/rateLimits/read", "id": 2})
+                elif j.get("id") == 2:
+                    r = (j.get("result") or {}).get("rateLimits") or {}
+                    return [{"que": _ventana((v.get("windowDurationMins") or 0) * 60), "usado": round(v["usedPercent"]), "vuelve": v.get("resetsAt") or 0} for v in (r.get("primary"), r.get("secondary")) if v]
+            return []
+        finally:
+            reloj.cancel()
+            p.kill()
+            p.wait()
+
+    def pedir(self, cual, sistema, texto, nivel=1, imagen="", va=None):
         c = CUALES.get(cual)
         if not c:
             raise Error("No conozco esa IA.")
@@ -134,7 +189,7 @@ class Nube:
         todo = "INSTRUCCIONES\n%s\n\n%s" % (sistema, texto)
         try:
             with self.cerrojo:
-                r = (self._claude if cual == "claude" else self._chatgpt)(exe, todo, n, imagen)
+                r = self._claude(exe, todo, n, imagen, va) if cual == "claude" else self._chatgpt(exe, todo, n, imagen)
         except Error as e:
             raise Error("%s: %s" % (c["nombre"], e), e.limite)
         except OSError:
@@ -143,26 +198,55 @@ class Nube:
             raise Error("%s no ha contestado nada. Pídelo de otra forma." % c["nombre"])
         return r.strip()
 
-    def _claude(self, exe, todo, n, imagen):
+    def _claude(self, exe, todo, n, imagen, va=None):
         modelo, esfuerzo = CLAUDE[n]
-        args = [exe, "-p", "--tools", "", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", modelo, "--effort", esfuerzo, "--system-prompt", AVISO]
+        args = [exe, "-p", "--tools", "", "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", modelo, "--effort", esfuerzo, "--system-prompt", AVISO, "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
         if imagen:
-            args += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+            args += ["--input-format", "stream-json"]
             todo = json.dumps({"type": "user", "message": {"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": imagen}}, {"type": "text", "text": todo}]}}) + "\n"
-        else:
-            args += ["--output-format", "json"]
-        cod, s, e = self._corre(args, todo, PLAZO[n])
-        for l in reversed(s.splitlines()):
+        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self._sitio(), env=entorno(), creationflags=OCULTO)
+        tarde, malo, van, raras, visto = [], [], "", [], 0
+        reloj = threading.Timer(PLAZO[n], lambda: (tarde.append(1), _mata(p)))
+        reloj.start()
+        lee = threading.Thread(target=lambda: malo.append(p.stderr.read()), daemon=True)
+        lee.start()
+        try:
             try:
-                j = json.loads(l)
-            except ValueError:
-                continue
-            if isinstance(j, dict) and "result" in j:
-                if j.get("is_error"):
-                    raise fallo(str(j["result"]))
-                return str(j["result"])
-        raise fallo(e or s)
+                p.stdin.write(todo.encode("utf-8"))
+                p.stdin.close()
+            except OSError:
+                pass                                         # ha salido antes de leer: el motivo está en lo que escribe
+            for b in p.stdout:
+                l = b.decode("utf-8", "replace")
+                try:
+                    j = json.loads(l)
+                except ValueError:
+                    raras.append(l)
+                    continue
+                if not isinstance(j, dict):
+                    continue
+                if j.get("type") == "rate_limit_event":
+                    self._apunta("claude", _ventanas_claude(j.get("rate_limit_info") or {}))
+                elif j.get("type") == "stream_event" and va:
+                    d = (j.get("event") or {}).get("delta") or {}
+                    if d.get("type") == "text_delta":
+                        van += d.get("text") or ""
+                        if len(van) - visto >= 12:
+                            visto = len(van)
+                            va(van)
+                elif "result" in j:
+                    if j.get("is_error"):
+                        raise fallo(str(j["result"]))
+                    return str(j["result"])
+            lee.join(5)
+            if tarde:
+                raise Error("ha tardado demasiado.", True)
+            raise fallo((malo[0].decode("utf-8", "replace") if malo else "") or "".join(raras))
+        finally:
+            reloj.cancel()
+            _mata(p)
+            p.wait()
 
     def _chatgpt(self, exe, todo, n, imagen):
         d = tempfile.mkdtemp(prefix="orion-ia-")
@@ -180,6 +264,32 @@ class Nube:
             return Path(sale).read_text(encoding="utf-8")
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+
+def _mata(p):
+    if p.poll() is not None:
+        return
+    if WIN:
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, creationflags=OCULTO)
+    else:
+        p.kill()
+
+
+def _ventana(s):
+    return "" if not s else "%d horas" % round(s / 3600) if s < 86400 else "la semana" if 6 * 86400 <= s <= 8 * 86400 else "%d días" % round(s / 86400)
+
+
+def _ventanas_claude(r):
+    """El uso puede venir de 0 a 1. Si un día cambia de forma, no se enseña nada en vez de enseñar algo falso."""
+    out, w = [], r.get("unifiedWindows") or {}
+    if not w and r.get("rateLimitType") and r.get("utilization") is not None:
+        w = {r["rateLimitType"]: r}
+    for k, nombre in (("five_hour", "5 horas"), ("seven_day", "la semana")):
+        v = w.get(k) or {}
+        u = v.get("utilization")
+        if isinstance(u, (int, float)) and 0 <= u <= 1.5:
+            out.append({"que": nombre, "usado": min(100, round(u * 100)), "vuelve": v.get("resetsAt") or 0})
+    return out
 
 
 def fallo(t):

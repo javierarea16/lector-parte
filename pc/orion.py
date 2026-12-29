@@ -10,6 +10,7 @@ este PC (ia_local.py) no envía nada.
     Orion.exe --poner carpeta n     pone esta versión en esa carpeta cuando se cierre el proceso n (actualizar.py)
     Orion.exe --seguir              se acaba de actualizar: usa la ventana que ya está abierta
 """
+import datetime
 import json
 import os
 import re
@@ -33,6 +34,7 @@ if len(sys.argv) == 4 and sys.argv[1] == "--poner":        # antes de cargar lo 
         ctypes.windll.user32.MessageBoxW(None, _t, "Orión", 0x10)
     os._exit(1 if _t else 0)
 
+import agenda
 import avisos
 import conectores
 import equipo
@@ -44,10 +46,11 @@ import nube
 import reglas
 import salud
 import sitio
+import tecla
 import voz_pc
 import ya
 
-VERSION = "3.1"
+VERSION = "3.2"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -67,10 +70,11 @@ sitio.traer_ia(CARPETA / "ia", RAIZ / "IA")
 local = ia_local.Local(RAIZ / "IA", BASE / "motor")
 significado = sentido.Sentido(RAIZ / "IA", BASE / "motor")
 mem = memoria.Memoria(RAIZ / "Memoria", RAIZ / "Datos" / "memoria.db", sentido=significado)
-nubes = nube.Nube()
+nubes = nube.Nube(RAIZ / "Datos" / "consumo.json")
+mia = agenda.Agenda(RAIZ / "Datos" / "agenda.json")
 hechos = diario.Diario(RAIZ / "Datos" / "diario.jsonl")
 av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
-fuera = conectores.Conectores(CARPETA, av)
+fuera = conectores.Conectores(CARPETA, av, mia=mia)
 
 
 def soltar():
@@ -130,7 +134,7 @@ def orden_pc(d):
         if que in ("quitar_carpeta", "quitar_programa"):
             pc.quitar(que[7:], n)
             return pc.estado()
-        if que in ("buscar", "programa"):
+        if que in ("buscar", "buscar_dentro", "programa"):
             return getattr(pc, que)(valor)
         if que in ("abrir", "leer"):
             return getattr(pc, que)(n)
@@ -143,6 +147,10 @@ def orden_pc(d):
             return r
         if que == "deshacer":
             return pc.deshacer()
+        if que == "guardar_excel":
+            r = pc.guardar_excel(str(d.get("nombre", "")), valor, str(d.get("en") or ""))
+            hechos.apuntar("documento", "Guardar la tabla %s en %s" % (r["nombre"], r["donde"]))
+            return r
         if que == "guardar":
             r = pc.guardar(str(d.get("nombre", "")), valor, str(d.get("en") or ""))
             hechos.apuntar("documento", "Guardar el documento %s en %s" % (r["nombre"], r["donde"]))
@@ -215,11 +223,11 @@ def orden_memoria(d):
     return mem.estado()
 
 
-def orden_ia(d):
+def orden_ia(d, va=None):
     """La IA que corre en este PC."""
     que = str(d.get("que", ""))
     if que == "pedir":
-        return {"texto": local.pedir(str(d.get("sistema", "")), str(d.get("texto", "")), bool(d.get("json")), str(d.get("imagen") or ""), int(d.get("nivel") or 0))}
+        return {"texto": local.pedir(str(d.get("sistema", "")), str(d.get("texto", "")), bool(d.get("json")), str(d.get("imagen") or ""), int(d.get("nivel") or 0), va)}
     if que == "elegir":
         return local.elegir(str(d.get("modelo", "")))
     if que in ("estado", "instalar", "cortar", "quitar"):
@@ -251,6 +259,11 @@ def orden_campo(d):
         return hechos.borrar()
     if que == "avisar":
         return av.poner(t("frase"), "resumen" if d.get("resumen") else "")
+    if que == "avisar_en":
+        c = datetime.datetime.fromtimestamp(float(d.get("cuando") or 0))
+        if c <= datetime.datetime.now():
+            raise equipo.Error("Esa hora ya ha pasado.")
+        return av._mete(t("texto").strip()[:300] or "Es la hora", c)
     if que == "hora_resumen":
         return av.resumen(t("hora"))
     if que == "quitar":
@@ -265,6 +278,30 @@ def orden_campo(d):
         return fuera.quitar(t("cual"))
     if que in ("agenda", "tiempo"):
         return {"di": getattr(fuera, "decir_" + que)(t("frase"))}
+    if que == "horas":
+        return fuera.horas()
+    if que == "contactos":
+        return {"contactos": mia.contactos()}
+    if que == "contacto":
+        return mia.guardar_contacto(dict(d.get("contacto") or {}))
+    if que == "quien":
+        return {"contactos": [{**c, "historial": [x["dia"] + ": " + x["que"] for x in mia.historial(c["nombre"])]} for c in mia.quien(t("frase"))]}
+    if que == "evento":
+        return mia.poner(dict(d.get("evento") or {}))
+    if que == "eventos":
+        return {"eventos": fuera.agenda(datetime.date.today(), min(60, max(1, int(d.get("dias") or 14))))}
+    if que == "olvidar":
+        return mia.quitar(t("id"))
+    if que == "asunto":
+        return mia.asunto(dict(d.get("asunto") or {}))
+    if que == "asuntos":
+        return {"asuntos": mia.abiertos()}
+    if que == "hecho_asunto":
+        return mia.hecho(t("id"), d.get("si", True) is not False)
+    if que == "historial":
+        return {"asuntos": mia.historial(t("nombre"))}
+    if que == "iniciativa":
+        return mia.iniciativa(solo_urge=d.get("urge") is True)
     if que == "noticias":
         return {"titulares": fuera.titulares(6)}
     if que == "resumen":
@@ -279,15 +316,17 @@ def orden_campo(d):
     raise equipo.Error("No sé hacer eso.")
 
 
-def orden_nube(d):
+def orden_nube(d, va=None):
     """Claude y ChatGPT, con la cuenta de la persona."""
     que, cual = str(d.get("que", "")), str(d.get("cual", ""))
+    if que == "limites":
+        return nubes.limites()
     if que == "estado":
         return nubes.estado(bool(d.get("nuevo", True)))
     if cual not in nube.CUALES:
         raise nube.Error("No conozco esa IA.")
     if que == "pedir":
-        return {"texto": nubes.pedir(cual, str(d.get("sistema", "")), str(d.get("texto", "")), int(d.get("nivel") or 0), str(d.get("imagen") or ""))}
+        return {"texto": nubes.pedir(cual, str(d.get("sistema", "")), str(d.get("texto", "")), int(d.get("nivel") or 0), str(d.get("imagen") or ""), va)}
     if que in ("conectar", "salir"):
         return getattr(nubes, que)(cual)
     raise nube.Error("No sé hacer eso.")
@@ -303,9 +342,10 @@ def nuevo_oido(siempre=False, aprende=False):
     return clave
 
 
-def oir(clave, sonido, fin):
+def oir(clave, sonido, fin, charla=True, nombre=""):
     with cerrojo:
         f = oidos[clave]
+    f.charla, f.nombre = charla, nombre
     r = f.oir(sonido, fin)
     if r["fin"]:
         with cerrojo:
@@ -346,6 +386,34 @@ class Servidor(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def directo(self, f, d):
+        """La respuesta de una IA según la escribe: una línea por trozo, {"t": lo de ahora}, y al final {"texto": todo} o {"error": …}."""
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        van = [0]
+
+        def di(x):
+            try:
+                self.wfile.write(json.dumps(x, ensure_ascii=False).encode("utf-8") + b"\n")
+                self.wfile.flush()
+            except OSError:                                  # la página ha dejado de escuchar
+                raise ia_local.Cortado()
+
+        def va(t):
+            di({"t": t[van[0]:]})
+            van[0] = len(t)
+        try:
+            di(f(d, va))
+        except ia_local.Cortado:
+            pass
+        except (equipo.Error, ia_local.Error, nube.Error) as e:
+            di({"error": str(e), "limite": getattr(e, "limite", False)})
+        except Exception as e:
+            di({"error": "La IA ha fallado (%s)." % type(e).__name__})
+
     def list_directory(self, path):
         self.send_error(404)
 
@@ -361,6 +429,8 @@ class Servidor(SimpleHTTPRequestHandler):
         if ruta == "/api/vivo":
             ultimo_aviso = time.monotonic()
             self.json({"orion": VERSION})
+        elif ruta == "/api/tecla":                           # espera a que se pulse la tecla de llamar, desde cualquier programa
+            self.json(tecla.espera(int(parse_qs(urlsplit(self.path).query).get("n", ["0"])[0] or 0)))
         elif ruta.startswith(CARPETAS_WEB) and ".." not in ruta and "%" not in ruta:
             super().do_GET()
         else:
@@ -388,6 +458,8 @@ class Servidor(SimpleHTTPRequestHandler):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
+                    if u.path in ("/api/ia", "/api/nube") and (d := json.loads(sonido)).get("que") == "pedir" and d.get("va"):
+                        return self.directo(orden_ia if u.path == "/api/ia" else orden_nube, d)
                     return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo}[u.path](json.loads(sonido)))
                 except (equipo.Error, actualizar.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
                     return self.json({"error": str(e), "limite": getattr(e, "limite", False)}, 409)
@@ -402,7 +474,8 @@ class Servidor(SimpleHTTPRequestHandler):
             if u.path == "/api/voz/nueva":
                 return self.json({"id": nuevo_oido(u.query == "siempre=1", u.query == "aprende=1")})
             if u.path.startswith("/api/voz/"):
-                return self.json(oir(u.path.rsplit("/", 1)[1], sonido, u.query == "fin=1"))
+                q = parse_qs(u.query)
+                return self.json(oir(u.path.rsplit("/", 1)[1], sonido, "fin" in q, "nombre" not in q, q.get("nombre", [""])[0][:30]))
         except KeyError:
             return self.json({"error": "caducado"}, 410)
         except Exception as e:       # falta el modelo o no carga: la página lo dice y se puede seguir escribiendo
@@ -489,7 +562,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
@@ -533,6 +606,7 @@ def main():
     if servidor:
         av.velar()
         fuera.atender()
+        tecla.velar()
         threading.Thread(target=lambda: MODELO.is_dir() and voz.preparar(), daemon=True).start()   # así la primera frase no espera
         threading.Thread(target=act.limpiar, daemon=True).start()
     ventana = None

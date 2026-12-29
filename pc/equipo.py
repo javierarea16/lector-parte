@@ -5,11 +5,13 @@ Reglas, que se cumplen aquí y no dependen de lo que diga la IA:
   · Nunca se borra ni se pisa un archivo. Mover, copiar y cambiar el nombre se puede deshacer.
   · La página maneja números de resultado, no rutas: no puede pedir un archivo que no haya salido en una búsqueda."""
 import json
+import math
 import os
 import re
 import shutil
 import sys
 import threading
+import time
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -17,7 +19,8 @@ from xml.etree import ElementTree
 
 ABRIBLES = {".txt", ".md", ".csv", ".docx", ".doc", ".odt", ".rtf", ".xlsx", ".xls", ".ods", ".pptx", ".ppt", ".pdf",
             ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".mp3", ".wav", ".mp4"}      # nada que se ejecute
-LEIBLES = {".txt", ".md", ".csv", ".docx", ".xlsx", ".pdf"}
+VACIAS_B = {"los", "las", "del", "una", "uno", "que", "con", "por", "para", "esta", "este", "estaba", "donde", "sobre", "tal", "documento", "documentos", "archivo", "archivos", "papel", "aquel", "aquella"}
+LEIBLES = {".txt", ".md", ".csv", ".docx", ".xlsx", ".pdf", ".eml"}
 MAX_TEXTO, MAX_ARCHIVO, MAX_VISTOS, MAX_LISTA = 60_000, 40_000_000, 60_000, 12
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 X = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -59,7 +62,7 @@ class Equipo:
         self.fichero = Path(carpeta) / "equipo.json"
         self.abrir_con = abrir or (lambda r: os.startfile(r))
         self.cerrojo = threading.RLock()
-        self.vistos, self.hechos = [], []
+        self.vistos, self.hechos, self.leidos = [], [], {}
         try:
             d = json.loads(self.fichero.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -158,6 +161,61 @@ class Equipo:
         d["total"] = len(hallados)
         return d
 
+    def buscar_dentro(self, texto, plazo=7):
+        """«¿Dónde estaba la orden de…?»: mira el nombre y lo de dentro de los Word, Excel, PDF, correos y textos de las carpetas permitidas, los más nuevos primero.
+        Lo ya leído se recuerda mientras el programa está abierto, así que la segunda vez es inmediato."""
+        if not self.carpetas:
+            raise Error("Todavía no me has dado ninguna carpeta. Añádela en Ajustes.")
+        pal = [p[:-2] if len(p) > 6 else p[:-1] if len(p) > 4 else p for p in llano(texto).split() if len(p) > 2 and p not in VACIAS_B]
+        if not pal:
+            raise Error("Dime alguna palabra más de lo que buscas.")
+        l, n = [], 0
+        for c in self.carpetas:
+            for base, dirs, archivos in os.walk(c):
+                dirs[:] = [d for d in dirs if not d.startswith((".", "$"))]
+                n += len(archivos)
+                if n > MAX_VISTOS:
+                    break
+                for a in archivos:
+                    r = Path(base) / a
+                    if r.suffix.lower() in LEIBLES and not a.startswith(("~$", ".")):
+                        try:
+                            e = r.stat()
+                            if e.st_size <= MAX_ARCHIVO:
+                                l.append((e.st_mtime, r))
+                        except OSError:
+                            pass
+        fin, sale, faltan = time.monotonic() + plazo, [], 0
+        for f, r in sorted(l, key=lambda x: x[0], reverse=True):
+            k = (str(r), f)
+            if k not in self.leidos:
+                if time.monotonic() > fin:
+                    faltan += 1
+                    if not any(p in llano(r.name) for p in pal):
+                        continue
+                    t = ""
+                else:
+                    try:
+                        self._dentro(r)
+                        t = {".docx": leer_docx, ".xlsx": leer_xlsx, ".pdf": leer_pdf, ".eml": leer_eml}.get(r.suffix.lower(), leer_txt)(r)[:MAX_TEXTO]
+                    except Exception:
+                        t = ""
+                    self.leidos[k] = t
+                    if len(self.leidos) > 3000:
+                        self.leidos.pop(next(iter(self.leidos)))
+            else:
+                t = self.leidos[k]
+            nombre, dentro = llano(r.name), llano(t)
+            hay = [p for p in pal if p in nombre or p in dentro]
+            if len(hay) >= max(1, math.ceil(len(pal) * .6)):
+                donde = next((x.strip() for x in t.split("\n") if any(p in llano(x) for p in pal)), "")
+                sale.append((len(hay) + .6 * sum(p in nombre for p in pal), f, r, donde[:220]))
+        sale.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        d = self._enseñar([x[2] for x in sale[:MAX_LISTA]])
+        for a, x in zip(d["archivos"], sale):
+            a["linea"] = x[3]
+        return {**d, "total": len(sale), "faltan": faltan}
+
     def abrir(self, n):
         r = self._visto(n)
         if not r.is_dir() and r.suffix.lower() not in ABRIBLES:
@@ -184,7 +242,7 @@ class Equipo:
         if r.stat().st_size > MAX_ARCHIVO:
             raise Error("Ese archivo es demasiado grande.")
         try:
-            t = {".docx": leer_docx, ".xlsx": leer_xlsx, ".pdf": leer_pdf}.get(ext, leer_txt)(r)
+            t = {".docx": leer_docx, ".xlsx": leer_xlsx, ".pdf": leer_pdf, ".eml": leer_eml}.get(ext, leer_txt)(r)
         except Exception:
             raise Error("No he podido leer ese archivo. Puede estar dañado, abierto o tener contraseña.")
         t = re.sub(r"\n{3,}", "\n\n", t).strip()
@@ -272,19 +330,26 @@ class Equipo:
         self.vistos = [antes if v == ahora else v for v in self.vistos]
         return {"nombre": Path(antes).name}
 
-    def guardar(self, titulo, texto, en=""):
+    def guardar_excel(self, titulo, texto, en=""):
+        """Las tablas del documento, cada una en su hoja."""
+        tablas = tablas_md(texto)
+        if not tablas:
+            raise Error("En este documento no hay ninguna tabla. Pídeme que lo ponga en una tabla.")
+        return self.guardar(titulo, tablas, en, ".xlsx")
+
+    def guardar(self, titulo, texto, en="", ext=".docx"):
         """Guarda el documento en Word: en la primera carpeta permitida, o en la que diga la persona (Escritorio, Documentos, Descargas o una suya)."""
         donde = self.carpeta_de(en) if en else None
         if not donde and not self.carpetas:
             raise Error("Todavía no me has dado ninguna carpeta. Añádela en Ajustes.")
         base = nombre_valido(titulo or "Documento de Orión")
         for k in range(1, 100):
-            d = (donde or Path(self.carpetas[0])) / (base + ("" if k == 1 else " (%d)" % k) + ".docx")
+            d = (donde or Path(self.carpetas[0])) / (base + ("" if k == 1 else " (%d)" % k) + ext)
             if not d.exists():
                 break
         if not donde:
             self._dentro(d)
-        escribir_docx(texto, d)
+        (escribir_xlsx if ext == ".xlsx" else escribir_docx)(texto, d)
         if not donde:
             self._enseñar([d.resolve()])
         return {"nombre": d.name, "donde": llano(en) if donde else d.parent.name}
@@ -348,6 +413,63 @@ def leer_txt(r):
         return b.decode("utf-8-sig")
     except UnicodeDecodeError:
         return b.decode("cp1252", "replace")
+
+
+def leer_eml(r):
+    """Un correo guardado: quién, para quién, cuándo, asunto y texto. De los adjuntos, solo el nombre."""
+    import email
+    import email.policy
+    import html
+    with open(r, "rb") as f:
+        m = email.message_from_binary_file(f, policy=email.policy.default)
+    c = m.get_body(("plain", "html"))
+    t = c.get_content() if c else ""
+    if c and c.get_content_type() == "text/html":
+        t = re.sub(r"(?is)<(script|style|head)\b.*?</\1\s*>", " ", t)
+        t = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)<(br|/p|/div|/tr|/li)\b[^>]*>", "\n", t)))
+    a = [x.get_filename() or "sin nombre" for x in m.iter_attachments()]
+    return "\n".join(["%s: %s" % (k, m[h]) for k, h in (("De", "from"), ("Para", "to"), ("Copia", "cc"), ("Fecha", "date"), ("Asunto", "subject")) if m[h]] + (["Adjuntos: " + ", ".join(a)] if a else []) + ["", t.strip()])
+
+
+def tablas_md(texto):
+    """Las tablas de un Markdown → [[fila, …], …], con cada fila como lista de textos."""
+    out, va = [], []
+    for l in texto.split("\n") + [""]:
+        l = l.strip()
+        if l.startswith("|"):
+            if not re.fullmatch(r"[|\s:-]+", l):
+                va.append([c.strip().replace("**", "") for c in l.strip("|").split("|")])
+        elif va:
+            out.append(va)
+            va = []
+    return out
+
+
+def escribir_xlsx(tablas, destino):
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    b = openpyxl.Workbook()
+    b.remove(b.active)
+    for n, t in enumerate(tablas, 1):
+        h = b.create_sheet("Hoja %d" % n)
+        for i, f in enumerate(t, 1):
+            for j, c in enumerate(f, 1):
+                x = h.cell(i, j)
+                # los números, como números, para poder sumarlos; lo demás, siempre como texto: nada que empiece por = se ejecuta
+                m = re.fullmatch(r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?", c)
+                if i > 1 and m and not re.match(r"-?0\d", c) and len(c) < 15:
+                    x.value = float(c.replace(".", "").replace(",", ".")) if m[1] else int(c.replace(".", ""))
+                else:
+                    x.value = c
+                    x.data_type = "s"
+                x.alignment = Alignment(wrap_text=True, vertical="top")
+                if i == 1:
+                    x.font, x.fill = Font(bold=True), PatternFill("solid", fgColor="E8E3DC")
+        for j in range(1, max(map(len, t)) + 1):
+            h.column_dimensions[get_column_letter(j)].width = min(60, max(10, 2 + max((len(f[j - 1]) for f in t if len(f) >= j), default=8)))
+        h.freeze_panes = "A2"
+    b.save(destino)
 
 
 def escribir_docx(texto, destino):

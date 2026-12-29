@@ -6,11 +6,14 @@ api.orden = async function (d) {
   let r; try { r = await fetch('/api/nube', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }); } catch (e) { throw new Error('El programa no responde. Ciérralo y ábrelo otra vez.'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || 'Esa IA ha fallado.'), { limite: !!j.limite });
-  if (j.claude) api.estado = j;
+  if (j.claude && 'instalado' in j.claude) api.estado = j;
   return j;
 };
 api.lista = cual => !!(api.estado[cual] && api.estado[cual].lista);
-api.pedir = async (cual, sistema, texto, nivel, imagen) => (IAS.turno && IAS.turno(cual), await api.orden({ que: 'pedir', cual, sistema, texto, nivel, imagen: imagen || '' })).texto;
+api.pedir = async (cual, sistema, texto, nivel, imagen, va) => {
+  if (IAS.turno) IAS.turno(cual); const d = { que: 'pedir', cual, sistema, texto, nivel, imagen: imagen || '' };
+  return va ? LOCAL.directo('/api/nube', d, va, 'Esa IA ha fallado.') : (await api.orden(d)).texto;
+};
 const NOTAS = {
   claude: 'Hace falta Claude Pro o superior. Gasta del mismo límite que cuando lo usas en su web.',
   chatgpt: 'Usa Codex, el programa oficial de OpenAI. Gasta de tu plan; con el gratis, si te deja entrar, el tope es pequeño.'

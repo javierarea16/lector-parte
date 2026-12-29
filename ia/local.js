@@ -9,11 +9,26 @@ api.orden = async function (d) {
   if ('lista' in j) { api.estado = j; api.lista = j.lista; }
   return j;
 };
+/** Una respuesta que llega según se escribe: líneas {"t": trozo} y al final {"texto": todo} o {"error": …}. va(texto hasta ahora) puede devolver false para cortarla. */
+api.directo = async function (url, d, va, caido) {
+  const corte = new AbortController(); let r;
+  try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ va: true }, d)), signal: corte.signal }); } catch (e) { throw new Error('El programa no responde. Ciérralo y ábrelo otra vez.'); }
+  if (!/ndjson/.test(r.headers.get('content-type') || '')) { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || caido), { limite: !!j.limite }); return j.texto; }
+  const l = r.body.getReader(), dec = new TextDecoder(); let resto = '', t = '';
+  for (;;) {
+    let x; try { x = await l.read(); } catch (e) { throw new Error(caido); } if (x.done) throw new Error(caido);
+    resto += dec.decode(x.value, { stream: true }); const f = resto.split('\n'); resto = f.pop(); let sale = false;
+    for (const y of f) { if (!y) continue; const j = JSON.parse(y); if (j.error) throw Object.assign(new Error(j.error), { limite: !!j.limite }); if ('texto' in j) return j.texto; if (j.t) { t += j.t; sale = true; } }
+    if (sale && va(t) === false) { corte.abort(); return ''; }
+  }
+};
 /** nivel: 0 contesta enseguida, 1 piensa un poco, 2 piensa a fondo. */
-api.pedir = async function (sistema, texto, json, imagen, nivel) {
+api.pedir = async function (sistema, texto, json, imagen, nivel, va) {
   if (!api.lista) throw new Error('La IA de este PC no está instalada. Se instala en Ajustes.');
   if (IAS.turno) IAS.turno('local');
-  const t = (await api.orden({ que: 'pedir', sistema, texto, json: !!json, imagen: imagen || '', nivel: nivel || 0 })).texto;
+  const d = { que: 'pedir', sistema, texto, json: !!json, imagen: imagen || '', nivel: nivel || 0 }; let corta = false;
+  const t = va ? await api.directo('/api/ia', d, x => { const si = va(x); if (si === false) corta = true; return si; }, 'La IA de este PC se ha parado. Prueba otra vez.') : (await api.orden(d)).texto;
+  if (corta) return '';
   if (!t) throw new Error('La IA de este PC no ha respondido nada. Pídelo de otra forma.');
   return t;
 };

@@ -30,6 +30,7 @@ jobs:
           python pc/prueba_conectores.py
           python pc/prueba_escaneados.py
           python pc/prueba_diario.py
+          python pc/prueba_agenda.py
           python pc/prueba_actualizar.py
         env:
           PYTHONUTF8: "1"

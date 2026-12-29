@@ -56,7 +56,7 @@ async function siempre(frase, atiende, voz, fallo) {
   const mandar = datos => { cola = cola.then(async () => {
     if (!vale()) return;
     if (!id) id = (await pedir('/api/voz/nueva?siempre=1')).id;
-    let r; try { r = await pedir('/api/voz/' + id, datos); } catch (e) { if (e.message !== '410') throw e; id = ''; return; }      // el PC ha estado suspendido
+    let r; try { r = await pedir('/api/voz/' + id + (api.llamado() ? '' : '?nombre=' + encodeURIComponent(api.nombre())), datos); } catch (e) { if (e.message !== '410') throw e; id = ''; return; }      // el PC ha estado suspendido
     if (!vale()) return;
     if (r.habla) { if (!empezo) empezo = Date.now(); voz(); }
     // si conoce la voz de la persona, las demás no cuentan
@@ -121,45 +121,51 @@ function voz() {
   return v.sort((a, b) => p(b) - p(a))[0];
 }
 const decible = t => t.replace(/\[\[([A-Z_]+)_(\d+)\]\]/g, (_, a, n) => a.toLowerCase().replace(/_/g, ' ') + ' ' + n).replace(/^[-*]\s+/gm, '').replace(/[#*|]/g, ' ').replace(/[ \t]+/g, ' ').trim();
-/** Voz del programa de Windows: la frase siguiente se prepara mientras suena la anterior. */
+/** Una boca que va hablando mientras el texto todavía se está escribiendo. di(texto hasta ahora) dice las frases que ya están completas; acaba(texto) el resto, y al terminar llama a fin.
+    En el programa de Windows la frase siguiente se prepara mientras suena la anterior. */
 let sonando = null;
-async function hablarPC(texto, palabra, fin) {
-  callar();
-  const mio = turno, frases = decible(texto).match(/[^.!?:\n]+[.!?:]*/g) || [];
-  const pedirla = async t => { const r = await fetch('/api/voz/decir', { method: 'POST', body: JSON.stringify({ texto: t.trim(), mujer: api.mujer }) }); if (!r.ok) throw new Error(r.status); return URL.createObjectURL(await r.blob()); };
-  let sig = frases.length ? pedirla(frases[0]) : null; if (sig) sig.catch(() => {});
-  try {
-    for (let i = 0; i < frases.length; i++) {
-      const url = await sig; if (mio !== turno) return URL.revokeObjectURL(url);
-      if (i + 1 < frases.length) { sig = pedirla(frases[i + 1]); sig.catch(() => {}); }
-      const a = sonando = new Audio(url), pulso = setInterval(palabra, 230);
-      try { await new Promise((ok, mal) => { a.onended = a.onpause = ok; a.onerror = mal; a.play().catch(mal); }); } finally { clearInterval(pulso); URL.revokeObjectURL(url); }
-      if (mio !== turno) return;
-    }
-  } catch (e) { /* sin altavoces o sin modelo: se queda escrito */ }
-  if (mio === turno) fin();
+function boca(palabra, fin) {
+  callar(); const mio = turno, cola = []; let pos = 0, cerrada = false, avisa = null, dicho = '', roto = false;
+  const despierta = () => { if (avisa) { avisa(); avisa = null; } };
+  const mete = t => { for (const x of decible(t).match(/[^.!?:\n]+(?:[.!?:]+(?!\s|$)[^.!?:\n]+)*[.!?:]*/g) || []) if (/[\wáéíóúñ]/i.test(x)) cola.push({ t: x.trim() }); despierta(); };
+  const sonido = x => x.url || (x.url = fetch('/api/voz/decir', { method: 'POST', body: JSON.stringify({ texto: x.t, mujer: api.mujer }) }).then(async r => { if (!r.ok) throw new Error(r.status); return URL.createObjectURL(await r.blob()); }));
+  const suena = async i => {
+    const url = await sonido(cola[i]); if (mio !== turno) return URL.revokeObjectURL(url);
+    if (cola[i + 1]) sonido(cola[i + 1]).catch(() => {});
+    const a = sonando = new Audio(url), pulso = setInterval(palabra, 230);
+    try { await new Promise((ok, mal) => { a.onended = a.onpause = ok; a.onerror = mal; a.play().catch(mal); }); } finally { clearInterval(pulso); URL.revokeObjectURL(url); }
+  };
+  const suenaWeb = i => new Promise(ok => {
+    const t = cola[i].t, u = new SpeechSynthesisUtterance(t), v = voz(), tope = setTimeout(ok, 4000 + t.length * 130); u.lang = 'es-ES'; if (v) u.voice = v; u.rate = 1.03;
+    u.onboundary = palabra; u.onend = u.onerror = () => { clearTimeout(tope); ok(); }; window._frase = u; tts.speak(u);   // sin guardarla, Chrome puede perder el aviso de que ha terminado
+  });
+  (async () => {
+    try {
+      for (let i = 0; ; i++) {
+        while (i >= cola.length) { if (cerrada) { if (mio === turno) fin(); return; } await new Promise(ok => { avisa = ok; }); if (mio !== turno) return; }
+        await (PC ? suena : suenaWeb)(i); if (mio !== turno) return;
+      }
+    } catch (e) { roto = true; if (cerrada && mio === turno) fin(); }   // sin altavoces o sin modelo: se queda escrito
+  })();
+  return {
+    di(t) {
+      if (cerrada) return; dicho = t; const r = t.slice(pos); let n = 0;
+      for (const m of r.matchAll(/[.!?…:]+(?=\s)|\n/g)) n = m.index + m[0].length;
+      if (!n && !pos && r.length > 70) { const m = r.slice(0, -1).match(/^[^]{35,}[,;](?=\s)/); if (m) n = m[0].length; }      // una primera frase larga empieza a sonar en la primera coma
+      if (n) { mete(r.slice(0, n)); pos += n; }
+    },
+    /** Si el texto del final no es el que se iba diciendo, se dice solo si no había empezado. */
+    acaba(t) { if (cerrada) return; cerrada = true; if (roto) { if (mio === turno) fin(); return; } if (t.startsWith(dicho.slice(0, pos))) mete(t.slice(pos)); despierta(); },
+    vale: () => mio === turno
+  };
 }
-function hablar(texto, palabra, fin) {
-  if (PC) return hablarPC(texto, palabra, fin);
-  callar();
-  const mio = turno, trozos = decible(texto).match(/[^.!?\n]+[.!?]*/g) || [], v = voz();   // por frases: algunos navegadores cortan los textos largos
-  const listo = () => { if (mio === turno) fin(); };
-  (function otra(i) {
-    if (mio !== turno) return;
-    if (i >= trozos.length) return listo();
-    const u = new SpeechSynthesisUtterance(trozos[i].trim()); u.lang = 'es-ES'; if (v) u.voice = v; u.rate = 1.03;
-    u.onboundary = palabra; let paso = false;
-    const sigue = () => { if (!paso) { paso = true; clearTimeout(tope); otra(i + 1); } };
-    const tope = setTimeout(sigue, 4000 + trozos[i].length * 130);
-    u.onend = u.onerror = sigue; window._frase = u;   // sin guardarla, Chrome puede perder el aviso de que ha terminado
-    tts.speak(u);
-  })(0);
-}
+function hablar(texto, palabra, fin) { boca(palabra, fin).acaba(texto); }
 function callar() { turno++; if (sonando) { sonando.pause(); sonando = null; } if (tts) tts.cancel(); }
 /** iPhone solo deja hablar después de un toque: se llama al tocar. */
 let abierta = false;
 function abrir() { if (!abierta && tts) { abierta = true; tts.speak(new SpeechSynthesisUtterance('')); } }
 if (tts) tts.getVoices();
-const api = { mujer: false, pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, aprender, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
+/* llamado(): ya se está hablando con él. Si no, el programa solo mira si dicen su nombre, que gasta mucho menos. */
+const api = { mujer: false, llamado: () => true, nombre: () => 'Orión', pc: PC, puedeOir: !!Oido, puedeHablar: PC || !!tts, boca, sinVoz: () => !PC && !!tts && tts.getVoices().length > 0 && !voz(), oir, dejar, acabar, aprender, oyendo: () => !!rec, hablar, callar, abrir, siempre, apagar, llamada, abierto: () => !!abierto };
 return api;
 })();

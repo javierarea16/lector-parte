@@ -27,19 +27,25 @@ if (aj.serie !== 4) { if (aj.ia === PRIMERA) aj.modelo = IAS[PRIMERA].modelos[0]
 const hay = k => IAS[k].puede ? IAS[k].puede(aj.claves) : !!aj.claves[k];
 const conIA = () => LOCAL.lista || (aj.ia !== 'local' && hay(aj.ia)), soloPC = () => aj.ia === 'local' || !hay(aj.ia);
 const quien = () => ({ gemini: 'la IA de Google', claude: 'Claude', chatgpt: 'ChatGPT', todas: 'las IA de internet' })[aj.ia] || 'la IA de este PC';
+/** Lo que sale a internet va sin los datos privados que se reconocen; al volver, cada marca vuelve a ser su dato. Quien lo usa no se entera. */
+const tapada = f => async (sis, txt, json, im, nivel, va) => {
+  txt = TAPAR.limpiar(txt); sis = sis.replace(/(Cosas que la persona te ha pedido recordar:\n)((?:- .*\n?)+)/, (m, a, b) => a + TAPAR.limpiar(b));
+  return TAPAR.poner(await f(sis, txt, json, im, nivel, va && (t => va(TAPAR.poner(t.replace(/\[{1,2}[^\]]*\]?$/, ''), json)))), json);
+};
 /** Toda pregunta a la IA pasa por aquí. Si el trabajo lleva algo de una carpeta privada (S.privado), solo puede contestar la de este PC. */
-const pedirIA = (sis, txt, json, im, nivel) => S.privado ? LOCAL.pedir(sis, txt, json, im, nivel) : IAS[aj.ia].pedir(aj.ia === 'todas' ? aj.claves : aj.claves[aj.ia], aj.modelo, sis, txt, json, im, false, nivel);
+const pedirIA = (...a) => soloPC() || S.privado ? LOCAL.pedir(...a) : aInternet(...a);
+const aInternet = tapada((sis, txt, json, im, nivel, va) => IAS[aj.ia].pedir(aj.ia === 'todas' ? aj.claves : aj.claves[aj.ia], aj.modelo, sis, txt, json, im, false, nivel, va));
 const sinIA = () => decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : aj.ia === 'gemini' ? 'Para eso necesito conectarme a una IA. Pega aquí la clave.' : 'Para eso necesito conectarme a una IA. Conéctala aquí abajo.', () => {});
 if (!IAS[aj.ia].modelos.some(m => m[0] === aj.modelo)) aj.modelo = IAS[aj.ia].modelos[0][0];
-const VACIO = { paso: 1, enc: null, res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false, privado: false, fuentes: [] };
+const VACIO = { paso: 1, enc: null, adj: [], res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false, privado: false, fuentes: [] };
+const APARTE = ['archivos', 'memoria', 'torre', 'lista', 'ejemplos', 'guia', 'pendientes'];
 let vista = '';                                      // en el paso 1: '' esfera, 'leer' cámara, 'pegar' texto
 let S = Object.assign({}, VACIO, leer(sessionStorage, 'ia_encargo', {}));
 let parar = null, turno = 0;
 let pasoPrevio = 1;                                  // en Ajustes S.paso vale 0; al recargar se vuelve a este
-const salvar = () => guardar(sessionStorage, 'ia_encargo', Object.assign({}, S, { paso: S.paso || pasoPrevio }));
+const salvar = () => guardar(sessionStorage, 'ia_encargo', Object.assign({}, S, { paso: S.paso || pasoPrevio, adj: S.adj.map(a => Object.assign({}, a, { img: '' })) }));
 const ir = p => { document.querySelectorAll('.brindis').forEach(x => x.remove()); S.paso = p; salvar(); pintar(); scrollTo(0, 0); };
 
-const trato = () => VOZ.pc && aj.trato !== false;            // él es el dios de sus demonios
 function brindis(t, mal) {
   document.querySelectorAll('.brindis').forEach(x => x.remove());
   const d = document.createElement('div'); d.className = 'brindis' + (mal ? ' mal' : ''); d.setAttribute('role', 'status'); d.textContent = t;
@@ -79,13 +85,13 @@ function recibir(d) {
     texto: docs.length > 1 ? docs.map((x, i) => (x.n || 'Documento ' + (i + 1)).toUpperCase() + '\n' + x.x.trim()).join('\n\n') : docs.map(x => x.x.trim()).join('') });
 }
 function empezar(enc) {
-  S = Object.assign({}, VACIO, { paso: 2, enc }); vista = ''; yo.textContent = ''; ir(2);
-  decir('Tengo el encargo' + (enc.titulo ? ': ' + enc.titulo.replace(/\.$/, '') : '') + '. Léelo y, si no lleva datos reales, me pongo con ello.', () => {});
+  S = Object.assign({}, VACIO, { paso: 2, enc, ok: true }); vista = ''; yo.textContent = ''; pintarAdj(); ir(2);
+  decir('Tengo el encargo' + (enc.titulo ? ': ' + enc.titulo.replace(/\.$/, '') : '') + '. ¿Me pongo con ello?');
 }
 async function pegado(t) {
   t = t.trim(); if (!t) return brindis('Pega primero el texto.', true);
   const L = QR.juntar(t.toUpperCase(), {});
-  if (!L) return empezar({ id: '', titulo: '', tipo: 'INFORME', pide: '', texto: t });
+  if (!L) { ver(''); return adjuntar([textoPegado(t)]); }
   const faltan = Array.from({ length: L.n }, (_, i) => i + 1).filter(i => !L.t[i]);
   if (faltan.length) return brindis('Falta leer: ' + faltan.join(', ') + ' de ' + L.n + '.', true);
   try { recibir(await QR.decodificar(L)); } catch (e) { brindis('Los códigos no se han leído bien. Vuelve a leerlos.', true); }
@@ -121,7 +127,7 @@ function marco(html, titulo, atras) {
   const n = ['Leer', 'Revisar', 'Resultado', 'Devolver'];
   document.body.classList.add('panel');
   raiz.innerHTML = '<main class="cuerpo"><header class="cab"><div style="flex:1"><h1>' + titulo + '</h1></div></header>' +
-    (S.paso && !['archivos', 'manejar', 'cuenta', 'memoria', 'torre', 'lista', 'ejemplos'].includes(vista) ? '<ol class="pasos">' + n.map((x, i) => '<li class="' + (i + 1 < S.paso ? 'hecho' : i + 1 === S.paso ? 'on' : '') + '"' + (i + 1 === S.paso ? ' aria-current="step"' : '') + '>' + x + '</li>').join('') + '</ol>' : '') +
+    (S.enc && S.enc.id && S.paso > 1 ? '<ol class="pasos">' + n.map((x, i) => '<li class="' + (i + 1 < S.paso ? 'hecho' : i + 1 === S.paso ? 'on' : '') + '"' + (i + 1 === S.paso ? ' aria-current="step"' : '') + '>' + x + '</li>').join('') + '</ol>' : '') +
     html + (atras ? '<button class="volver" data-atras>◀ ' + atras[0] + '</button>' : '') + '</main>';
   if (atras) $('[data-atras]').onclick = atras[1];
 }
@@ -131,61 +137,70 @@ function pintar() {
   if (S.paso === 1 && !vista) inicio(); else [null, leerEncargo, revisar, resultado, devolver][S.paso]();
   situar();
 }
-const ver = v => { if (S.enc && ['archivos', 'memoria', 'torre', 'lista', 'ejemplos'].includes(v) && !apartado) apartado = S.paso || pasoPrevio; vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
+const ver = v => { if (S.enc && APARTE.includes(v) && !apartado) apartado = S.paso || pasoPrevio; vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
 
 /* ---------- Orión: lo que dice, lo que oye y lo que hace ---------- */
 const yo = document.getElementById('yo'), el = document.getElementById('el'), sit = document.getElementById('situacion'), caja = document.getElementById('orden'), mic = document.getElementById('mic');
 let apartado = 0;                                    // paso al que se vuelve tras mirar archivos con un encargo abierto
-let antesTrabajaba = false, trabajando = false, hablando = false, manos = false, pendiente = '';
+let antesTrabajaba = false, trabajando = false, hablando = false, manos = false, pasoIA = '', vozHasta = 0;
 function situar(t) {
   const oye = VOZ.oyendo();
-  ESCENA.estado(oye ? 'escucha' : trabajando ? vista === 'manejar' ? 'trabaja' : /memoria|encontrado/.test(t || sit.textContent) ? 'busca' : 'piensa' : hablando ? 'habla' : 'reposo');
-  if (trabajando) ESCENA.paso(t);
-  ESCENA.puesto(!trabajando ? '' : vista === 'manejar' ? 'yunque' : /memoria|encontrado/.test(t || sit.textContent) ? 'cofre' : 'mesa');
+  ESCENA.estado(oye || (llamado() && Date.now() < vozHasta) ? 'escucha' : hablando ? 'habla' : trabajando ? vista === 'manejar' ? 'trabaja' : /memoria|encontrado/.test(t || pasoIA) ? 'busca' : 'piensa' : 'reposo');
+  if (trabajando && t) pasoIA = t; if (trabajando) ESCENA.paso(t);
   if (trabajando !== antesTrabajaba) { if (trabajando) { ESCENA.empieza(); ESCENA.paso(t); } else ESCENA.fin(); antesTrabajaba = trabajando; }
-  sit.textContent = oye || llamado() ? 'Te escucho' : trabajando ? t || sit.textContent || 'Pensando' : VOZ.abierto() && !hablando ? 'Di «' + nombre() + '»' : '';
+  sit.textContent = oye ? 'Te escucho' : llamado() ? 'Te sigo escuchando' : hablando ? '' : trabajando ? t || pasoIA || 'Pensando' : VOZ.abierto() && !hablando ? 'Di «' + nombre() + '»' : '';
   mic.classList.toggle('on', oye); document.getElementById('manda').classList.toggle('parar', trabajando);
   document.getElementById('manda').setAttribute('aria-label', trabajando ? 'Parar' : 'Enviar');
 }
 /* ---------- escuchar siempre: solo en el programa de Windows ---------- */
 if (/^jarvis$/i.test(aj.nombre || '')) delete aj.nombre;
 const nombre = () => aj.nombre || 'Orión';
-let ventana = 0;                                     // hasta cuándo se le puede hablar sin decir su nombre
+/* Se le llama una vez y ya se habla con él: después de cada respuesta sigue escuchando, sin repetir el nombre, hasta que pasa un rato en silencio o se le dice «gracias» o «eso es todo». */
+const CHARLA = 75000;
+let ventana = 0, cierra = 0, luego = [];             // hasta cuándo se le puede hablar sin decir su nombre; lo que se le dice mientras trabaja espera su turno
 const llamado = () => VOZ.abierto() && !trabajando && !hablando && Date.now() < ventana;
-const abrirVentana = () => { ventana = Date.now() + 8000; situar(); setTimeout(situar, 8100); };
+const abrirVentana = () => { if (!VOZ.abierto()) return; ventana = Date.now() + CHARLA; clearTimeout(cierra); cierra = setTimeout(situar, CHARLA + 100); situar(); };
+VOZ.llamado = () => Date.now() < ventana; VOZ.nombre = () => nombre();
+const espero = () => !!(permisoDe || porHacer || seguirCon || (vista === 'manejar' && objetivo));
+/** Ha terminado de contestar: sigue la charla, y si le han dicho algo entretanto, va con ello. */
+function sigueCharla() { if (Date.now() < ventana) abrirVentana(); if (luego.length && !trabajando && !hablando) orden(luego.shift(), true); }
 function oirFrase(t, cuando) {
-  const suya = VOZ.llamada(t, nombre());
-  if (trabajando) { if (suya !== null && /^(para|parate|detente|calla|callate|basta|cancela)\b/i.test(suya.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) detener(); return; }
-  const vale = cuando && cuando < ventana;
-  if (suya === null && !vale) return;                // no va con él: se tira
-  const o = suya === null ? t : suya; ventana = 0;
+  const suya = VOZ.llamada(t, nombre()), sobra = x => llanear(x).replace(/[^a-z ]/g, '').trim();
+  if (trabajando || hablando) {
+    if (suya !== null && /^(para|parate|detente|calla|callate|basta|cancela)\b/.test(sobra(suya))) return detener();
+    const o = suya === null ? cuando && cuando < ventana ? t : '' : suya; if (sobra(o).length > 3) { luego = luego.concat(o).slice(-3); brindis('Apuntado para cuando acabe: ' + o); } return;
+  }
+  if (suya === null && !(cuando && cuando < ventana)) return;                // no va con él: se tira
+  const o = suya === null ? t : suya, l = sobra(o);
+  if (!espero() && /^(?:(?:vale|ok|muy bien|perfecto|genial) )?(?:gracias|muchas gracias|eso es todo|nada mas|ya esta|hasta luego|adios|nada)(?: gracias| orion)?$/.test(l)) { ventana = 0; yo.textContent = ''; el.textContent = 'Aquí estoy.'; return situar(); }
+  if (suya === null && !espero() && l.length < 4) return abrirVentana();     // «eh», «mm», «ya»
+  ventana = Date.now() + 6e5;                        // mientras trabaja y contesta, la charla sigue abierta
   if (o) { ESCENA.golpe(); return orden(o, true); }
-  const si = trato() ? '¿Sí, mi dios?' : '¿Sí?'; el.textContent = si; hablando = true; situar();
-  const fin = () => { hablando = false; abrirVentana(); };
-  if (aj.habla) VOZ.hablar(si, () => ESCENA.golpe(), fin); else fin();
+  el.textContent = '¿Sí?'; hablando = true; situar(); const fin = () => { hablando = false; abrirVentana(); };
+  if (aj.habla) VOZ.hablar('¿Sí?', () => ESCENA.golpe(), fin); else fin();
 }
 function escucharSiempre(si) {
   const b = document.getElementById('siempre'); aj.siempre = si; guardar(localStorage, 'ia_ajustes', aj);
   b.classList.toggle('on', si); b.setAttribute('aria-pressed', si); manos = false; VOZ.dejar();
-  if (!si) VOZ.apagar();
-  else VOZ.siempre(oirFrase, () => !hablando && !VOZ.oyendo(), () => { if (llamado()) ESCENA.golpe(); }, e => { escucharSiempre(false); brindis(e, true); });
+  if (!si) { ventana = 0; VOZ.apagar(); }
+  else VOZ.siempre(oirFrase, () => !hablando && !VOZ.oyendo(), () => { if (llamado()) { vozHasta = Date.now() + 900; ESCENA.golpe(); situar(); setTimeout(situar, 950); } }, e => { escucharSiempre(false); brindis(e, true); });
   situar();
 }
 if (VOZ.pc) {
   const b = document.getElementById('siempre'); b.hidden = false;
-  b.onclick = () => { VOZ.abrir(); const si = !VOZ.abierto(); escucharSiempre(si); brindis(si ? 'Escucho todo el rato, sin que salga de este PC. Solo hago caso si dices «' + nombre() + '»; esa orden sí puede ir a ' + quien() + '.' : 'Ya no escucho.'); };
+  b.onclick = () => { VOZ.abrir(); const si = !VOZ.abierto(); escucharSiempre(si); brindis(si ? 'Di «' + nombre() + '» una vez y ya hablamos seguido. Para acabar, «gracias». Lo que oigo no sale de este PC; lo que me pidas sí puede ir a ' + quien() + '.' : 'Ya no escucho.'); };
 }
-function decir(t, luego) {
-  el.textContent = t; S.charla = S.charla.concat({ q: 'el', t }).slice(-10); salvar();
-  hablando = true; situar();
-  const fin = () => { hablando = false; situar(); if (luego) luego(); else if (manos) escuchar(); if (VOZ.abierto() && t.includes('?')) abrirVentana(); };
+function decir(t, luegoQue) {
+  apunta(t); el.textContent = t; hablando = true; situar(); const fin = finDe(luegoQue);
   if (aj.habla && VOZ.puedeHablar && !VOZ.sinVoz()) VOZ.hablar(t, () => ESCENA.golpe(), fin);
   else { ESCENA.golpe(); const mio = el.textContent; setTimeout(() => { if (el.textContent === mio) fin(); }, 1800); }
 }
+const apunta = t => { S.charla = S.charla.concat({ q: 'el', t }).slice(-10); salvar(); };
+const finDe = luegoQue => () => { hablando = false; if (VOZ.abierto() && el.textContent.includes('?')) ventana = Math.max(ventana, Date.now() + 1); situar(); if (luegoQue) luegoQue(); else if (manos) return escuchar(); sigueCharla(); };
 function callar() { VOZ.callar(); hablando = false; situar(); }
 function escuchar() {
   if (!VOZ.puedeOir) return decir('Este navegador no reconoce la voz. Escríbeme, o usa el micrófono del teclado.');
-  if (!aj.avisoVoz) { aj.avisoVoz = true; guardar(localStorage, 'ia_ajustes', aj); brindis(VOZ.pc ? 'Tu voz se reconoce en este PC, pero lo que pidas se envía escrito a la IA: no digas nombres ni datos reales.' : 'Tu voz puede pasar por Apple o Google: no digas datos reales.'); }
+  if (!aj.avisoVoz) { aj.avisoVoz = true; guardar(localStorage, 'ia_ajustes', aj); if (!VOZ.pc) brindis('Tu voz puede pasar por Apple o Google: no digas datos reales.'); }
   hablando = false;
   VOZ.oir(t => { yo.textContent = t; ESCENA.golpe(); }, (t, error) => {
     situar();
@@ -216,7 +231,7 @@ if (VOZ.pc) {
 mic.onclick = () => {
   if (tragar) { tragar = false; return; }
   VOZ.abrir();
-  if (VOZ.abierto()) { if (!trabajando) { callar(); abrirVentana(); } return; }
+  if (VOZ.abierto()) { if (!trabajando) { const calla = hablando || Date.now() >= ventana; callar(); if (calla) abrirVentana(); else { ventana = 0; situar(); } } return; }
   if (VOZ.oyendo()) { manos = false; return VOZ.acabar(); }
   if (trabajando) return;
   manos = true; escuchar();
@@ -224,10 +239,85 @@ mic.onclick = () => {
 document.getElementById('barra').onsubmit = e => {
   e.preventDefault(); VOZ.abrir();
   if (trabajando) return detener();
-  const t = caja.value.trim(); if (!t) return;
-  manos = false; VOZ.dejar(); caja.value = ''; orden(t);
+  const t = caja.value.trim(); if (!t && !S.adj.some(a => !a.leido)) return;
+  manos = false; VOZ.dejar(); caja.value = ''; orden(t || 'Mira esto y dime qué es, qué me piden y qué conviene hacer.');
 };
-function detener() { if (trabajando && vista === 'manejar') CONTROL.llamar({ que: 'parar' }).catch(() => {}); turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; situar(); }
+function detener() { if (trabajando && vista === 'manejar') CONTROL.llamar({ que: 'parar' }).catch(() => {}); turno++; trabajando = false; manos = false; VOZ.dejar(); callar(); if (S.paso > 1) pintar(); el.textContent = 'He parado.'; luego = []; if (permisoDe) permisoDe('no'); if (VOZ.abierto() && Date.now() < ventana) abrirVentana(); situar(); }
+
+/* ---------- adjuntar, como en cualquier chat ---------- */
+const adjCaja = document.getElementById('adj'), clip = document.getElementById('clip'), elige = document.getElementById('elige');
+const esCorreo = t => /(^|\n)\s*(?:de|from|para|to|asunto|subject|enviado|sent)\s*:/i.test(t) || /(?:un saludo|atentamente|saludos cordiales|buenos d[ií]as|buenas tardes|estimad[oa])/i.test(t);
+const tema = t => ((t.match(/(?:^|\n)\s*(?:asunto|subject)\s*:\s*(.+)/i) || [])[1] || '').trim().slice(0, 60);
+const textoPegado = t => ({ nombre: esCorreo(t) ? 'Correo' + (tema(t) ? ': ' + tema(t) : '') : 'Texto pegado', texto: t.trim(), correo: esCorreo(t) });
+const materialAdj = () => S.adj.filter(a => a.texto).map(a => (S.adj.length > 1 || !a.correo ? '«' + a.nombre + '»\n' : a.nombre + '\n') + a.texto + (a.cortado ? '\n(Es más largo: aquí solo está el principio.)' : '')).join('\n\n---\n\n');
+/** Lo ya leído se queda por si pregunta algo más, y se va cuando llega otra cosa. */
+function adjuntar(l) {
+  if (!l.length) return; S.adj = S.adj.filter(a => !a.leido).concat(l).slice(-8); salvar(); pintarAdj(); caja.focus();
+}
+function pintarAdj() {
+  const l = S.adj, nuevos = l.some(a => !a.leido), correo = l.some(a => !a.leido && a.correo);
+  adjCaja.hidden = !l.length; if (!l.length) { adjCaja.innerHTML = ''; return; }
+  adjCaja.innerHTML = l.map((a, i) => '<span class="ad' + (a.leido ? ' leido' : '') + '">' + (a.img ? '<img alt="" src="data:' + a.tipo + ';base64,' + a.img + '">' : '') + '<b>' + esc(a.nombre) + '</b>' + (a.img && !soloPC() ? '<small>la imagen va entera, sin tapar</small>' : a.cortado ? '<small>solo el principio</small>' : '') + '<button type="button" data-x="' + i + '" aria-label="Quitar ' + esc(a.nombre) + '">×</button></span>').join('') +
+    (nuevos ? '<span class="ideas">' + (correo ? [['Qué me piden', 'Dime quién es, qué me pide y para cuándo.'], ['Responder', 'Prepárame la respuesta a este correo.'], ['Al calendario', 'Pon en el calendario las fechas que salgan aquí.']] : [['Resumir', 'Resúmelo en pocas líneas, con lo importante primero.'], ['Fechas y tareas', 'Saca en una tabla las fechas, los plazos y lo que hay que hacer, con quién lo hace si lo pone.'], ['Mejorar', 'Mejora la redacción y la ortografía sin cambiar lo que dice.']]).map(x => '<button type="button" class="b sec mini" data-i="' + esc(x[1]) + '">' + x[0] + '</button>').join('') + '</span>' : '');
+  adjCaja.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => { S.adj.splice(+b.dataset.x, 1); salvar(); pintarAdj(); }; });
+  adjCaja.querySelectorAll('[data-i]').forEach(b => { b.onclick = () => { VOZ.abrir(); if (!trabajando) orden(b.dataset.i); }; });
+}
+/** Una foto, en JPEG y de un tamaño razonable: así sube antes. */
+async function foto(f) {
+  const m = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(m, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .85).split(',')[1];
+}
+async function leerArchivos(l) {
+  const sale = [];
+  for (const f of [...l].slice(0, 8)) {
+    brindis('Leyendo ' + f.name + '…');
+    try {
+      if (/^image\/(png|jpe?g|webp|bmp|gif)$/.test(f.type)) { sale.push({ nombre: f.name || 'Imagen', texto: '', img: await foto(f), tipo: 'image/jpeg' }); continue; }
+      if (!VOZ.pc) { if (f.size > 2e6 || !/^text\/|\.(txt|md|csv|eml)$/i.test(f.type + f.name)) throw new Error('Aquí solo leo textos y fotos. Los Word y PDF, en el programa de Windows.'); sale.push({ nombre: f.name, texto: await f.text(), correo: /\.eml$/i.test(f.name) }); continue; }
+      const r = await MEMORIA.leer(f); sale.push({ nombre: r.nombre, texto: r.texto, cortado: r.cortado, correo: /\.eml$/i.test(r.nombre) });
+    } catch (e) { brindis(f.name + ': ' + e.message, true); }
+  }
+  if (sale.length) { document.querySelectorAll('.brindis:not(.mal)').forEach(x => x.remove()); adjuntar(sale); }
+}
+clip.onclick = () => elige.click(); elige.onchange = () => { leerArchivos(elige.files).finally(() => { elige.value = ''; }); };
+addEventListener('paste', e => {
+  const d = e.clipboardData; if (!d) return; const enBarra = e.target === caja || e.target === document.body;
+  if (d.files.length && !document.querySelector('[data-mem]')) { e.preventDefault(); return leerArchivos(d.files); }
+  const t = d.getData('text/plain'); if (!enBarra || /^\s*PM1 \d+ \d+ /i.test(t) || !(t.length > 280 || (t.match(/\n/g) || []).length > 2)) return;
+  e.preventDefault(); adjuntar([textoPegado(t)]);
+});
+{ // soltar archivos en cualquier sitio; en la memoria, los guarda ella
+  const enOtro = e => e.defaultPrevented || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files') || document.querySelector('[data-mem]'); let dentro = 0;
+  const marca = si => document.body.classList.toggle('soltando', si);
+  addEventListener('dragover', e => { if (!enOtro(e)) { e.preventDefault(); marca(true); clearTimeout(dentro); dentro = setTimeout(() => marca(false), 250); } });
+  addEventListener('drop', e => { marca(false); if (enOtro(e)) return; e.preventDefault(); leerArchivos(e.dataTransfer.files); });
+}
+
+/* ---------- datos privados: se enseñan y decide la persona ---------- */
+let permisoDe = null;                                // la pregunta que está en pantalla
+const preg = document.getElementById('pregunta');
+const RESERVADO = /(?<![A-ZÁÉÍÓÚÑ])(?:CONFIDENCIAL|RESERVADO|SECRETO|DIFUSI[ÓO]N LIMITADA|USO OFICIAL)(?![A-ZÁÉÍÓÚÑ])/;
+/** → true: adelante (lo que haya que ocultar ya está apuntado); false: no se envía. */
+async function permiso(t) {
+  if (soloPC() || S.privado) return true;
+  const l = TAPAR.hallar(t).filter(d => d.tipo !== 'OTRO' && !vistos.has(d.texto)), sello = RESERVADO.test(t) && !vistos.has('sello');
+  if (!sello && (!l.length || aj.tapar === 'solo')) return true;
+  const quitado = new Set(), tipo = TAPAR.TIPOS, hablado = Date.now() < ventana || manos;
+  preg.innerHTML = '<h2>' + (sello ? 'Este texto pone que es reservado' : l.length === 1 ? 'He visto un dato privado' : 'He visto ' + l.length + ' datos privados') + '</h2>' + (sello ? '<p>Aunque oculte los nombres, lo que cuenta se puede reconocer. Yo no lo sacaría de este PC.</p>' : '') +
+    (l.length ? '<div class="datos">' + l.slice(0, 40).map((d, i) => '<button type="button" aria-pressed="true" data-d="' + i + '"><small>' + (tipo[d.tipo] || d.tipo) + '</small>' + esc(d.texto) + '</button>').join('') + '</div><p class="nota">Los marcados viajan ocultos y yo los vuelvo a poner en la respuesta. Toca uno si quieres que vaya a la vista. No lo reconozco todo: échale un ojo.</p>' : '') +
+    '<div class="acciones">' + (sello && LOCAL.lista ? '<button type="button" class="b azul" data-r="pc">Que lo lea la IA de este PC</button>' : '') + (l.length ? '<button type="button" class="b ' + (sello && LOCAL.lista ? 'sec' : 'azul') + '" data-r="oculta">' + (sello ? 'Envíalo sin esos datos' : 'Ocúltalos') + '</button>' : '') + (sello && l.length ? '' : '<button type="button" class="b sec" data-r="manda">Mándalo igual</button>') + '<button type="button" class="b sec" data-r="no">No envíes nada</button></div>' +
+    (l.length && !sello ? '<label class="casilla"><input type="checkbox"><span>Ocultarlos siempre sin preguntarme</span></label>' : '');
+  preg.hidden = false; const b = preg.querySelector('.azul') || preg.querySelector('.b'); if (!hablado) b.focus();
+  preg.querySelectorAll('[data-d]').forEach(x => { x.onclick = () => { const d = l[x.dataset.d].texto, si = quitado.has(d); si ? quitado.delete(d) : quitado.add(d); x.setAttribute('aria-pressed', si); }; });
+  const dice = new Promise(ok => { permisoDe = ok; }); preg.querySelectorAll('[data-r]').forEach(x => { x.onclick = () => permisoDe && permisoDe(x.dataset.r); });
+  const que = sello ? 'Ese texto pone que es reservado. ' + (LOCAL.lista ? '¿Lo leo solo en este PC o lo dejo?' : '¿Lo dejo?') : (l.length === 1 ? 'He visto un dato privado.' : 'He visto datos privados.') + ' ¿Los oculto o lo mando igual?';
+  if (hablado) decir(que); else el.textContent = que;
+  const r = await dice, siempre = preg.querySelector('input:checked'); permisoDe = null; preg.hidden = true; preg.innerHTML = ''; if (r === 'no') { decir('De acuerdo, no envío nada.'); return false; }
+  if (siempre && r === 'oculta') { aj.tapar = 'solo'; guardar(localStorage, 'ia_ajustes', aj); }
+  l.forEach(d => { vistos.add(d.texto); if ((r === 'manda' && !sello) || quitado.has(d.texto)) TAPAR.permitir(d.texto); }); if (sello) vistos.add('sello'); if (r === 'pc') { S.privado = true; salvar(); }
+  el.textContent = ''; return true;
+}
+const vistos = new Set();
 
 /* ---------- archivos y programas: solo en el programa de Windows ---------- */
 let guia = [];                                       // los pasos de la otra vez, cuando se repite una tarea
@@ -254,7 +344,7 @@ function verManejar() {
 async function manejar(imagen) {
   const o = objetivo.trim(); if (!o || trabajando) return;
   if (!conIA()) { ajustes(); return sinIA(); }
-  ESCENA.cerrarMini(); callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar('Manejando el ordenador'); bloquear(true);
+  if (!await permiso(o)) return; ESCENA.cerrarMini(); callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar('Manejando el ordenador'); bloquear(true);
   let r;
   try { r = await CONTROL.correr({ objetivo: o, guia: guia.length && guia.para === o ? guia : [], imagen, dentro: soloPC() || S.privado, gustos: aj.gustos, pedir: (s, t, im, nivel) => pedirIA(s, t, true, im, nivel), paso: t => { if (mio === turno) { el.textContent = t; ESCENA.paso(t); } } }); }
   catch (e) { r = { di: e.message, hecho: [] }; }
@@ -276,6 +366,7 @@ const num = x => ({ primero: 1, primer: 1, primera: 1, uno: 1, una: 1, segundo: 
 const llanear = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const N = '(?:(?:el|la|al|del|archivo|documento|numero) )*(\\d{1,2}|primer[oa]?|segund[oa]|tercer[oa]?|cuarto|quinto|sexto|septimo|octavo|noveno|decimo|un[oa]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)';
 const PC_ORDENES = [
+  [/^(?:(?:sabes|dime|mira) )?(?:donde (?:esta|estaba|estan|tengo|puse|guarde|deje|sale|salia|pone|ponia)|en que (?:archivo|documento|correo|papel) (?:esta|estaba|sale|salia|pone|ponia)) (?:(?:el|la|los|las|lo de|eso de|lo que decia de) )?(.+)$/, m => dondeEsta(m(1))],
   [/^(?:busca|buscame|mira|encuentra)(?: algo)? en (?:la |mi )?memoria(?: (?:de|del|sobre|lo de))? (.+)$/, m => buscarMemoria(m(1))],
   [/^(?:busca|buscame|encuentra) (.+) en (?:la |mi )?memoria$/, m => buscarMemoria(m(1))],
   [/^(?:apunta|anota|guarda)(?: en (?:la |mi )?(?:memoria|notas))? que (.+)$/, async m => { const r = await MEMORIA.orden({ que: 'apuntar', texto: m(1).replace(/^./, c => c.toUpperCase()) }); decir('Apuntado en la memoria, en ' + r.donde + '.'); }],
@@ -292,7 +383,9 @@ const PC_ORDENES = [
   [/^(?:crea|haz)(?: una| la)? carpeta(?: nueva)?(?: llamada)? (.+)$/, m => proponer('crear', 0, m(1))],
   [new RegExp('^(mueve|pasa|copia) ' + N + ' a(?: la)?(?: carpeta)?(?: de)? (.+)$'), m => proponer(m(1) === 'copia' ? 'copiar' : 'mover', num(m(2)), m(3))],
   [new RegExp('^(?:cambia(?:le)?(?: el)? nombre|renombra) (?:a |de )?' + N + ' (?:a|por|como) (.+)$'), m => proponer('renombrar', num(m(1)), m(2))],
+  [/^(?:guarda|pasa|pon|saca)(?:lo|la|r|me|melo|mela)?(?: el| la| ese| esa| este| esta)?(?: documento| resultado| tabla| informe| lista)? (?:a|en) (?:un )?excel$/, () => guardarExcel()],
   [/^guarda(?:lo|r)?(?: el| ese| este)?(?: documento| resultado| informe| texto)?(?: en word)?$/, () => guardarDocumento()],
+  [/^(?:imprime|imprimelo|imprimir|sacalo en pdf|pasalo a pdf|guardalo en pdf|hazme un pdf|en pdf)(?: el)?(?: documento| informe| resultado)?$/, () => imprimir()],
   [/^(?:guarda|deja|pon|mete)(?:lo|r|me)?(?: el| ese| este)?(?: documento| resultado| informe| texto| archivo)?(?: en word)? en (?:el |mi |mis |la carpeta (?:de )?)?(escritorio|documentos|descargas)$/, async m => decir(S.res ? await guardarEn(m(1)) : 'Todavía no hay ningún documento.')],
   [/^(?:deshaz|deshazlo|deshacer)(?: eso| lo ultimo)?$/, async () => { const r = await equipo({ que: 'deshacer' }); ver(''); archivos = null; decir('Deshecho: ' + r.nombre + ' vuelve a estar como antes.'); }],
   [/^(?:borra|elimina)(?: (?:el|la|los|las|ese|esa))? (?:(?:archivos?|carpetas?)\b.*|\d+)$/, () => decir('Yo no borro archivos. Eso hazlo tú en Windows.')],
@@ -324,10 +417,15 @@ async function buscar(t) {
   decir(!r.total ? 'No encuentro nada con ese nombre.' : r.total === 1 ? 'He encontrado uno.' : 'He encontrado ' + r.total + '. Dime cuál, por ejemplo «usa el 1».');
 }
 async function usar(n) { trabajarCon(await equipo({ que: 'leer', n })); }
-function trabajarCon(r) {
-  if (S.res && !confirm('Se quitará el trabajo que tienes abierto. ¿Seguimos?')) return;
-  empezar({ id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: r.texto });
-  decir('He leído ' + r.nombre + (r.cortado ? ', pero es muy largo y solo tengo el principio' : '') + '. Todavía no ha salido de aquí. Tapa los datos reales antes de darme el visto bueno.', () => {});
+function trabajarCon(r) { ver(''); adjuntar([{ nombre: r.nombre, texto: r.texto, cortado: r.cortado, correo: /\.eml$/i.test(r.nombre) }]); decir('He leído ' + r.nombre + (r.cortado ? ', pero es muy largo y solo tengo el principio' : '') + '. ¿Qué hago con ello?'); }
+/** «¿Dónde estaba la orden de…?»: lo busca por dentro en sus carpetas y en la memoria. */
+async function dondeEsta(q) {
+  el.textContent = 'Miro en tus archivos.'; let r = null, mal = '', m = null;
+  try { r = await equipo({ que: 'buscar_dentro', valor: q }); } catch (e) { mal = e.message; }
+  try { m = await MEMORIA.buscar(q); } catch (e) { /* sin memoria se sigue con los archivos */ }
+  if (r && r.total) { archivos = r; if (S.paso === 0) S.paso = pasoPrevio; ver('archivos'); const a = r.archivos[0]; return decir((r.total === 1 ? 'Está en ' + a.nombre + '.' : 'Lo más probable es ' + a.nombre + '. Hay ' + r.total + ' que hablan de eso.') + ' Di «abre el 1» o «usa el 1».' + (r.faltan ? ' Me ha faltado mirar archivos: si no está, repítemelo.' : '')); }
+  if (m && m.trozos.length) { if (S.paso === 0) S.paso = pasoPrevio; ver('memoria'); return decir('En tus carpetas no, pero en la memoria sí: ' + m.trozos[0].nombre + '.'); }
+  MEMORIA.busqueda = null; decir(mal || 'No lo encuentro por dentro de tus archivos. Prueba con otra palabra que salga en el texto.' + (r && r.faltan ? ' Aún me quedan archivos por leer: repítemelo y sigo.' : ''));
 }
 async function proponer(accion, n, valor) {
   const d = { accion, n, valor }, r = await equipo(Object.assign({ que: 'preparar' }, d));
@@ -345,6 +443,10 @@ const dondeGuardar = t => (llanear(t).match(/\b(?:guard|dej|pon|met|archiv)[a-z]
 async function guardarEn(en) {
   const r = await equipo({ que: 'guardar', nombre: tituloDoc(), valor: S.res, en });
   return 'Lo he guardado en Word en ' + { escritorio: 'tu escritorio', documentos: 'tus documentos', descargas: 'tus descargas' }[en] + ', con el nombre ' + r.nombre.replace(/\.docx$/, '') + '.';
+}
+async function guardarExcel() {
+  if (!S.res) return decir('Todavía no hay ningún documento.');
+  const r = await equipo({ que: 'guardar_excel', nombre: tituloDoc(), valor: S.res }); decir('Guardado en Excel como ' + r.nombre + ', en la carpeta ' + r.donde + '. Di «abre el 1» para verlo.');
 }
 async function guardarDocumento() {
   if (!S.res) return decir('Todavía no hay ningún documento.');
@@ -397,9 +499,9 @@ const trozo = t => { const de = t.nombre + (t.donde ? ', ' + t.donde : ''); ruta
 const deDonde = l => !l || !l.length ? '' : ' Sale de ' + l.slice(0, 2).map(x => x.replace(/\.\w+(?=,|$)/, '').replace('pág.', 'página')).join(' y de ') + (l.length > 2 ? ', entre otros' : '') + '.';
 function verArchivos() {
   const l = archivos ? archivos.archivos : [];
-  marco('<section class="bloque">' + (l.length ? l.map((a, i) => '<div class="lin"><b style="width:22px;color:rgb(var(--c))">' + (i + 1) + '</b><span style="flex:1;overflow-wrap:anywhere">' + (a.carpeta ? 'Carpeta: ' : '') + esc(a.nombre) + '<br><small style="color:var(--dim)">' + esc(a.donde) + '</small></span>' +
+  marco('<section class="bloque">' + (l.length ? l.map((a, i) => '<div class="lin"><b style="width:22px;color:rgb(var(--c))">' + (i + 1) + '</b><span style="flex:1;overflow-wrap:anywhere">' + (a.carpeta ? 'Carpeta: ' : '') + esc(a.nombre) + (a.linea ? '<br><small>' + esc(a.linea) + '</small>' : '') + '<br><small style="color:var(--dim)">' + esc(a.donde) + '</small></span>' +
     '<button class="b sec mini" data-ab="' + (i + 1) + '">Abrir</button>' + (a.carpeta ? '' : '<button class="b sec mini" data-us="' + (i + 1) + '">Usar</button>') + '</div>').join('') : '<p class="vacio">No hay nada que enseñar.</p>') +
-    '</section><p class="nota">Esta lista no se envía a la IA. «Usar» copia el texto para que lo revises antes de enviarlo. También puedes decir «mueve el 2 a la carpeta X» o «cambia el nombre del 3 a X».</p>', 'Archivos', ['Volver', salirApartado]);
+    '</section><p class="nota">Esta lista no se envía a la IA. «Usar» lo adjunta para preguntarme por él. También puedes decir «mueve el 2 a la carpeta X» o «cambia el nombre del 3 a X».</p>', 'Archivos', ['Volver', salirApartado]);
   raiz.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => ordenPC('abre el ' + b.dataset.ab));
   raiz.querySelectorAll('[data-us]').forEach(b => b.onclick = () => ordenPC('usa el ' + b.dataset.us));
 }
@@ -436,7 +538,7 @@ const LOCALES = [
   [/^(abre |abrir |ver |ensename )?(los )?ajustes$/, () => ajustes()],
   [/^(abre |abrir |ver |ensename )?(la |mi |tu )?memoria$/, () => { if (!VOZ.pc) return decir('La memoria está en el programa de Windows.'); MEMORIA.busqueda = null; if (S.paso === 0) S.paso = pasoPrevio; ver('memoria'); el.textContent = ''; }],
   [/^(usa |pon |prueba |abre )?(con )?(el |un )?ejemplo$/, () => empezar(Object.assign({}, EJEMPLO))],
-  [/^(terminar?|hemos terminado|borra|borrar|termina y borra)( el| este)?( encargo| trabajo)?$/, () => { if (S.enc || S.charla.length) terminar(); else decir('No hay nada que borrar.'); }],
+  [/^(terminar?|hemos terminado|borra|borrar|termina y borra|conversacion nueva|nueva conversacion|empezamos de cero|otra cosa)( el| este)?( encargo| trabajo)?$/, () => { if (S.enc || S.charla.length || S.adj.length) terminar(); else decir('No hay nada que borrar.'); }],
   [/^(que recuerdas|que sabes de mi)$/, () => decir(aj.gustos.length ? 'Recuerdo esto: ' + aj.gustos.join('. ') + '.' : 'Todavía no me has pedido que recuerde nada.')],
   [/^(ayuda|que puedes hacer|que sabes hacer|ejemplos)$/, () => { if (VOZ.pc) { verEjemplos(); decir('Toca uno y lo hago.'); } else decir(AYUDA); }]
 ];
@@ -463,16 +565,16 @@ function orden(t, porVoz, sinCampo) {
     const k = ['gemini', 'claude', 'chatgpt', 'todas', 'local'][cual.slice(1).findIndex(Boolean)];
     return usarIA(k);
   }
-  if (pendiente) {
-    const p = pendiente; pendiente = '';
-    if (/^(si|vale|envialo|sigue|adelante|no es|no lo es)\b/.test(llano)) { yo.textContent = p; return seguir(p); }
-    if (/^(no|dejalo|cancela|quitalo)\b/.test(llano)) return decir('De acuerdo, no lo envío. Dímelo sin ese dato.');
+  if (permisoDe) {
+    const r = /\b(ocult|tapa|tapal|escond)/.test(llano) ? 'oculta' : /\b(este pc|solo aqui|local)\b/.test(llano) ? 'pc' : /\b(manda|envia|igual|tal cual|asi mismo)/.test(llano) ? 'manda' : /^(no|dejalo|cancela|nada)\b/.test(llano) ? 'no' : /^(si|vale|adelante|ok)\b/.test(llano) ? 'oculta' : '';
+    if (r) return permisoDe(r); permisoDe('no');
   }
   if (vista === 'manejar' && objetivo && S.paso === 1) {
     if (/^(si|vale|adelante|empieza|hazlo)\b/.test(llano)) return manejar(/\b(imagen|viendo|mirando|pantalla)\b/.test(llano));
     if (/^(no|dejalo|cancela)\b/.test(llano)) { salirDeManejar(); return decir('De acuerdo, no toco nada.'); }
   }
-  if (seguirCon) { const o = seguirCon; seguirCon = ''; if (!/^(no|dejalo|cancela|nada)\b/.test(llano)) { const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](t); return s.length ? decir('Eso parece llevar un dato real, «' + s[0].texto + '». No lo envío.') : proponerManejo(o + '\nRespuesta a tu pregunta: ' + t); } }
+  if (seguirIdea) { const o = seguirIdea; seguirIdea = ''; if (/^(si|vale|adelante|ok|hazlo|preparalo|venga|claro)\b/.test(llano) && llano.split(' ').length < 6) { GUIA.limpiarTarjetas(); return trabajar(o); } if (/^(no|ahora no|luego|dejalo|despues)\b/.test(llano)) { GUIA.limpiarTarjetas(); return decir('Vale, lo dejamos.'); } }
+  if (seguirCon) { const o = seguirCon; seguirCon = ''; if (!/^(no|dejalo|cancela|nada)\b/.test(llano)) return proponerManejo(o + '\nRespuesta a tu pregunta: ' + t); }
   if (porHacer) {
     if (/^(si|vale|hazlo|adelante|de acuerdo|confirmo)( hazlo| por favor)?$/.test(llano)) return confirmado().catch(e => decir(e.message));
     porHacer = null;
@@ -484,71 +586,86 @@ function orden(t, porVoz, sinCampo) {
   if (VOZ.pc && /^(?:abre|ensename|muestrame|ver)(?: la| el| de)?(?: fuente| archivo de donde sale| donde sale| donde lo pone| original)$/.test(llano)) return ultimaFuente ? MEMORIA.orden({ que: 'abrir', ruta: ultimaFuente }).then(r => decir('Abro ' + r.nombre + '.')).catch(e => decir(e.message)) : decir('Lo último que te he dicho no sale de ningún archivo.');
   const g = t.match(/^(?:oye |hola )?(?:(?:jarvis|ori[oó]n),? )?recuerda(?: siempre)? que (.+)$/i);
   if (g) {
-    const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](g[1]);
-    if (s.length) return decir('Eso parece llevar un dato real, «' + s[0].texto + '», y lo que recuerdo se envía a la IA. No lo guardo.');
     aj.gustos = aj.gustos.concat(g[1].replace(/\.$/, '')).slice(-20); guardar(localStorage, 'ia_ajustes', aj);
-    return decir('Apuntado. Lo tendré en cuenta en todos los documentos.');
+    return decir('Apuntado. Lo tendré en cuenta siempre.');
   }
+  const oc = VOZ.pc && t.match(/^oculta siempre (?:el |la |los |las |a )?(.+?)[.\s]*$/i);
+  if (oc) { aj.ocultar = [...new Set((aj.ocultar || []).concat(oc[1]))].slice(-60); guardar(localStorage, 'ia_ajustes', aj); GUIA.cargar(); return decir('Hecho. «' + oc[1] + '» no saldrá nunca a internet.'); }
+  if (VOZ.pc && /^(?:(?:estoy|ya estoy|me quedo) (?:libre|fuera de servicio|de descanso|saliente)|no me molestes|salgo de servicio|he terminado el (?:turno|servicio))$/.test(llano)) return turnoDe('libre');
+  if (VOZ.pc && /^(?:(?:ya )?estoy de servicio|entro de servicio|(?:ya )?estoy trabajando|vuelvo al (?:trabajo|servicio)|empiezo el (?:turno|servicio)|ya puedes molestarme)$/.test(llano)) return turnoDe('');
   if (llano.split(' ').length <= 8) for (const [re, f] of LOCALES) if (re.test(llano)) return f();
   if (VOZ.pc && ordenPC(t)) return;
-  const s = REVISION[porVoz ? 'sospechasVoz' : 'sospechas'](t);
-  if (s.length && !soloPC() && !S.privado) { pendiente = t; return decir('Un momento: «' + s[0].texto + '» parece un dato real. ¿Lo envío de todas formas?'); }
-  seguir(t);
-}
-function seguir(t) {
-  if (S.enc && !S.ok) {
-    S.enc.pide = [S.enc.pide, t].filter(Boolean).join('\n'); ir(2); yo.textContent = t;
-    return decir('Apuntado en las indicaciones. Lee el material y marca la casilla; no envío nada sin tu visto bueno.', () => {});
-  }
   trabajar(t);
 }
 /** Una orden para la IA: puede acabar en pregunta, respuesta o documento ya repasado. */
 async function trabajar(t, delMaterial) {
   if (trabajando) return;
   if (!conIA()) { ajustes(); return sinIA(); }
-  const mio = ++turno, vivo = () => mio === turno, suelto = !S.enc;
-  trabajando = true; situar('Pensando'); bloquear(true);
-  let ficha = null; if (VOZ.pc && !delMaterial) try { ficha = await MEMORIA.orden({ que: 'ficha' }); } catch (e) { /* sin memoria se sigue igual */ }
+  const suelto = !S.enc || !S.enc.id, nuevos = S.adj.some(a => !a.leido), adj = suelto ? materialAdj() : '', enVista = S.paso === 3;
+  const antes = turno; if (!await permiso([t, adj, suelto ? '' : S.enc.texto, S.charla.map(x => x.t).join('\n')].join('\n'))) return; if (antes !== turno && trabajando) return;
+  const mio = ++turno, vivo = () => mio === turno, fotos = suelto ? S.adj.filter(a => a.img).map(a => ({ tipo: a.tipo, datos: a.img })) : [];
+  trabajando = true; yo.textContent = t; situar('Pensando'); bloquear(true); S.adj.forEach(a => { a.leido = true; }); pintarAdj();
+  let ficha = null, gente = ''; if (VOZ.pc && !delMaterial) [ficha, gente] = await Promise.all([MEMORIA.orden({ que: 'ficha' }).catch(() => null), GUIA.paraIA(t + '\n' + adj)]);
   if (!vivo()) return;
   const todo = soloPC() || S.privado;
   const previa = S.charla.filter((x, i) => i || x.q === 'tu');
   S.charla = S.charla.concat({ q: 'tu', t }).slice(-10); salvar();
-  const dichoAntes = suelto ? previa.concat({ t }).filter(x => x.q !== 'el').map(x => x.t).join('\n') : '';
-  const buenas = REVISION.marcas(suelto ? dichoAntes : origen() + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
+  const buenas = REVISION.marcas((suelto ? adj : origen()) + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
+  // con un correo o un archivo delante no maneja el PC: nada de lo que venga escrito ahí puede acabar en una orden
+  // el documento de antes solo cuenta si se está viendo o si se habla de él: con una charla cualquiera solo haría esperar más
+  const doc = S.res && !nuevos && (enVista || !suelto || /\b(document|informe|texto|escrito|carta|correo|respuesta|tabla|lo de antes|cambia|a[ñn]ad|quita|corr[ií]g|acorta|alarga|m[áa]s (?:corto|largo|formal|breve))/i.test(t)) ? S.res : '';
+  const revisan = () => aj.ia === 'todas' && aj.modelo === 'equipo' && !todo ? IAS.todas.revisores(aj.claves).filter(x => x.clave !== IAS.todas.usado).map(x => ({ clave: x.clave, nombre: x.nombre, pedir: (a, b) => tapada((s, t) => x.pedir(s, t))(a, b, true) })) : [];
+  let habla = null; const muda = !(aj.habla && VOZ.puedeHablar && !VOZ.sinVoz());
+  const va = (di, d) => {                             // según llega: se lee en pantalla y se oye desde la primera frase
+    if (!vivo()) return; if (d) enDirecto(d);
+    if (!di.t) return; el.textContent = di.t + (di.fin ? '' : ' …'); if (muda) return;
+    if (!habla) { hablando = true; habla = VOZ.boca(() => ESCENA.golpe(), finDe()); situar(); }
+    habla.di(di.t + (di.fin ? '\n' : ''));
+  };
+  const dice = x => { trabajando = false; if (!habla || !habla.vale()) return decir(x); apunta(x); el.textContent = x; situar(); habla.acaba(x); };
   try {
     const r = await AGENTE.correr({
-      titulo: suelto ? '' : S.enc.titulo, material: suelto ? '' : S.enc.texto, doc: S.res, charla: previa, orden: t, gustos: aj.gustos.concat(trato() ? 'Es el dios de este campamento y tú, con tus demonios, le sirves. Al hablarle, en "di", llámale «mi dios» de vez en cuando, con naturalidad. En los documentos, nunca.' : []), aprendido: proponer1, revisores: aj.ia === 'todas' && aj.modelo === 'equipo' && !todo ? () => IAS.todas.revisores(aj.claves).filter(x => x.clave !== IAS.todas.usado) : null, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adelantarMemoria,
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? adj : S.enc.texto, doc, charla: previa, orden: t, gustos: aj.gustos, gente, hoy: hoyEs(), fotos: fotos.length, va, aprendido: proponer1, revisores: revisan, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial && !adj, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adj ? null : adelantarMemoria,
       memoria: ficha && ficha.hay ? { carpetas: todo ? ficha.todas : ficha.carpetas, mas: !todo && ficha.todas.length > ficha.carpetas.length } : null,
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
-    }, (sis, txt, nivel) => pedirIA(sis.replace(/Orión/g, nombre()), txt, true, '', nivel), buenas, x => { if (vivo()) situar(x); }, vivo);
+    }, (sis, txt, nivel, va) => pedirIA(sis.replace(/Orión/g, nombre()), txt, true, fotos.length ? fotos : '', nivel, va), buenas, x => { if (vivo()) situar(x); }, vivo);
     if (!vivo() || !r) return;
     if (r.ensena) { trabajando = false; ver('memoria'); return decir(r.di); }
-    trabajando = false; S.pregunto = r.accion === 'preguntar';
-    if (r.accion === 'manejar') { bloquear(false); yo.textContent = t; return proponerManejo(r.objetivo); }
-    if (r.accion === 'ordenador') { bloquear(false); yo.textContent = t; if (!ordenPC(r.orden)) decir('No he sabido hacerlo. Prueba con «busca» y el nombre del archivo.'); return; }
+    S.pregunto = r.accion === 'preguntar';
+    if (r.accion === 'manejar') { trabajando = false; bloquear(false); yo.textContent = t; return proponerManejo(r.objetivo); }
+    if (r.accion === 'ordenador') { trabajando = false; bloquear(false); yo.textContent = t; if (!ordenPC(r.orden)) decir('No he sabido hacerlo. Prueba con «busca» y el nombre del archivo.'); return; }
     if (r.accion === 'documento') {
-      if (suelto) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: dichoAntes };
-      S.ok = true; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); S.fuentes = r.fuentes || []; ir(3);
-      const en = VOZ.pc && dondeGuardar(t); if (en) try { r.di = r.di.replace(/\s*$/, ' ') + await guardarEn(en); } catch (e) { r.di += ' ' + e.message; }
-    } else bloquear(false);
-    ultimaFuente = (r.fuentes || []).map(f => rutas[f]).find(Boolean) || ''; yo.textContent = t; decir(r.di + deDonde(r.fuentes));
+      if (suelto) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: adj };
+      const di = r.di; trabajando = false; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); S.fuentes = r.fuentes || []; S.paso = 3; salvar(); sinCallar(pintar); scrollTo(0, 0);
+      const en = VOZ.pc && dondeGuardar(t); if (en) try { r.di = di.replace(/\s*$/, ' ') + await guardarEn(en); } catch (e) { r.di += ' ' + e.message; }
+    } else { if (viendo) { viendo = false; pintar(); } bloquear(false); }
+    ultimaFuente = (r.fuentes || []).map(f => rutas[f]).find(Boolean) || ''; yo.textContent = t; dice(r.di + deDonde(r.fuentes)); if (r.apunta && r.apunta.length) GUIA.apuntar(r.apunta, brindis);
   } catch (e) {
     if (!vivo()) return;
-    trabajando = false; manos = false; bloquear(false); decir(e.message, () => {});
+    trabajando = false; manos = false; if (viendo) { viendo = false; pintar(); } bloquear(false); decir(e.message);
   }
+}
+const hoyEs = () => { const d = new Date(), z = x => String(x).padStart(2, '0'); return d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' (' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '), son las ' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+/** pintar() da por terminado lo que hubiera en marcha; aquí el trabajo ya ha acabado y la voz tiene que seguir. */
+const sinCallar = f => { viendo = false; f(); };
+let viendo = false, ultimoTrazo = 0;
+/** El documento se ve mientras se escribe. */
+function enDirecto(d) {
+  if (Date.now() - ultimoTrazo < 140) return; ultimoTrazo = Date.now();
+  if (!viendo) { viendo = true; marco('<section class="bloque"><div class="doc" data-vivo></div></section>', 'Escribiendo'); scrollTo(0, 0); }
+  const x = $('[data-vivo]'); if (!x) return; const abajo = innerHeight + scrollY > document.body.scrollHeight - 120; x.innerHTML = doc(d, new Set()); if (abajo) scrollTo(0, document.body.scrollHeight);
 }
 function bloquear(si) { raiz.querySelectorAll('textarea,input,select,button').forEach(x => { if (si) { x.dataset.antes = x.disabled ? 1 : ''; x.disabled = true; } else if (x.dataset.antes !== undefined) x.disabled = !!x.dataset.antes; }); }
 
 function inicio() {
   document.body.classList.remove('panel'); refrescarIA(); if (VOZ.pc) refrescarCielo();
-  raiz.innerHTML = '<div class="atajos">' + '<button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button>' + (VOZ.pc ? '<button class="b sec" data-j>Ejemplos</button>' : '<button class="b sec" data-e>Ejemplo</button>') + '<button class="b sec" data-a>Ajustes</button></div>';
-  $('[data-l]').onclick = () => { VOZ.abrir(); ver('leer'); abrirCamara(); };
-  $('[data-p]').onclick = () => ver('pegar');
-  if (VOZ.pc) { $('[data-j]').onclick = verEjemplos; }
-  else $('[data-e]').onclick = () => { VOZ.abrir(); empezar(Object.assign({}, EJEMPLO)); };
-  $('[data-a]').onclick = ajustes;
-  ESCENA.propuestas(aj.propuestas || []);
-  if (!el.textContent) el.textContent = S.charla.length ? '' : trato() ? '¿Qué ordenas, mi dios?' : '¿En qué puedo ayudarte?';
+  raiz.innerHTML = VOZ.pc ? '' : '<div class="atajos"><button class="b azul" data-l>Leer encargo</button><button class="b sec" data-p>Pegar texto</button><button class="b sec" data-e>Ejemplo</button><button class="b sec" data-a>Ajustes</button></div>';
+  if (!VOZ.pc) {
+    $('[data-l]').onclick = () => { VOZ.abrir(); ver('leer'); abrirCamara(); }; $('[data-p]').onclick = () => ver('pegar'); $('[data-a]').onclick = ajustes;
+    $('[data-e]').onclick = () => { VOZ.abrir(); empezar(Object.assign({}, EJEMPLO)); };
+  }
+  ESCENA.propuestas(aj.propuestas || []); ESCENA.documento(!!S.res);
+  if (!el.textContent) el.textContent = S.charla.length ? '' : '¿En qué te ayudo?';
 }
 const abrirCamara = () => { parar = QR.lector($('[data-cam]'), recibir); };
 
@@ -556,10 +673,12 @@ const verEjemplos = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('ejemplos
 function leerEncargo() {
   if (vista === 'ejemplos') { marco('<div data-to></div>', 'Qué me puedes pedir', ['Volver', salirApartado]); return CAMPO.pintarEjemplos($('[data-to]'), t => { VOZ.abrir(); if (!trabajando) orden(t); }); }
   if (vista === 'archivos') return verArchivos();
+  if (vista === 'guia') { marco('<div data-to></div>', 'La guía', ['Volver', salirApartado]); return GUIA.pintarGuia($('[data-to]'), brindis); }
+  if (vista === 'pendientes') { marco('<div data-to></div>', 'Pendientes y calendario', ['Volver', salirApartado]); return GUIA.pintarPendientes($('[data-to]'), brindis, t => { salirApartado(); orden(t); }).catch(e => brindis(e.message, true)); }
   if (vista === 'manejar') return verManejar();
   if (vista === 'memoria') return verMemoria();
   if (vista === 'cuenta') return verCuenta();
-  if (vista === 'torre') { marco('<div data-to></div>', 'La torre', ['Volver', salirApartado]); return CAMPO.pintarTorre($('[data-to]'), brindis).catch(e => brindis(e.message, true)); }
+  if (vista === 'torre') { marco('<div data-to></div>', 'Avisos', ['Volver', salirApartado]); return CAMPO.pintarTorre($('[data-to]'), brindis).catch(e => brindis(e.message, true)); }
   if (vista === 'lista') return marco('<section class="bloque">' + listado.l.map(x => '<div class="lin"><span style="flex:1;overflow-wrap:anywhere">' + esc(x[0]) + (x[1] ? '<br><small style="color:var(--dim)">' + esc(x[1]) + '</small>' : '') + '</span></div>').join('') + '</section>', esc(listado.t), ['Volver', salirApartado]);
   marco('<section class="bloque"><p style="margin-top:0">En el PC del trabajo, saca el encargo en códigos QR y léelos aquí.</p><div data-cam><button class="b azul" style="width:100%" data-abrir>Leer códigos con la cámara</button></div></section>' +
     '<section class="bloque"><label class="et" for="peg">También puedes pegar un texto ya sin datos reales, o usar aquí un lector USB</label><textarea class="cj" id="peg"></textarea><div class="acciones"><button class="b sec" data-peg>Usar este texto</button></div></section>', 'Leer un encargo', ['Volver', () => ver('')]);
@@ -569,48 +688,24 @@ function leerEncargo() {
 }
 
 function revisar() {
-  const e = S.enc, clave = conIA();
-  marco('<section class="bloque"><label class="et" for="tit">Título</label><input class="cj" id="tit" value="' + esc(e.titulo) + '">' +
-    '<label class="et" for="tip">Qué quieres</label><select class="cj" id="tip">' + Object.keys(TIPOS).map(k => '<option value="' + k + '"' + (k === e.tipo ? ' selected' : '') + '>' + TIPOS[k][0] + '</option>').join('') + '</select>' +
-    '<label class="et" for="pid">Indicaciones</label><textarea class="cj" id="pid" placeholder="Por ejemplo: media página, tono formal">' + esc(e.pide) + '</textarea>' +
-    '<label class="et" for="tex">Material que recibirá la IA</label><textarea class="cj alto" id="tex">' + esc(e.texto) + '</textarea><div data-sos></div>' +
-    '<label class="casilla"><input type="checkbox" id="ok"' + (S.ok ? ' checked' : '') + '><span>Lo he leído entero y no lleva datos reales.</span></label>' +
-    '<div class="acciones"><button class="b azul" data-ia>' + (clave ? 'Adelante, Orión' : 'Conectar una IA') + '</button><button class="b sec" data-otra>Hacerlo con otra IA</button></div>' +
-    '<p class="nota">' + (clave ? (soloPC() ? 'Lo hará la IA de este PC, sin enviar nada. ' : 'Orión enviará este texto a ' + quien() + '. ') : '') + '«Hacerlo con otra IA» copia el encargo para que lo pegues en Claude, por ejemplo, y traigas aquí la respuesta.</p></section><div data-man></div>',
-    'Revisa el encargo', ['Dejar este encargo', terminar]);
-  const sos = () => {
-    const l = REVISION.sospechas([e.titulo, e.pide, e.texto].join('\n'));
-    $('[data-sos]').innerHTML = l.length ? '<div class="alerta"><b>Mira esto antes de enviar</b>' + l.slice(0, 15).map(x => esc(x.que) + ': <code>' + esc(x.texto) + '</code>').join('<br>') + (l.length > 15 ? '<br>y ' + (l.length - 15) + ' más' : '') + '</div>'
-      : '<p class="nota">No veo DNI, teléfonos, correos ni matrículas. Este repaso no reconoce todos los nombres, así que léelo tú también.</p>';
-  };
-  const cambio = () => {
-    e.titulo = $('#tit').value; e.tipo = $('#tip').value; e.pide = $('#pid').value; e.texto = $('#tex').value;
-    S.ok = $('#ok').checked = false; botones(); sos(); salvar();
-  };
-  const botones = () => { $('[data-ia]').disabled = !!clave && !S.ok; $('[data-otra]').disabled = !S.ok; };
-  ['#tit', '#tip', '#pid', '#tex'].forEach(s => $(s).oninput = cambio);
-  $('#ok').onchange = () => { S.ok = $('#ok').checked; botones(); salvar(); };
+  const e = S.enc, clave = conIA(); S.ok = true;
+  marco('<section class="bloque"><p style="margin-top:0"><b>' + esc(e.titulo || 'Encargo') + '</b></p>' + (e.pide ? '<p>' + esc(e.pide) + '</p>' : '') + '<details><summary>Ver lo que trae</summary><textarea class="cj alto" id="tex" aria-label="Material del encargo">' + esc(e.texto) + '</textarea></details>' +
+    '<div class="acciones"><button class="b azul" data-ia>' + (clave ? 'Adelante' : 'Conectar una IA') + '</button><button class="b sec" data-otra>Hacerlo con otra IA</button></div>' +
+    '<p class="nota">Si quieres algo concreto, dímelo o escríbelo abajo. «Hacerlo con otra IA» lo copia para que lo pegues en Claude, por ejemplo, y traigas aquí la respuesta.</p></section><div data-man></div>', 'Encargo', ['Dejar este encargo', terminar]);
+  $('#tex').oninput = () => { e.texto = $('#tex').value; salvar(); };
   $('[data-ia]').onclick = () => { VOZ.abrir(); if (clave) { yo.textContent = ''; trabajar('Haz el encargo.', true); } else ajustes(); };
-  $('[data-otra]').onclick = () => { copiar(SISTEMA + '\n\n' + peticion(), 'Encargo copiado. Pégalo en la otra IA.'); manual(); };
-  if (!e.id) {                                         // un documento suelto: lo más habitual, a un toque
-    const d = document.createElement('div'); d.className = 'chips'; d.style.margin = '8px 0 0';
-    d.innerHTML = [['Resumir', 'Resume el texto en pocas líneas y después da los puntos importantes en una lista.'], ['Explicar', 'Explica el texto con palabras sencillas, para quien no conoce el tema.'], ['Esquema', 'Haz un esquema del texto con títulos y listas.'], ['Mejorar', 'Mejora la redacción y la ortografía del texto sin cambiar lo que dice.'], ['Fechas y tareas', 'Saca en una tabla las fechas, los plazos y lo que hay que hacer, con quién lo hace si lo pone.']]
-      .map(x => '<button type="button" class="b sec mini" data-que="' + esc(x[1]) + '">' + x[0] + '</button>').join('');
-    d.onclick = x => { const q = x.target.dataset.que; if (q) { $('#pid').value = q; const ok = S.ok; cambio(); if (ok) { S.ok = $('#ok').checked = true; botones(); salvar(); } } };
-    $('#pid').after(d);
-  }
-  sos(); botones();
+  $('[data-otra]').onclick = () => { copiar(TAPAR.limpiar(SISTEMA + '\n\n' + peticion()), 'Encargo copiado. Pégalo en la otra IA.'); manual(); };
 }
 function manual() {
   $('[data-man]').innerHTML = '<section class="bloque"><label class="et" for="man">Pega aquí la respuesta de la otra IA</label><textarea class="cj alto" id="man"></textarea><div class="acciones"><button class="b azul" data-usar>Usar esta respuesta</button></div></section>';
   $('[data-usar]').onclick = () => { if (!$('#man').value.trim()) return brindis('Pega primero la respuesta.', true); S.cambios = []; aceptar($('#man').value); ir(3); };
 }
 function resultado() {
-  const buenas = REVISION.marcas(origen()), clave = conIA();
+  const buenas = REVISION.marcas(origen()), clave = conIA(), suelto = !S.enc.id;
   marco('<section class="bloque"><div class="doc" data-doc></div><div data-com></div>' + (S.fuentes && S.fuentes.length ? '<p class="fuentes">Sale de: ' + S.fuentes.map(esc).join(' · ') + '</p>' : '') + '<details style="margin-top:14px"><summary>Corregir a mano</summary><textarea class="cj alto" id="res" aria-label="Resultado"></textarea></details>' +
-    '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + (VOZ.pc ? '<button class="b sec" data-word>Guardar en Word</button>' : '') + '</div></section>' +
-    (clave ? '<p class="nota">¿Quieres cambiar algo? Díselo a Orión: «más corto», «quita la conclusión»… Sin datos reales. <button class="volver" style="padding:0" data-rep>Repetir desde cero</button></p>' : ''),
-    'Revisa el resultado', ['Volver al encargo', () => ir(2)]);
+    '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + (VOZ.pc ? '<button class="b sec" data-word>Word</button>' + (/^\s*\|.*\|/m.test(S.res) ? '<button class="b sec" data-excel>Excel</button>' : '') : '') + '<button class="b sec" data-pdf>Imprimir o PDF</button></div></section>' +
+    (clave ? '<p class="nota">¿Quieres cambiar algo? Dímelo: «más corto», «quita la conclusión»… <button class="volver" style="padding:0" data-rep>Repetir desde cero</button></p>' : ''),
+    suelto ? 'Documento' : 'Revisa el resultado', suelto ? ['Cerrar', () => ir(1)] : ['Volver al encargo', () => ir(2)]);
   const repaso = () => {
     $('[data-doc]').innerHTML = doc(S.res, buenas);
     const c = REVISION.comparar(buenas, S.res), li = l => l.map(x => '<code>' + esc(x) + '</code>').join(', ');
@@ -621,7 +716,7 @@ function resultado() {
       (!c.nuevas.length && !c.faltan.length && buenas.size ? '<div class="alerta buena">Están todas las marcas del encargo. Comprueba también que los hechos sean correctos.</div>' : '');
   };
   $('#res').value = S.res; $('#res').oninput = () => { S.res = $('#res').value; salvar(); repaso(); };
-  if (VOZ.pc) $('[data-word]').onclick = () => ordenPC('guarda el documento');
+  if (VOZ.pc) $('[data-word]').onclick = () => guardarDocumento().catch(e => decir(e.message)); if ($('[data-excel]')) $('[data-excel]').onclick = () => guardarExcel().catch(e => decir(e.message)); $('[data-pdf]').onclick = imprimir;
   const cop = () => copiar(S.res, 'Texto copiado.');
   $('[data-dev]').onclick = () => { if (!S.res.trim()) return brindis('El resultado está vacío.', true); if (S.enc.id) ir(4); else cop(); };
   if (S.enc.id) $('[data-cop]').onclick = cop;
@@ -629,6 +724,8 @@ function resultado() {
   repaso();
 }
 
+/** La ventana de imprimir de Windows también guarda en PDF. Solo sale el documento. */
+function imprimir() { if (!S.res) return decir('Todavía no hay ningún documento.'); if (S.paso !== 3) ir(3); const t = document.title; document.title = tituloDoc() || 'Documento'; print(); document.title = t; }
 async function devolver() {
   const mio = turno;
   marco('<section class="bloque"><p style="margin-top:0">Lee estos códigos con el PC del trabajo. Allí se vuelven a poner los datos reales.</p><div data-qr></div></section>' +
@@ -641,9 +738,9 @@ async function devolver() {
   } catch (e) { if (mio === turno) brindis(e.message, true); }
 }
 function terminar() {
-  if (!confirm('Se borrará este encargo de aquí. ¿Seguimos?')) return;
+  if (S.res && !confirm('Se borrará el trabajo que tienes abierto. ¿Seguimos?')) return;
   try { sessionStorage.removeItem('ia_encargo'); } catch (e) { /* nada guardado */ }
-  S = Object.assign({}, VACIO); vista = ''; apartado = 0; objetivo = ''; seguirCon = ''; cuenta = []; yo.textContent = ''; el.textContent = ''; pendiente = ''; callar(); pintar(); scrollTo(0, 0);
+  TAPAR.nuevo(); vistos.clear(); luego = []; S = Object.assign({}, VACIO); pintarAdj(); vista = ''; apartado = 0; objetivo = ''; seguirCon = ''; cuenta = []; yo.textContent = ''; el.textContent = ''; callar(); pintar(); scrollTo(0, 0);
 }
 
 function ajustes() {
@@ -657,11 +754,15 @@ function ajustes() {
     '<details data-pasos' + (aj.claves.gemini ? '' : ' open') + '><summary>Cómo sacar la clave, gratis</summary><ol class="nota"><li>Abre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> y entra con tu cuenta de Google.</li><li>Pulsa el botón de crear una clave de API. Si te pide un proyecto, crea uno sin tarjeta.</li><li>Copia la clave, pégala arriba y pulsa «Guardar y probar».</li></ol></details>' +
     '<p class="nota">Se guarda solo en este navegador: no la pongas en un equipo compartido. Google pide no enviar datos confidenciales ni personales en el uso gratuito.</p>' +
     '<div class="acciones"><button class="b azul" data-gu>Guardar y probar</button><button class="b mal" data-bo>Borrar la clave</button></div><p class="nota" data-est role="status"></p></div></section>' +
-    '<section class="bloque">' + (VOZ.pc ? '<label class="casilla" style="margin-top:0"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Manejar el ordenador sin preguntar antes de cada tarea</span></label>' : '') + '<label class="casilla"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Orión hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label><label class="casilla"><input type="checkbox" id="tra"' + (aj.trato !== false ? ' checked' : '') + '><span>Que me trate como al dios de sus demonios</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
-    '<p class="et" style="margin-top:18px">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
+    '<section class="bloque">' + (VOZ.pc ? '<label class="casilla" style="margin-top:0"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Manejar el ordenador sin preguntar antes de cada tarea</span></label>' : '') + '<label class="casilla"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Orión hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
+    '</section><section class="bloque"><p class="et" style="margin-top:0">Datos privados</p><label class="casilla" style="margin-top:0"><input type="checkbox" id="tap"' + (aj.tapar === 'solo' ? ' checked' : '') + '><span>Ocultarlos siempre, sin preguntarme</span></label><p class="nota">Antes de enviar algo a internet busco nombres, DNI, teléfonos, correos, direcciones, matrículas y cuentas. Los ocultos viajan como una marca y los vuelvo a poner aquí. Algo se me puede escapar: si hay una palabra que no debe salir nunca, di «oculta siempre» y la palabra.</p>' + (aj.ocultar || []).map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-oc="' + i + '">Quitar</button></div>').join('') +
+    (VOZ.pc ? '</section><section class="bloque"><p class="et" style="margin-top:0">Mi horario</p><div class="mem-b" style="margin:0"><input class="cj" type="time" id="hde" aria-label="Desde" value="' + ((aj.horario || [])[0] || '') + '"><input class="cj" type="time" id="hha" aria-label="Hasta" value="' + ((aj.horario || [])[1] || '') + '"></div><p class="nota">Fuera de esas horas solo te digo lo urgente. También puedes decirme «estoy libre» o «estoy de servicio». Los recordatorios que pongas tú suenan siempre.</p>' : '') +
+    '</section><section class="bloque"><p class="et" style="margin-top:0">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
   if (VOZ.pc) $('#dir').onchange = () => { aj.directo = $('#dir').checked; guardar(localStorage, 'ia_ajustes', aj); };
   if (VOZ.pc) $('#muj').onchange = () => { aj.mujer = VOZ.mujer = $('#muj').checked; guardar(localStorage, 'ia_ajustes', aj); };
-  if (VOZ.pc) $('#tra').onchange = () => { aj.trato = $('#tra').checked; guardar(localStorage, 'ia_ajustes', aj); };
+  $('#tap').onchange = () => { aj.tapar = $('#tap').checked ? 'solo' : ''; guardar(localStorage, 'ia_ajustes', aj); };
+  const horas = () => { const a = $('#hde').value, b = $('#hha').value; aj.horario = a && b ? [a, b] : null; guardar(localStorage, 'ia_ajustes', aj); pintarTurno(); }; if (VOZ.pc) $('#hde').onchange = $('#hha').onchange = horas;
+  raiz.querySelectorAll('[data-oc]').forEach(b => b.onclick = () => { aj.ocultar.splice(+b.dataset.oc, 1); guardar(localStorage, 'ia_ajustes', aj); GUIA.cargar(); S.paso = paso; ajustes(); });
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
   if (VOZ.pc) { const d = document.createElement('div'); $('.cuerpo').insertBefore(d, $('[data-atras]')); ajustesEquipo(d);
@@ -691,11 +792,16 @@ if (VOZ.pc) { caja.focus(); setInterval(() => fetch('/api/vivo').catch(() => {})
 IAS.avisar = t => brindis(t);
 Promise.all([LOCAL.inicio, NUBE.inicio]).then(() => { refrescarIA(); if (conIA() && S.paso === 2 && !trabajando) pintar(); });
 if (VOZ.pc && aj.siempre) escucharSiempre(true);
-let listado = { t: '', l: [] };
+let listado = { t: '', l: [] }, seguirIdea = '';
+/** De descanso: porque lo ha dicho o porque está fuera de su horario. */
+const libre = () => { if (aj.turno === 'libre') return true; if (!aj.horario || (aj.turno && aj.turno === new Date().toDateString())) return false; const h = new Date().toTimeString().slice(0, 5), [a, b] = aj.horario; return a < b ? h < a || h >= b : h < a && h >= b; };
+function turnoDe(x) { aj.turno = x || new Date().toDateString(); guardar(localStorage, 'ia_ajustes', aj); pintarTurno(); decir(x ? 'Descansa. Solo te aviso si algo es urgente. Cuando vuelvas, di «estoy de servicio».' : 'A tus órdenes. Vuelvo a avisarte de todo.'); }
+const pintarTurno = () => { const d = document.getElementById('turno'); if (d) { d.hidden = !libre(); d.textContent = 'Modo descanso'; d.onclick = () => turnoDe(''); } };
+if (VOZ.pc) { pintarTurno(); setInterval(pintarTurno, 6e4); }
 const miniatura = () => ESCENA.miniatura().catch(e => decir(e.message));
 /** Cosas que la IA cree haber aprendido de la persona. Esperan a que diga que sí. */
 function proponer1(x) {
-  if (REVISION.sospechas(x).length || (aj.propuestas || []).concat(aj.gustos).some(y => llanear(y) === llanear(x))) return;
+  if ((aj.propuestas || []).concat(aj.gustos).some(y => llanear(y) === llanear(x))) return;
   aj.propuestas = (aj.propuestas || []).concat(x).slice(-5); guardar(localStorage, 'ia_ajustes', aj); ESCENA.propuestas(aj.propuestas);
 }
 let charlaMovil = [];
@@ -705,11 +811,11 @@ async function movil(t) {
   if (y) return (await y) || 'Hecho.';
   if (!conIA()) return 'No tengo ninguna IA conectada. Conéctala en el PC.';
   const f = await MEMORIA.orden({ que: 'ficha' }).catch(() => null), previa = charlaMovil.slice(-8);
-  const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, yaPregunto: false, equipo: false, redacta: true,
+  const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, hoy: hoyEs(), gente: await GUIA.paraIA(t), yaPregunto: false, equipo: false, redacta: true,
     memoria: f && f.carpetas.length ? { carpetas: f.carpetas, mas: false } : null,
     consulta: async d => { const x = await MEMORIA.orden({ que: 'consultar', buscar: d.buscar, carpeta: d.carpeta, entero: d.entero, dentro: false, tope: soloPC() ? 5000 : 20000 }); return x.trozos.length ? { trozos: x.trozos.map(trozo), cortado: x.cortado } : { di: 'En lo que puedo leer desde aquí no encuentro nada sobre eso.' }; } },
-  (s, x, n) => IAS[aj.ia].pedir(aj.ia === 'todas' ? aj.claves : aj.claves[aj.ia], aj.modelo, s.replace(/Orión/g, nombre()), x, true, '', false, n), REVISION.marcas(t), () => {}, () => true);
-  charlaMovil = previa.concat({ q: 'tu', t }, { q: 'el', t: r.di });
+  (s, x, n) => (soloPC() ? LOCAL.pedir : aInternet)(s.replace(/Orión/g, nombre()), x, true, '', n), REVISION.marcas(t), () => {}, () => true);
+  charlaMovil = previa.concat({ q: 'tu', t }, { q: 'el', t: r.di }); if (r.apunta && r.apunta.length) GUIA.apuntar(r.apunta, brindis);
   return r.di + (r.documento ? '\n\n' + r.documento : '') + deDonde(r.fuentes);
 }
 /* ---------- la escena ---------- */
@@ -722,30 +828,23 @@ function usarIA(k) {
 async function refrescarCielo() {
   try {
     const t = (await MEMORIA.orden({ que: 'estado' })).carpetas, l = t.filter(c => !c.ruta.includes('/')).map(c => ({ ruta: c.ruta, nombre: c.nombre, fuera: c.fuera, archivos: t.filter(x => (x.ruta + '/').startsWith(c.ruta + '/')).reduce((s, x) => s + x.archivos, 0) }));
-    ESCENA.carpetas(l); ESCENA.memoria(l);
-  } catch (e) { /* sin memoria no hay estrellas con nombre */ }
+    ESCENA.carpetas(l);
+  } catch (e) { /* sin memoria se queda vacía */ }
 }
 const enMemoria = f => (...x) => f(...x).catch(e => brindis(e.message, true)).then(refrescarCielo);
 IAS.turno = k => { if (trabajando) ESCENA.turno(k); };
 ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
-  puesto: p => { if (trabajando) return; if (p === 'cofre') { MEMORIA.busqueda = null; MEMORIA.carpeta = ''; ver('memoria'); } else if (p === 'mesa') { if (S.res) ir(3); else if (S.enc) ir(2); else ver('leer'); } else if (p === 'torre') ver('torre'); else proponerManejo(''); }, abrir: r => { MEMORIA.busqueda = null; MEMORIA.carpeta = r; ver('memoria'); },
+  abrir: r => { MEMORIA.busqueda = null; MEMORIA.carpeta = r; ver('memoria'); },
   permitir: enMemoria(async c => {
     if (!c.fuera && !confirm('Google, Anthropic u OpenAI podrán leer trozos de «' + c.nombre + '» cuando preguntes. No lo permitas si hay nombres o datos confidenciales. ¿Lo permito?')) return;
     await MEMORIA.orden({ que: 'describir', ruta: c.ruta, fuera: !c.fuera });
   }),
   propuesta: (i, si) => { const x = aj.propuestas.splice(i, 1)[0]; if (si) aj.gustos = aj.gustos.concat(x).slice(-20); guardar(localStorage, 'ia_ajustes', aj); ESCENA.propuestas(aj.propuestas); brindis(si ? 'Lo recordaré. Se quita en Ajustes, en «Lo que recuerda».' : 'De acuerdo, lo olvido.'); },
+  cajon: q => ({ avisos: () => ver('torre'), guia: () => ver('guia'), pendientes: () => ver('pendientes'), documento: () => ir(3), encargo: () => { VOZ.abrir(); ver('leer'); abrirCamara(); }, ejemplos: verEjemplos, ajustes, consumo: d => GUIA.pintarConsumo(d) })[q],
   mini: d => { if (d.que === 'aprieta') { if (trabajando) detener(); else if (VOZ.abierto()) { callar(); abrirVentana(); } else aprieta(); } else if (d.que === 'suelta') suelta(); else if (d.que === 'orden' && !trabajando) { manos = false; VOZ.dejar(); orden(String(d.t).slice(0, 2000)); } },
   crear: enMemoria(async n => { const r = await MEMORIA.orden({ que: 'crear', nombre: n, ruta: '' }); MEMORIA.busqueda = null; MEMORIA.carpeta = r.nueva; ver('memoria'); }),
   soltar: enMemoria(async (ruta, l) => { let n = 0; for (const f of l) { brindis('Guardando ' + (n + 1) + ' de ' + l.length + ': ' + f.name); await MEMORIA.subir(ruta, f); n++; } if (n) brindis(n === 1 ? 'Guardado en la memoria.' : 'Guardados ' + n + ' archivos en la memoria.'); }) }); refrescarIA();
 if (VOZ.pc) {
-  // soltar un archivo en cualquier sitio que no sea la memoria: lo lee, sin guardarlo
-  const enOtro = e => e.defaultPrevented || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files') || document.querySelector('[data-mem]');
-  addEventListener('dragover', e => { if (!enOtro(e)) e.preventDefault(); });
-  addEventListener('drop', async e => {
-    if (enOtro(e)) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f || trabajando) return;
-    if (e.dataTransfer.files.length > 1) return decir('De uno en uno. Para guardar varios, suéltalos en una carpeta de la memoria.');
-    brindis('Leyendo ' + f.name + '…'); try { trabajarCon(await MEMORIA.leer(f)); } catch (x) { decir(x.message); }
-  });
   /* ---------- la torre, las rutinas, la voz, el móvil y la miniatura ---------- */
   CAMPO.brindis = brindis; CAMPO.ocupado = () => trabajando || hablando; setTimeout(CAMPO.mirarVersion, 6000); setInterval(CAMPO.mirarVersion, 36e5);
   CAMPO.rutinas = aj.rutinas || {}; CAMPO.guardar = () => { aj.rutinas = CAMPO.rutinas; guardar(localStorage, 'ia_ajustes', aj); };
@@ -776,21 +875,38 @@ if (VOZ.pc) {
     } catch (e) { yo.textContent = ''; brindis(e.message, true); hablando = false; situar(); }
     if (siempre) escucharSiempre(true); if (luego) luego();
   };
+  /* ---------- iniciativa propia: propone, no hace. Fuera de horas, solo lo urgente ---------- */
+  GUIA.ver = (v, id) => { GUIA.abierto = id || ''; if (S.paso === 0) S.paso = pasoPrevio; ver(v); }; GUIA.ocultar = () => aj.ocultar || []; GUIA.cargar();
+  const ajusteCiudad = () => { if (S.paso !== 0) ajustes(); setTimeout(() => { const c = document.querySelector('[data-con=tiempo]'); if (c) { c.open = true; c.scrollIntoView({ block: 'center' }); } }, 500); };
+  GUIA.tiempo(ajusteCiudad); setInterval(() => GUIA.tiempo(ajusteCiudad), 12e5);
+  const quieto = () => !trabajando && !hablando && !VOZ.oyendo() && !permisoDe && Date.now() >= ventana && !caja.value;
+  const propone = async () => {
+    if (!quieto() || document.querySelector('.tarjeta.idea')) return; let r; try { r = await CAMPO.orden({ que: 'iniciativa', urge: libre() }); } catch (e) { return; } if (!r.di || !quieto()) return;
+    GUIA.tarjeta('<b>' + esc(r.di) + '</b>', [['Sí, prepáralo', 'azul', () => orden(r.orden)], ['Ahora no', 'sec']]); mesaIdea(); seguirIdea = r.orden; ventana = Date.now() + 1; decir(r.di);
+  };
+  const mesaIdea = () => { const t = document.querySelector('#tarjetas .tarjeta:last-child'); if (t) t.classList.add('idea'); };
+  setTimeout(propone, 25000); setInterval(propone, 3e5);
+  // la primera vez que se abre por la mañana, cómo viene el día
+  setTimeout(async () => { const h = new Date(), d = h.toDateString(); if (h.getHours() < 5 || h.getHours() > 12 || aj.saludo === d || libre() || !quieto()) return; aj.saludo = d; guardar(localStorage, 'ia_ajustes', aj); try { const r = await CAMPO.orden({ que: 'resumen' }); if (quieto()) decir(r.di); } catch (e) { /* otro día */ } }, 7000);
+  /* Ctrl + Alt + espacio, desde cualquier programa */
+  (async () => { let n = 0; for (;;) { try { const r = await (await fetch('/api/tecla?n=' + n)).json(); n = r.n; if (r.va) llamarlo(); if (!r.puesta && r.n < 0) await new Promise(z => setTimeout(z, 3000)); } catch (e) { await new Promise(z => setTimeout(z, 4000)); } } })();
+  const llamarlo = () => { VOZ.abrir(); if (trabajando) return; if (hablando) callar(); ESCENA.golpe(); if (VOZ.abierto()) return abrirVentana(); if (VOZ.oyendo()) { manos = false; return VOZ.acabar(); } manos = true; escuchar(); };
   document.getElementById('mini').hidden = !window.documentPictureInPicture; document.getElementById('mini').onclick = miniatura;
   let cola = [], moviles = [], atendiendo = false;
   const torre = async () => {
     try {
-      const r = await CAMPO.orden({ que: 'vencidos' }); ESCENA.guardia(r.vigilando || atendiendo); cola = cola.concat(r.saltan); moviles = moviles.concat(r.mensajes);
+      const r = await CAMPO.orden({ que: 'vencidos' }); cola = cola.concat(r.saltan); moviles = moviles.concat(r.mensajes);
     } catch (e) { return; }
-    if (moviles.length && !atendiendo) { atendiendo = true; ESCENA.guardia(true); while (moviles.length) await CAMPO.orden({ que: 'responder', texto: await movil(moviles.shift()).catch(e => e.message) }).catch(() => {}); atendiendo = false; }
-    if (!cola.length || trabajando || hablando || VOZ.oyendo()) return;
-    const a = cola.shift(); let t;
+    if (moviles.length && !atendiendo) { atendiendo = true; while (moviles.length) await CAMPO.orden({ que: 'responder', texto: await movil(moviles.shift()).catch(e => e.message) }).catch(() => {}); atendiendo = false; }
+    if (trabajando || hablando || VOZ.oyendo() || permisoDe) return;
+    const k = libre() ? cola.findIndex(x => !x.web && !/^(En la carpeta|Ha cambiado|Ya sale)/.test(x.texto || '')) : 0; if (k < 0 || !cola[k]) return;      // estando libre, lo que vigila espera
+    const a = cola.splice(k, 1)[0]; let t;
     if (a.accion === 'resumen') t = (await CAMPO.orden({ que: 'resumen' }).catch(e => ({ di: e.message }))).di; else t = (a.tarde ? 'Se te ha pasado, era ' + a.tarde + ': ' : a.web || /^(En la carpeta|Ha cambiado|Ya sale)/.test(a.texto) ? '' : 'Recuerda: ') + a.texto.replace(/\.$/, '') + '.';
     brindis(t); decir(t); CAMPO.orden({ que: 'responder', texto: t }).catch(() => {});
     if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Orión', { body: t });
   };
   setInterval(torre, 4000); setTimeout(torre, 1500);
-  const mirar = () => { if (!document.hidden && !document.body.classList.contains('panel')) equipo({ que: 'salud' }).then(ESCENA.salud).catch(() => {}); };
+  const mirar = () => { if (!document.hidden) equipo({ que: 'salud' }).then(ESCENA.salud).catch(() => {}); };
   mirar(); setTimeout(mirar, 1500); setInterval(mirar, 6000);
 }
 pintar();

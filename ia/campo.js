@@ -96,6 +96,21 @@ const YA = [
     const x = real.match(/rutina(?: llamada)? (.+?)(?::| que haga | para | con )\s*(.+)$/i); if (!x) return 'Dímelo así: «crea la rutina trabajo: abre Word, pon el volumen al 20».';
     const pasos = x[2].split(/\s*(?:,|;| y luego | y despu[eé]s | y (?=(?:abre|pon|sube|baja|dime|abre)\b))\s*/i).filter(Boolean).slice(0, 12); api.rutinas[llano(x[1])] = pasos; api.guardar(); return 'Hecha. Di «rutina ' + x[1] + '» y hago ' + (pasos.length === 1 ? 'eso.' : 'las ' + pasos.length + ' cosas.');
   }],
+  /* la guía de contactos y los pendientes */
+  [/^(?:(?:dame|dime|cual es|busca|ensename) )?(?:el )?(telefono|numero|movil|correo|email)(?: de| del) (?:telefono de )?(.+)$/, async m => {
+    const l = (await api.orden({ que: 'quien', frase: m[2] })).contactos, k = /correo|email/.test(m[1]) ? 'correo' : 'telefono'; if (!l.length) return 'No tengo a nadie con ese nombre en la guía.';
+    return l.slice(0, 3).map(c => c[k] ? (k === 'correo' ? 'El correo de ' : 'El teléfono de ') + c.nombre + ' es ' + c[k] + '.' : 'De ' + c.nombre + ' no tengo ' + (k === 'correo' ? 'el correo' : 'el teléfono') + '.').join(' ');
+  }],
+  [/^quien (?:es|era) (.+)$/, async m => {
+    const c = (await api.orden({ que: 'quien', frase: m[1] })).contactos[0]; if (!c) return null;
+    return c.nombre + (c.cargo ? ', ' + c.cargo : '') + (c.trabajo ? ', de ' + c.trabajo : '') + '.' + (c.telefono ? ' Teléfono, ' + c.telefono + '.' : '') + (c.historial.length ? ' Lo último, ' + c.historial[c.historial.length - 1] + '.' : '') + (c.notas ? ' ' + c.notas : '');
+  }],
+  [/^a (.+?) (?:escribele|hablale|tratal[oa]|tratale|contestale) (.+)$/, async (m, real) => {
+    const l = (await api.orden({ que: 'quien', frase: m[1] })).contactos, x = real.match(/(?:escr[ií]bele|h[aá]blale|tr[aá]tal[oae]|cont[eé]stale) (.+)$/i); if (l.length > 1) return 'Hay varias personas con ese nombre: ' + l.map(c => c.nombre).join(', ') + '. Dime el nombre completo.';
+    const c = await api.orden({ que: 'contacto', contacto: { id: l[0] ? l[0].id : '', nombre: l[0] ? l[0].nombre : real.slice(2).split(/ (?:escr[ií]|h[aá]bl|tr[aá]t|cont)/i)[0], trato: x ? x[1] : m[2] } }); GUIA.cargar(); return 'Apuntado. A ' + c.nombre + ' le escribo ' + (x ? x[1] : m[2]) + '.';
+  }],
+  [/^(?:abre |ver |ensename )?(?:la |mi |nuestra )?(?:guia|contactos|agenda de contactos|guia de contactos)$/, () => { GUIA.ver('guia'); return ''; }],
+  [/^(?:abre |ver |ensename |dime )?(?:los |mis )?(?:pendientes|asuntos pendientes)$|^que (?:tengo|hay|me queda) pendiente$/, async () => { const l = (await api.orden({ que: 'asuntos' })).asuntos, u = l.find(a => !a.espero && a.para) || l.find(a => !a.espero); GUIA.ver('pendientes'); return l.length ? (l.length === 1 ? 'Hay una cosa pendiente. ' : 'Hay ' + l.length + ' cosas pendientes. ') + (u ? 'La primera, ' + u.que + (u.quien ? ', de ' + u.quien : '') + (u.para ? ', para ' + GUIA.fecha(u.para) : '') + '.' : '') : 'No hay nada pendiente.'; }],
   [/^(?:borra|quita|olvida)(?: la)? rutina (.+)$/, m => { if (!api.rutinas[m[1]]) return 'No tengo esa rutina.'; delete api.rutinas[m[1]]; api.guardar(); return 'Olvidada.'; }],
   [/^(?:haz |pon |empieza |ejecuta )?(?:la )?(?:rutina|modo) (?:de )?(.+)$/, m => { const l = api.rutinas[m[1]]; if (!l) return /^\S*\s*rutina/.test(m[0]) ? 'No tengo ninguna rutina que se llame así.' : null; return api.correr(l); }]
 ];
@@ -112,13 +127,12 @@ YA.push(
   [re('(?:busca|buscame|pon|ponme) (.+) en ' + DONDE), async (m, real) => { const q = quitaFin(real, /^\S+ (.+) en (?:google maps|\S+)$/i) || m[1]; await web(BUSCA[m[2]] + encodeURIComponent(q)); return 'Aquí lo tienes.'; }]
 );
 /** Para pulsar y no tener que adivinar qué se le puede pedir. */
-const EJEMPLOS = [['Al instante', ['Pon el volumen al 30', 'Abre YouTube', 'Busca recetas de lentejas en internet', '¿Cómo está el ordenador?', '¿Qué ocupa más sitio?']],
-  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Noticias', 'Recuérdame en diez minutos que mire el horno', 'Vigila la carpeta Descargas']],
-  ['Tus papeles', ['Busca factura', 'Abre la memoria', 'Apunta que el martes viene el técnico', '¿Qué has hecho hoy?']],
-  ['Que trabaje él', ['Escribe una carta para pedir un presupuesto de pintura', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
+const EJEMPLOS = [['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']],
+  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias']],
+  ['En el PC', ['Abre YouTube', 'Busca recetas de lentejas en internet', 'Pon el volumen al 30', '¿Cómo está el ordenador?', 'Vigila la carpeta Descargas', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
   ['Quién piensa', ['Usa Gemini', 'Alterna entre las tres', 'Trabaja sin internet', 'Aprende mi voz']]];
 api.pintarEjemplos = function (d, mandarla) {
-  d.innerHTML = EJEMPLOS.map(([t, l]) => '<section class="bloque"><p class="et">' + t + '</p><div class="chips">' + l.map(x => '<button type="button" class="b sec" data-ej>' + esc(x) + '</button>').join('') + '</div></section>').join('') + '<p class="nota">Puedes decirlo con tus palabras. También puedes soltar un Word, un PDF o una foto encima de la hoguera para que lo lea.</p>';
+  d.innerHTML = EJEMPLOS.map(([t, l]) => '<section class="bloque"><p class="et">' + t + '</p><div class="chips">' + l.map(x => '<button type="button" class="b sec" data-ej>' + esc(x) + '</button>').join('') + '</div></section>').join('') + '<p class="nota">Puedes decirlo con tus palabras. Para un correo, cópialo y pégalo abajo. Los Word, PDF, Excel y fotos, con el clip o soltándolos en cualquier sitio. Con Ctrl + Alt + espacio me llamas desde otro programa.</p>';
   d.querySelectorAll('[data-ej]').forEach(b => { b.onclick = () => mandarla(b.textContent); });
 };
 const llano = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:«»"]/g, '').replace(/\s+/g, ' ').trim();
