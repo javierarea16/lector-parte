@@ -9,7 +9,7 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.3';
+const VERSION = '1.4';
 const DIAS_SESION = 60;
 
 // Todo el mundo tiene la cantina y su propia ficha. Lo demás, con permiso. El administrador lo tiene todo.
@@ -17,11 +17,13 @@ const PERMISOS = ['cantina_admin', 'veh_ver', 'veh_editar', 'serv_ver', 'serv_ed
 
 const TABLAS = {
   Usuarios: ['id', 'usuario', 'nombre', 'rol', 'hash', 'sal', 'activo', 'cumple', 'debeCambiar', 'creado', 'permisos', 'personaId',
-             'caja', 'huella', 'claveWeb', 'caUid', 'caUsuario', 'caHuella', 'caClave', 'caEstado'],
+             'caja', 'huella', 'claveWeb', 'caUid', 'caUsuario', 'caHuella', 'caClave', 'caEstado', 'cal'],
   Sesiones: ['token', 'usuarioId', 'expira'],
   Personas: ['id', 'orden', 'rango', 'nombre', 'alias', 'deps', 'activo', 'dias', 'caduca', 'base', 'cambiado', 'quien', 'conflicto'],
   Servicios: ['personaId', 'fecha', 'slot', 'codigo', 'base', 'cambiado', 'quien', 'conflicto'],
   Propios: ['personaId', 'campo', 'valor', 't'],      // datos personales que cada uno cambia aquí; cifrados y solo hasta que pasan al programa
+  // t = 'dias' (persona pide días libres) o 'cambio' (persona cambia un servicio con «con»). estado: companero, oficina, aceptada, rechazada, anulada
+  Solicitudes: ['id', 't', 'fecha', 'personaId', 'conId', 'datos', 'nota', 'estado', 'respuesta', 'quien', 'resuelta'],
   // cantina
   Productos: ['id', 'nombre', 'categoria', 'icono', 'precio', 'minimo', 'activo', 'orden', 'fotoV'],
   Fotos: ['productoId', 'datos'],
@@ -155,8 +157,21 @@ function copiarDatos_(libC, libV) {
 
 /* ======================= entrada ======================= */
 
-function doGet() {
+function doGet(e) {
+  if (e && e.parameter && e.parameter.cal) return calendario_(String(e.parameter.cal));
   return json_({ ok: true, app: 'web', version: VERSION });
+}
+
+/** Calendario del móvil: un enlace secreto por persona, solo con sus servicios. */
+function calendario_(cual) {
+  CACHE_ = {}; AHORA_ = ''; SELLO_ = 0;
+  let t = '';
+  try {
+    if (!cargarCopia_()) conTurno_(function () { if (!cargarCopia_()) rehacerCopia_(); });
+    t = WEB.calendario(cual);
+  } catch (err) { t = ''; } finally { CACHE_ = {}; }
+  if (!t) return ContentService.createTextOutput('Este enlace ya no vale').setMimeType(ContentService.MimeType.TEXT);
+  return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.ICAL);
 }
 
 function doPost(e) {
@@ -843,6 +858,7 @@ const WEB = (function () {
       guardarFicha: ['fichas_editar', guardarFicha], guardarUsuario: ['admin', guardarUsuario_], reiniciarClave: ['admin', reiniciarClave_],
       desdeCA: ['admin', desdeCA_]
     };
+    if (Object.prototype.hasOwnProperty.call(LIBRES, a)) { const r = LIBRES[a](p, yo); return { resultado: r, estado: datos(yo) }; }
     if (a === 'misDatos') { const r = misDatos(p, yo); return { resultado: r, estado: datos(yo) }; }
     if (!Object.prototype.hasOwnProperty.call(ACC, a)) throw new Error('Acción desconocida');
     if (ACC[a][0] === 'admin') { if (yo.rol !== 'admin') throw new Error('Solo el administrador puede hacer esto'); }
@@ -884,8 +900,20 @@ const WEB = (function () {
     if (mia || ve) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
     // Lista de ordenanza: el cabo de Estado Mayor, el día antes y el mismo día; siempre, los administradores, la oficina y los mandos.
     const listas = [hoy, sumarDias_(hoy, 1)].filter(function (f) { return ve || puede_(yo, 'orden_ver') || (mia && (mandoOficina(mia) || caboEM(mia, ss, f))); });
+    // Para todos: quién está de servicio cada día. Nunca quién falta ni por qué.
+    if (ajuste_('gs_t', '')) {
+      if (!out.tipos) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
+      const act = {}, lunes = sumarDias_(hoy, -((new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7));   // la semana entera, para el parte
+      out.gente = ps.filter(function (p) { return p.activo === '1'; }).sort(function (a, b) { return a.orden - b.orden; })
+        .map(function (p) { act[p.id] = 1; return [p.id, p.rango, p.alias || p.nombre]; });
+      out.turnos = ss.filter(function (s) { return act[s.personaId] && s.fecha >= lunes && s.codigo && deServicio(s.codigo, out.tipos); })
+        .map(function (s) { return [s.personaId, s.fecha, s.codigo]; });
+      out.adjuntos = json(ajuste_('gs_adj', ''), []).filter(function (x) { return x[0] >= lunes && act[x[2]]; });
+      out.solicitudes = solicitudes(yo, mia, ps, ss, out.tipos);
+    }
+    out.cal = yo.cal ? abrir_(yo.cal) : '';
     if (listas.length && !out.tipos) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
-    if (listas.length && ajuste_('gs_t', '')) out.ordenanza = listas.map(function (f) { return { fecha: f, lista: ordenanza(ps, ss, f) }; });
+    if (listas.length && ajuste_('gs_t', '')) out.ordenanza = listas.map(function (f) { return Object.assign({ fecha: f }, ordenanza(ps, ss, f)); });
     if (ve) {
       const desde = sumarDias_(hoy, -7);
       out.servicios = ss.filter(function (s) { return s.fecha >= desde && (s.codigo || s.cambiado); }).map(function (s) {
@@ -936,13 +964,189 @@ const WEB = (function () {
   function ordenanza(ps, ss, f) {
     const tipos = json(ajuste_('gs_tipos', ''), []);
     const fiesta = [0, 6].indexOf(diaSemana_(f)) >= 0 || json(ajuste_('gs_festivos', ''), []).some(function (x) { return x[0] === f; });
-    return ps.filter(function (p) { return p.activo === '1'; }).sort(function (a, b) { return a.orden - b.orden; }).map(function (p) {
-      const cs = delDia(ss, p.id, f);
-      if (cs.some(function (c) { return falta(c, tipos); }) || lleva(cs, 'AUTOBUS') || (soldado(p) && lleva(cs, 'ESTADO MAYOR'))) return null;
-      if (fiesta && !cs.length) return null;             // en fin de semana y festivo solo viene quien tiene servicio
-      return [p.rango, p.alias || p.nombre, cs.join(' + ')];
-    }).filter(Boolean);
+    const r = { lista: [], faltan: [] };
+    ps.filter(function (p) { return p.activo === '1'; }).sort(function (a, b) { return a.orden - b.orden; }).forEach(function (p) {
+      const cs = delDia(ss, p.id, f), x = [p.rango, p.alias || p.nombre, cs.join(' + ')];
+      if (cs.some(function (c) { return falta(c, tipos); }) || lleva(cs, 'AUTOBUS') || (soldado(p) && lleva(cs, 'ESTADO MAYOR'))) r.faltan.push(x);
+      else if (!fiesta || cs.length) r.lista.push(x);    // en fin de semana y festivo solo se espera a quien tiene servicio
+    });
+    return r;
   }
+
+  /* ---- solicitudes: pedir días libres y cambiar un servicio con un compañero ---- */
+  function tipoDe(c, tipos) { const n = norm_(c); return tipos.filter(function (x) { return norm_(x[0]) === n; })[0]; }
+  function deServicio(c, tipos) { const t = tipoDe(c, tipos); return !!t && (norm_(t[1]) === 'SERVICIO' || /^LIMPIEZA/.test(norm_(c))); }
+  function esLibre(c, tipos) { const t = tipoDe(c, tipos); return !!t && norm_(t[1]) === 'LIBRE' && !/^(MANIOBRAS|JIA|JIC)$/.test(norm_(c)); }
+  function nombreP(id, ps) { const p = ps.filter(function (x) { return x.id === id; })[0]; return p ? p.alias || p.nombre : ''; }
+  function anioAP(c) { const m = /^A\.?P\.? ?(\d{2})$/.exec(norm_(c)); return m ? 2000 + (+m[1]) : 0; }
+  function valeAP(anio, f) { return +f.slice(0, 4) === anio || (+f.slice(0, 4) === anio + 1 && f.slice(5, 7) === '01'); }
+
+  /** Lo que una persona puede pedir: [código, cuántos le quedan o null si el programa no los cuenta]. Ya resta lo pedido y lo aceptado sin pasar. */
+  function pedibles(per, ss, tipos, menos) {
+    const dias = json(per.dias, {}), out = [], ya = {};
+    const enCurso = function (cod) {
+      let n = 0;
+      leer_('Solicitudes').forEach(function (s) { if (s.t === 'dias' && s.personaId === per.id && s.estado === 'oficina' && s.id !== menos) { const d = json(s.datos, {}); if (norm_(d.c) === norm_(cod)) n += d.f.length; } });
+      return n;
+    };
+    const sinPasar = function (cod, usados) {
+      return ss.filter(function (s) { return s.personaId === per.id && s.cambiado && norm_(s.codigo) === norm_(cod) && norm_(s.base) !== norm_(cod) && usados.indexOf(s.fecha) < 0; }).length;
+    };
+    const mete = function (cod, quedan, usados) { ya[norm_(cod)] = 1; const q = quedan - enCurso(cod) - sinPasar(cod, usados); if (q > 0) out.push([cod, q]); };
+    (dias.ap || []).forEach(function (a) { mete('AP' + String(a[0]).slice(2), a[1], a[3] || []); });
+    (dias.otros || []).forEach(function (a) { mete(a[0], a[1], []); });
+    tipos.forEach(function (t) { if (esLibre(t[0], tipos) && !ya[norm_(t[0])] && !anioAP(t[0])) out.push([t[0], null]); });
+    return out;
+  }
+
+  function solicitudes(yo, mia, ps, ss, tipos) {
+    const jefe = puede_(yo, 'serv_editar'), desde = sumarDias_(hoy_(), -30);
+    const r = { jefe: jefe, puedo: mia ? pedibles(mia, ss, tipos) : [], lista: [] };
+    leer_('Solicitudes').forEach(function (s) {
+      const suya = mia && s.personaId === mia.id, conmigo = mia && s.conId === mia.id;
+      if (!(suya || conmigo || (jefe && s.estado !== 'companero'))) return;
+      if (s.resuelta && s.resuelta < desde) return;
+      const d = json(s.datos, {});
+      const x = { id: s.id, t: s.t, fecha: s.fecha, de: nombreP(s.personaId, ps), con: s.conId ? nombreP(s.conId, ps) : '', suya: !!suya, conmigo: !!conmigo, d: d, nota: s.nota, estado: s.estado, respuesta: s.respuesta, quien: s.quien };
+      if (jefe && s.estado === 'oficina' && s.t === 'dias') {      // cobertura: cuántos faltan ya esos días y si tiene algo puesto
+        x.dias = d.f.map(function (f) {
+          const cs = delDia(ss, s.personaId, f);
+          const fuera = ps.filter(function (p) { return p.activo === '1' && p.id !== s.personaId && delDia(ss, p.id, f).some(function (c) { return falta(c, tipos); }); }).length;
+          return [f, fuera, cs.join(' + ')];
+        });
+      }
+      r.lista.push(x);
+    });
+    r.lista.reverse();
+    return r;
+  }
+
+  function miFicha(yo) {
+    if (!yo.personaId) throw new Error('Tu usuario todavía no está unido a tu ficha');
+    const p = persona(yo.personaId);
+    if (p.activo !== '1') throw new Error('Tu ficha no está activa');
+    return p;
+  }
+  function solicitud(id, estado) {
+    const s = leer_('Solicitudes').filter(function (x) { return x.id === String(id); })[0];
+    if (!s) throw new Error('Esa solicitud ya no existe');
+    if (s.estado !== estado) throw new Error('Esa solicitud ya está contestada');
+    return s;
+  }
+  function fechaBuena(f) { return /^\d{4}-\d{2}-\d{2}$/.test(f) && sumarDias_(f, 0) === f && f >= hoy_() && f <= sumarDias_(hoy_(), 400); }
+  function tope(per) { if (leer_('Solicitudes').filter(function (s) { return s.personaId === per.id && (s.estado === 'oficina' || s.estado === 'companero'); }).length >= 10) throw new Error('Tienes demasiadas solicitudes sin contestar'); }
+
+  function pedirDias(p, yo) {
+    const per = miFicha(yo), ss = leer_('Servicios'), tipos = json(ajuste_('gs_tipos', ''), []);
+    const fs = (p.fechas || []).map(String).filter(function (f, i, l) { return l.indexOf(f) === i; }).sort();
+    if (!fs.length) throw new Error('Elige algún día');
+    if (fs.length > 40 || !fs.every(fechaBuena)) throw new Error('Hay una fecha que no es correcta');
+    const c = pedibles(per, ss, tipos).filter(function (x) { return norm_(x[0]) === norm_(p.codigo); })[0];
+    if (!c) throw new Error('No te quedan días de ese tipo');
+    if (c[1] !== null && fs.length > c[1]) throw new Error('Has elegido ' + fs.length + ' días y te quedan ' + c[1]);
+    const ap = anioAP(c[0]);
+    if (ap && !fs.every(function (f) { return valeAP(ap, f); })) throw new Error('Los AP de ' + ap + ' valen hasta el 31 de enero de ' + (ap + 1));
+    leer_('Solicitudes').forEach(function (s) { if (s.t === 'dias' && s.personaId === per.id && s.estado === 'oficina' && json(s.datos, {}).f.some(function (f) { return fs.indexOf(f) >= 0; })) throw new Error('Ya has pedido alguno de esos días'); });
+    if (fs.some(function (f) { return delDia(ss, per.id, f).some(function (x) { return falta(x, tipos); }); })) throw new Error('Alguno de esos días ya lo tienes libre');
+    tope(per);
+    agregar_('Solicitudes', { id: id_(), t: 'dias', fecha: ahora_(), personaId: per.id, datos: JSON.stringify({ c: c[0], f: fs }), nota: texto_(p.nota, 200), estado: 'oficina' });
+    registrar_(yo, 'pide días', c[0] + ': ' + fs.join(', '));
+    return true;
+  }
+
+  function filaServ(ss, id, f, cod) { return ss.filter(function (s) { return s.personaId === id && s.fecha === f && norm_(s.codigo) === norm_(cod); })[0]; }
+  /** ¿Sigue valiendo el cambio? d = {f, c} servicio de quien lo pide; {f2, c2} el del compañero, si lo hay. */
+  function comprobarCambio(a, b, d, ss) {
+    if (d.f < hoy_() || (d.f2 && d.f2 < hoy_())) throw new Error('Ese servicio ya ha pasado');
+    if (a.id === b.id || a.activo !== '1' || b.activo !== '1') throw new Error('Elige a otro compañero');
+    const sa = filaServ(ss, a.id, d.f, d.c), sb = d.f2 ? filaServ(ss, b.id, d.f2, d.c2) : null;
+    if (!sa || (d.f2 && !sb)) throw new Error('El Cuadrante ha cambiado y ese servicio ya no está puesto');
+    if (sa.conflicto || (sb && sb.conflicto)) throw new Error('Ese servicio no coincide con el programa. Hay que resolverlo antes');
+    const ocupa = function (p, f, menos) { return ss.filter(function (s) { return s.personaId === p.id && s.fecha === f && s.codigo && s !== menos; }).map(function (s) { return s.codigo; }); };
+    if (ocupa(b, d.f, sb).length) throw new Error((b.alias || b.nombre) + ' ya tiene algo puesto el ' + d.f.split('-').reverse().join('/'));
+    if (d.f2 && ocupa(a, d.f2, sa).length) throw new Error((a.alias || a.nombre) + ' ya tiene algo puesto el ' + d.f2.split('-').reverse().join('/'));
+    return [sa, sb];
+  }
+  function pedirCambio(p, yo) {
+    const a = miFicha(yo), b = persona(p.con), ss = leer_('Servicios'), tipos = json(ajuste_('gs_tipos', ''), []);
+    const d = { f: String(p.f || ''), c: texto_(p.c, 40) };
+    if (p.f2) { d.f2 = String(p.f2); d.c2 = texto_(p.c2, 40); }
+    if (!fechaBuena(d.f) || (d.f2 && !fechaBuena(d.f2))) throw new Error('Hay una fecha que no es correcta');
+    if (!deServicio(d.c, tipos) || (d.f2 && !deServicio(d.c2, tipos))) throw new Error('Solo se pueden cambiar servicios');
+    comprobarCambio(a, b, d, ss);
+    if (!leer_('Usuarios').some(function (u) { return u.personaId === b.id && u.activo === '1'; })) throw new Error((b.alias || b.nombre) + ' todavía no tiene usuario en la web y no podría aceptarlo');
+    if (leer_('Solicitudes').some(function (s) { return s.t === 'cambio' && s.personaId === a.id && (s.estado === 'companero' || s.estado === 'oficina') && json(s.datos, {}).f === d.f && norm_(json(s.datos, {}).c) === norm_(d.c); })) throw new Error('Ya has pedido cambiar ese servicio');
+    tope(a);
+    agregar_('Solicitudes', { id: id_(), t: 'cambio', fecha: ahora_(), personaId: a.id, conId: b.id, datos: JSON.stringify(d), nota: texto_(p.nota, 200), estado: 'companero' });
+    registrar_(yo, 'propone cambio', (b.alias || b.nombre) + ' ' + d.f + ' ' + d.c);
+    return true;
+  }
+  /** El compañero dice que sí o que no. */
+  function contestar(p, yo) {
+    const s = solicitud(p.id, 'companero');
+    if (!yo.personaId || s.conId !== yo.personaId) throw new Error('Esa solicitud no es para ti');
+    if (p.si) { comprobarCambio(persona(s.personaId), persona(s.conId), json(s.datos, {}), leer_('Servicios')); cambiar_('Solicitudes', s, { estado: 'oficina' }); }
+    else cambiar_('Solicitudes', s, { estado: 'rechazada', respuesta: texto_(p.respuesta, 200), quien: yo.nombre, resuelta: ahora_() });
+    registrar_(yo, p.si ? 'acepta cambio' : 'no acepta cambio', nombreP(s.personaId, leer_('Personas')));
+    return true;
+  }
+  function anular(p, yo) {
+    const s = leer_('Solicitudes').filter(function (x) { return x.id === String(p.id); })[0];
+    if (!s || !yo.personaId || s.personaId !== yo.personaId) throw new Error('Esa solicitud no es tuya');
+    if (s.estado !== 'companero' && s.estado !== 'oficina') throw new Error('Esa solicitud ya está contestada');
+    cambiar_('Solicitudes', s, { estado: 'anulada', resuelta: ahora_() });
+    return true;
+  }
+  /** La oficina acepta o rechaza. Al aceptar se pone en los servicios de la web y viaja al programa con los demás cambios. */
+  function decidir(p, yo) {
+    exige_(yo, 'serv_editar');
+    const s = solicitud(p.id, 'oficina'), d = json(s.datos, {}), per = persona(s.personaId), ss = leer_('Servicios');
+    if (p.si && s.t === 'dias') {
+      if (d.f.some(function (f) { return f < hoy_(); })) throw new Error('Alguno de esos días ya ha pasado');
+      const q = pedibles(per, ss, json(ajuste_('gs_tipos', ''), []), s.id).filter(function (x) { return norm_(x[0]) === norm_(d.c); })[0];
+      if (!q || (q[1] !== null && q[1] < d.f.length)) throw new Error('Ya no le quedan tantos días de ese tipo');
+      if (ss.some(function (x) { return x.personaId === per.id && d.f.indexOf(x.fecha) >= 0 && x.conflicto; })) throw new Error('Alguno de esos días no coincide con el programa. Hay que resolverlo antes');
+      d.f.forEach(function (f) {
+        const hay = ss.filter(function (x) { return x.personaId === per.id && x.fecha === f && x.codigo; });
+        hay.forEach(function (x) { if (+x.slot) ponerServicio({ personaId: per.id, fecha: f, slot: x.slot, codigo: '' }, yo); });
+        ponerServicio({ personaId: per.id, fecha: f, slot: 0, codigo: d.c }, yo);
+      });
+    } else if (p.si) {
+      const b = persona(s.conId), x = comprobarCambio(per, b, d, ss);
+      const sa = +x[0].slot, sb = x[1] ? +x[1].slot : 0;
+      ponerServicio({ personaId: per.id, fecha: d.f, slot: sa, codigo: '' }, yo);
+      if (d.f2) ponerServicio({ personaId: b.id, fecha: d.f2, slot: sb, codigo: '' }, yo);
+      ponerServicio({ personaId: b.id, fecha: d.f, slot: 0, codigo: d.c }, yo);
+      if (d.f2) ponerServicio({ personaId: per.id, fecha: d.f2, slot: 0, codigo: d.c2 }, yo);
+    }
+    cambiar_('Solicitudes', s, { estado: p.si ? 'aceptada' : 'rechazada', respuesta: texto_(p.respuesta, 200), quien: yo.nombre, resuelta: ahora_() });
+    registrar_(yo, p.si ? 'acepta solicitud' : 'rechaza solicitud', per.nombre + ' ' + s.datos);
+    return true;
+  }
+
+  /* ---- calendario del móvil ---- */
+  function enlaceCal(p, yo) {
+    miFicha(yo);
+    cambiar_('Usuarios', yo, { cal: p.quitar ? '' : cerrar_(yo.id + '-' + (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '')) });
+    registrar_(yo, p.quitar ? 'quita su calendario' : 'crea su calendario', '');
+    return true;
+  }
+  function calendario(cual) {
+    const u = leer_('Usuarios').filter(function (x) { return x.id === cual.split('-')[0]; })[0];
+    if (!u || u.activo !== '1' || !u.cal || !u.personaId || abrir_(u.cal) !== cual) return '';
+    const per = leer_('Personas').filter(function (p) { return p.id === u.personaId && p.activo === '1'; })[0];
+    if (!per) return '';
+    const dia = function (f) { return f.replace(/-/g, ''); }, esc = function (t) { return String(t).replace(/[\\;,]/g, function (c) { return '\\' + c; }).replace(/[\r\n]+/g, ' ').slice(0, 60); };
+    const sello = Utilities.formatDate(new Date(), 'UTC', "yyyyMMdd'T'HHmmss'Z'");
+    const l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Servicios//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Mis servicios', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
+    leer_('Servicios').filter(function (s) { return s.personaId === per.id && s.codigo && !/^NO DISP/.test(norm_(s.codigo)); }).forEach(function (s) {
+      l.push('BEGIN:VEVENT', 'UID:' + u.id + '-' + dia(s.fecha) + '-' + s.slot + '@servicios', 'DTSTAMP:' + sello, 'DTSTART;VALUE=DATE:' + dia(s.fecha), 'DTEND;VALUE=DATE:' + dia(sumarDias_(s.fecha, 1)),
+        'SUMMARY:' + esc(s.codigo), 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc('Mañana: ' + s.codigo), 'TRIGGER:-PT4H', 'END:VALARM', 'END:VEVENT');
+    });
+    l.push('END:VCALENDAR');
+    return l.join('\r\n') + '\r\n';
+  }
+  const LIBRES = { pedirDias: pedirDias, pedirCambio: pedirCambio, contestar: contestar, anular: anular, decidir: decidir, enlaceCal: enlaceCal };      // cada una mira quién es
 
   function completa(p) {
     return { id: p.id, rango: p.rango, nombre: p.nombre, alias: p.alias, deps: p.deps, dias: json(p.dias, {}), caduca: json(p.caduca, []),
@@ -1134,13 +1338,14 @@ const WEB = (function () {
     if (d.F) ponerAjuste_('gs_festivos', JSON.stringify(d.F));      // [[fecha, nombre]], desde la 4.6 del programa
     ponerAjuste_('gs_deps', JSON.stringify(deps));
     ponerAjuste_('gs_eventos', JSON.stringify(d.E || []));
+    ponerAjuste_('gs_adj', JSON.stringify((d.A || []).map(function (x) { return [sumarDias_(d.d1, x[0]), x[1], String(x[2])]; })));   // adjuntos del parte: [fecha, columna, persona]
     ponerAjuste_('gs_n', String(n)); ponerAjuste_('gs_t', String(d.t || '')); ponerAjuste_('gs_d2', String(d.d2 || ''));
     enlazarPersonas_();
     registrar_(yo, 'recibe de Gestión de servicios', JSON.stringify(r));
     return r;
   }
 
-  return { atender: atender, datos: datos };
+  return { atender: atender, datos: datos, calendario: calendario };
 })();
 
 /* ======================= CANTINA ======================= */

@@ -46,6 +46,10 @@ const ICON = {
   mas: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
   vehiculos: '<svg viewBox="0 0 24 24"><path d="M4 16V11l2-5h12l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="16" r="1.6"/><circle cx="16.5" cy="16" r="1.6"/><path d="M5.5 11h13"/></svg>',
   cantina: '<svg viewBox="0 0 24 24"><path d="M5 8h11v7a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2M8 2.5v2.5M12.5 2.5v2.5"/></svg>',
+  turnos: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>',
+  parte: '<svg viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M4.5 8.5h15M4.5 14.5h15M10 8.5v12"/></svg>',
+  solicitudes: '<svg viewBox="0 0 24 24"><path d="M4 8h13M13.5 4.5L17 8l-3.5 3.5M20 16H7M10.5 12.5L7 16l3.5 3.5"/></svg>',
+  calendario: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/></svg>',
   ordenanza: '<svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8 11l1.3 1.3L11.5 10M14 11.5h2.5M8 16l1.3 1.3L11.5 15M14 16.5h2.5"/></svg>',
   dias: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg>',
   caduca: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M14.5 10H18M14.5 14H18"/></svg>',
@@ -129,6 +133,8 @@ const ENLACE = { cantina: 'cantina/' + Q, vehiculos: 'vehiculos/' + Q };
 function paginas() {
   const p = [['inicio', 'Inicio']];
   if (puede('serv_ver')) p.push(['servicios', 'Servicios']);
+  if (S.d.turnos) p.push(['turnos', 'De servicio'], ['parte', 'Parte semanal']);
+  if (S.d.solicitudes && (S.d.ficha || S.d.solicitudes.jefe)) p.push(['solicitudes', 'Solicitudes']);
   if (S.d.ordenanza) p.push(['ordenanza', 'Ordenanza']);
   if (puede('fichas_ver')) p.push(['personal', 'Personal'], ['dias', 'Días libres'], ['caduca', 'Caducidades']);
   if (puede('serv_ver')) p.push(['recuento', 'Recuento']);
@@ -140,16 +146,16 @@ function paginas() {
   return p;
 }
 /** Botón de menú: las secciones de aquí cambian de pantalla; la cantina y los vehículos son un enlace. */
-const boton = (p, on) => ENLACE[p[0]] ? '<a href="' + ENLACE[p[0]] + '">' + ICON[p[0]] + h(p[1]) + '</a>' : '<button data-pest="' + p[0] + '" class="' + (on ? 'on' : '') + '">' + ICON[p[0]] + h(p[1]) + '</button>';
+const boton = (p, on) => ENLACE[p[0]] ? '<a href="' + ENLACE[p[0]] + '">' + ICON[p[0]] + h(p[1]) + '</a>' : '<button data-pest="' + p[0] + '" class="' + (on ? 'on' : '') + '">' + ICON[p[0]] + h(p[1]) + (p[0] === 'solicitudes' && porContestar() ? '<i class="globo">' + porContestar() + '</i>' : '') + '</button>';
 function pintar() {
   if (!S.token || !S.d) return entrada();
   const ps = paginas();
   if (S.pest !== 'mas' && !ps.some(p => p[0] === S.pest)) S.pest = 'inicio';
-  const fijas = ps.length > 5 ? (puede('serv_ver') ? ['inicio', 'servicios', 'personal', 'cantina', 'vehiculos'] : ['inicio', 'ordenanza', 'cantina', 'vehiculos', 'cuenta']).map(k => ps.find(p => p[0] === k)).filter(Boolean).slice(0, 4) : ps;
+  const fijas = ps.length > 5 ? (puede('serv_ver') ? ['inicio', 'servicios', 'solicitudes', 'personal', 'cantina'] : ['inicio', 'turnos', 'solicitudes', 'cantina', 'vehiculos']).map(k => ps.find(p => p[0] === k)).filter(Boolean).slice(0, 4) : ps;
   const resto = ps.filter(p => !fijas.includes(p)), cortas = resto.length ? fijas.concat([['mas', 'Más']]) : ps;
   const enMas = resto.some(p => p[0] === S.pest);
   const vieja = document.querySelector('.semana'), y = vieja ? [vieja.scrollLeft, vieja.scrollTop, vieja.dataset.k] : null;
-  const vista = { inicio: vInicio, servicios: vServicios, personal: vPersonal, ordenanza: vOrdenanza, dias: vDias, caduca: vCaduca, recuento: vRecuento, qr: vQR, usuarios: vUsuarios, cuenta: vCuenta, mas: () => vMas(resto) }[S.pest];
+  const vista = { inicio: vInicio, servicios: vServicios, personal: vPersonal, turnos: vTurnos, parte: vParte, solicitudes: vSolicitudes, ordenanza: vOrdenanza, dias: vDias, caduca: vCaduca, recuento: vRecuento, qr: vQR, usuarios: vUsuarios, cuenta: vCuenta, mas: () => vMas(resto) }[S.pest];
   const tit = S.pest === 'inicio' ? 'Hola, ' + S.d.yo.nombre.split(' ')[0] : S.pest === 'mas' ? 'Más' : ps.find(p => p[0] === S.pest)[1];
   raiz.innerHTML = '<div class="app"><aside class="lateral"><div class="marca"><img src="escudo.png" alt=""><div><b>Gestión de Servicios</b><small>Web</small></div></div>' +
     ps.map(p => boton(p, S.pest === p[0])).join('') + '</aside>' +
@@ -263,6 +269,8 @@ function vInicio() {
   let a = '', b = '';
   if (S.d.yo.debeCambiar) a += '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>Tienes una contraseña provisional. Cámbiala en «Mi cuenta».</span></div></div>';
   if (f) a += heroe(f);
+  const pc = porContestar();
+  if (pc) a += '<button class="secc sola" style="--c:' + COLOR.solicitudes + '" data-pest="solicitudes"><span class="ic">' + ICON.solicitudes + '</span><span><b>' + plural(pc, 'solicitud por contestar', 'solicitudes por contestar') + '</b><small>Toca para verlas</small></span></button>';
   if (S.d.ordenanza) {
     const o = S.d.ordenanza[S.d.ordenanza.length - 1];
     a += '<button class="secc sola" style="--c:' + COLOR.ordenanza + '" data-pest="ordenanza"><span class="ic">' + ICON.ordenanza + '</span><span><b>Lista de ordenanza</b><small>' + (o.fecha === S.d.hoy ? 'Hoy' : 'Mañana') + (f && f.servicios.some(s => s[0] === o.fecha && norma(s[1]) === 'ESTADO MAYOR') ? ' estás de Estado Mayor' : '') + ': ' + plural(o.lista.length, 'persona', 'personas') + ' en la primera formación</small></span></button>';
@@ -279,8 +287,10 @@ function vInicio() {
     const n = S.d.personas.filter(p => avisosDe(p).some(x => x[0] === 'bad')).length;
     a += secc('personal', 'Personal', hay ? plural(S.d.personas.length, 'persona', 'personas') : 'Sin datos todavía', '#ffc24a') + secc('dias', 'Días libres', 'Los que quedan', '#35c9d6') + secc('caduca', 'Caducidades', !hay ? 'Sin datos todavía' : n ? plural(n, 'persona con algo urgente', 'personas con algo urgente') : 'Nada urgente', '#ff6b81');
   }
+  if (S.d.turnos) a += secc('parte', 'Parte semanal', 'Los servicios de la semana', COLOR.parte);
+  if (S.d.solicitudes && f) a += secc('solicitudes', 'Solicitudes', 'Pedir días o cambiar servicio', COLOR.solicitudes);
   a += '</div>';
-  if (puede('serv_ver') && hay) b += unidadHoy();
+  if (puede('serv_ver') && hay) b += unidadHoy(); else if (S.d.turnos) b += '<div class="bloque"><h2>De servicio hoy</h2>' + lineasTurno(S.d.hoy) + '<div class="acciones"><button class="b sec" data-pest="turnos">Ver otros días</button></div></div>';
   if (!f) {
     const trae = !hay && (puede('serv_editar') || puede('fichas_editar'));
     b += '<div class="bloque"><h2>Mi ficha</h2><p class="dim" style="margin:0">' + (hay ? 'Tu usuario todavía no está unido a tu ficha. ' + (admin() ? 'Únelo en «Usuarios».' : 'Pídeselo al administrador.') : 'Todavía no se han traído los datos de Gestión de servicios.') + '</p>' +
@@ -402,6 +412,114 @@ function celda(id, fecha) {
   hj.querySelectorAll('[data-vale]').forEach(b => b.onclick = async () => { cerrar(); try { await hacer('resolver', { personaId: id, fecha: fecha, slot: filas[+b.dataset.i][2], vale: b.dataset.vale }); brindis('Resuelto'); } catch (e) {} pintar(); });
 }
 
+/* ---------------- quién está de servicio (para todos) ---------------- */
+const quien = id => S.d.gente.find(g => g[0] === id) || [id, '', '?'];
+function lineasTurno(dia) {
+  const g = {}, o = (S.d.tipos || []).map(t => norma(t[0])), pos = {}; S.d.gente.forEach((x, i) => { pos[x[0]] = i; });
+  S.d.turnos.filter(x => x[1] === dia).sort((a, b) => pos[a[0]] - pos[b[0]]).forEach(x => (g[x[2]] = g[x[2]] || []).push(quien(x[0])));
+  const yo = S.d.ficha && S.d.ficha.id;
+  return Object.keys(g).sort((a, b) => o.indexOf(norma(a)) - o.indexOf(norma(b))).map(k => '<div class="lin turno"><span class="cod ancho" style="' + pinta(k) + '">' + h(k) + '</span><div class="crece">' + g[k].map(p => '<div>' + (p[0] === yo ? '<b>' + h(p[2]) + ' (tú)</b>' : h(p[2])) + ' <span class="dim peq">' + h(p[1]) + '</span></div>').join('') + '</div></div>').join('') || '<div class="vacio">Nadie está de servicio.</div>';
+}
+function vTurnos() {
+  const d = S.turno && S.turno >= S.d.hoy ? S.turno : S.d.hoy;
+  return '<div class="paso"><button class="redondo" data-acc="turno" data-d="' + suma(d, -1) + '"' + (d === S.d.hoy ? ' disabled style="opacity:.35"' : '') + '>‹</button><b>' + h(largo(d)) + '</b><button class="redondo" data-acc="turno" data-d="' + suma(d, 1) + '"' + (d >= S.d.gs.d2 ? ' disabled style="opacity:.35"' : '') + '>›</button>' + (d !== S.d.hoy ? '<button class="chip" data-acc="turno" data-d="' + S.d.hoy + '">Hoy</button>' : '') + '</div>' +
+    (festivo(d) ? '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>' + h(festivo(d)) + '</span></div></div>' : '') + '<div class="bloque">' + lineasTurno(d) + '</div><p class="dim peq">Datos del ' + fmtHora(S.d.gs.t) + '.</p>';
+}
+
+/* ---------------- parte semanal, como la hoja del tablón ---------------- */
+const FILAS_PARTE = [['E.M', ['ESTADO MAYOR'], 0], ['PUERTA', ['PUERTA'], 2], ['CONTROL BUS', ['AUTOBUS'], 1], ['PATRULLA INT', ['PATRULLA INT.', 'PATRULLA EXT.'], 3]];
+function vParte() {
+  const l0 = lunes(S.d.hoy), l = S.semana || l0, fin = suma(l, 6), sdo = p => /SOLDADO|SDO/.test(norma(p[1])), pos = {};
+  S.d.gente.forEach((x, i) => { pos[x[0]] = i; });
+  const hay = (f, cs) => [...new Set(S.d.turnos.filter(x => f.includes(x[1]) && cs.includes(norma(x[2]))).map(x => x[0]))].sort((a, b) => pos[a] - pos[b]).map(quien);
+  const adj = (f, col) => (S.d.adjuntos || []).filter(x => f.includes(x[0]) && x[1] === col).map(x => quien(String(x[2])));
+  const yo = S.d.ficha && S.d.ficha.id, n = (g, a) => g.map(p => '<div' + (p[0] === yo ? ' class="yo"' : '') + '>' + h(p[2].toUpperCase()) + '</div>').join('') + (a || []).map(p => '<div class="adj' + (p[0] === yo ? ' yo' : '') + '">+ ' + h(p[2].toUpperCase()) + '</div>').join('');
+  const fila = (t, g, a) => '<tr><th>' + t + '</th><td>' + n(g.filter(p => !sdo(p)), a.filter(p => !sdo(p))) + '</td><td>' + n(g.filter(sdo), a.filter(sdo)) + '</td></tr>';
+  const cab = (d, t) => '<tr class="dia' + (d === S.d.hoy ? ' hoy' : '') + '"><th colspan="3">' + t + (d === S.d.hoy ? '<i>HOY</i>' : '') + '</th></tr>';
+  const nd = d => DIAS[aFecha(d).getDay()].toUpperCase() + ' ' + aFecha(d).getDate(), d7 = Array.from({ length: 7 }, (_, i) => suma(l, i)), f2 = d7.slice(5);
+  let t = d7.slice(0, 5).map(d => cab(d, nd(d)) + FILAS_PARTE.map(x => fila(x[0], hay([d], x[1]), adj([d], x[2]))).join('')).join('');
+  t += f2.map(d => cab(d, nd(d)) + fila('E.M', hay([d], ['ESTADO MAYOR']), adj([d], 0))).join('') + cab('', 'PATRULLA INCIDENCIAS ' + aFecha(f2[0]).getDate() + ' Y ' + aFecha(f2[1]).getDate()) + fila('PATRULLA', hay(f2, FILAS_PARTE[3][1]), adj(f2, 3));
+  [['LIMPIEZA VESTUARIO', 'LIMPIEZA V.'], ['VELOCÍMETRO', 'VELOCIMETRO'], ['ETILÓMETRO', 'ETILOMETRO']].forEach(x => {
+    const ds = d7.filter(d => hay([d], [x[1]]).length);
+    if (ds.length) t += cab('', x[0]) + ds.map(d => fila('DÍA ' + aFecha(d).getDate(), hay([d], [x[1]]), [])).join('');
+  });
+  const ir = (d, s, no) => '<button class="redondo" data-acc="semana" data-d="' + d + '"' + (no ? ' disabled style="opacity:.35"' : '') + '>' + s + '</button>';
+  return '<div class="paso">' + ir(suma(l, -7), '‹', l <= l0) + '<b>Semana del ' + aFecha(l).getDate() + ' de ' + MESES[aFecha(l).getMonth()] + ' al ' + aFecha(fin).getDate() + ' de ' + MESES[aFecha(fin).getMonth()] + '</b>' + ir(suma(l, 7), '›', suma(l, 7) > S.d.gs.d2) + (l !== l0 ? '<button class="chip" data-acc="semana" data-d="' + l0 + '">Esta</button>' : '') + '</div>' +
+    '<table class="parte"><tr><td></td><td>CABO</td><td>SDO</td></tr>' + t + '</table><p class="dim peq">' + ((S.d.adjuntos || []).some(x => x[0] >= l && x[0] <= fin) ? 'Con + delante, los adjuntos. ' : '') + 'Datos del ' + fmtHora(S.d.gs.t) + '.</p>';
+}
+
+/* ---------------- solicitudes ---------------- */
+const toca = s => (s.conmigo && s.estado === 'companero') || (S.d.solicitudes.jefe && s.estado === 'oficina');
+const porContestar = () => S.d.solicitudes ? S.d.solicitudes.lista.filter(toca).length : 0;
+const ESTADO = { companero: ['CONDICIONAL', 'ESPERA AL COMPAÑERO'], oficina: ['CONDICIONAL', 'ESPERA A LA OFICINA'], aceptada: ['OPERATIVO', 'ACEPTADA'], rechazada: ['INOPERATIVO', 'RECHAZADA'], anulada: ['CONDICIONAL', 'ANULADA'] };
+const dl = f => { const d = aFecha(f); return DIAS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + ' ' + MESES[d.getMonth()].slice(0, 3); };
+const codigo = c => '<span class="cod" style="' + pinta(c) + '">' + h(c) + '</span>';
+function tarjetaSol(s) {
+  const d = s.d, e = ESTADO[s.estado], ti = s.suya ? 'Tú' : s.de;
+  let t = '<div class="bloque"><div class="fila"><b class="crece">' + h(ti) + (s.t === 'dias' ? (s.suya ? ' pides ' : ' pide ') + plural(d.f.length, 'día', 'días') : (s.suya ? ' propones' : ' propone') + ' un cambio') + '</b><span class="est ' + e[0] + '">' + e[1] + '</span></div>';
+  if (s.t === 'dias') t += '<div class="elige">' + codigo(d.c) + d.f.map(f => '<span class="chip">' + dl(f) + '</span>').join('') + '</div>' +
+    (s.dias || []).map(x => '<div class="lin"><div class="crece">' + h(largo(x[0])) + '</div><span class="peq ' + (x[1] ? '' : 'dim') + '">' + plural(x[1], 'ya falta', 'ya faltan') + '</span>' + (x[2] ? '<span class="peq" style="color:var(--warn)">tiene ' + h(x[2]) + '</span>' : '') + '</div>').join('');
+  else {
+    const con = s.conmigo ? 'Tú' : s.con, a = (n, f, c, de) => '<div class="lin">' + codigo(c) + '<div class="crece">' + h(dl(f)) + '</div><span class="peq">' + h(de) + ' → <b>' + h(n) + '</b></span></div>';
+    t += a(con, d.f, d.c, ti) + (d.f2 ? a(ti, d.f2, d.c2, con) : '');
+  }
+  t += (s.nota ? '<p class="peq" style="margin:8px 0 0">«' + h(s.nota) + '»</p>' : '') + (s.quien ? '<p class="peq dim" style="margin:8px 0 0">' + (s.estado === 'aceptada' ? 'Aceptada' : 'Contestada') + ' por ' + h(s.quien) + (s.respuesta ? ': «' + h(s.respuesta) + '»' : '') + '</p>' : '');
+  if (toca(s)) t += '<div class="acciones"><button class="b mal" data-acc="noSol" data-id="' + s.id + '">' + (s.estado === 'oficina' ? 'Rechazar' : 'No puedo') + '</button><button class="b azul" data-acc="siSol" data-id="' + s.id + '">Aceptar</button></div>';
+  else if (s.suya && (s.estado === 'companero' || s.estado === 'oficina')) t += '<div class="acciones"><button class="b sec" data-acc="anulaSol" data-id="' + s.id + '">Anular</button></div>';
+  return t + '</div>';
+}
+function vSolicitudes() {
+  const l = S.d.solicitudes.lista, a = l.filter(toca), viva = s => s.estado === 'companero' || s.estado === 'oficina', b = l.filter(s => !toca(s) && viva(s)), c = l.filter(s => !viva(s));
+  const trozo = (t, x) => x.length ? '<h2 class="titulo">' + t + '</h2><div class="columnas">' + x.map(tarjetaSol).join('') + '</div>' : '';
+  return (S.d.ficha ? '<div class="secciones"><button class="secc" style="--c:#35c9d6" data-acc="pedirDias"><span class="ic">' + ICON.dias + '</span><span><b>Pedir días</b><small>Libres y permisos</small></span></button><button class="secc" style="--c:#ff8fd0" data-acc="pedirCambio"><span class="ic">' + ICON.solicitudes + '</span><span><b>Cambiar servicio</b><small>Con un compañero</small></span></button></div>' : '') +
+    (trozo('Por contestar', a) + trozo('En espera', b) + trozo('Contestadas este mes', c) || '<div class="vacio">No hay solicitudes.</div>');
+}
+function pedirDias() {
+  const p = S.d.solicitudes.puedo;
+  if (!p.length) return brindis('No te quedan días que pedir', true);
+  const hj = hoja('<h3>Pedir días</h3><form><label class="et">Qué días</label><select class="campo" name="codigo">' + p.map(x => '<option value="' + h(x[0]) + '">' + h(x[0]) + (x[1] === null ? '' : ' · ' + plural(x[1], 'te queda', 'te quedan')) + '</option>').join('') + '</select>' +
+    '<div class="dos">' + '<div>' + campo('d1', 'Desde', '', 'type="date" required min="' + S.d.hoy + '"') + '</div><div>' + campo('d2', 'Hasta', '', 'type="date" min="' + S.d.hoy + '"') + '</div></div><div class="elige" data-dias style="margin-top:14px"></div>' +
+    campo('nota', 'Nota para la oficina (si hace falta)', '', 'maxlength="200"') + '<div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Pedir</button></div></form>');
+  const f = hj.querySelector('form'), caja = hj.querySelector('[data-dias]'); let sel = {};
+  const pinta2 = () => { const k = Object.keys(sel).sort(); caja.innerHTML = k.map(d => '<button type="button" class="chip ' + (sel[d] ? 'on' : '') + '" data-dia="' + d + '">' + dl(d) + '</button>').join('') + (k.length ? '<p class="dim peq" style="width:100%;margin:4px 0 0">' + plural(k.filter(d => sel[d]).length, 'día', 'días') + '. Toca uno para quitarlo o ponerlo. Los AP no cuentan fines de semana ni festivos.</p>' : ''); };
+  const rango = () => { sel = {}; let d = f.d1.value; const fin = f.d2.value > d ? f.d2.value : d, ap = /^AP/.test(norma(f.codigo.value)); for (let i = 0; d && d <= fin && i < 40; i++, d = suma(d, 1)) sel[d] = !(ap && finde(d)); pinta2(); };
+  f.d1.onchange = f.d2.onchange = f.codigo.onchange = rango;
+  caja.onclick = e => { const b = e.target.closest('[data-dia]'); if (b) { sel[b.dataset.dia] = !sel[b.dataset.dia]; pinta2(); } };
+  alGuardar(hj, async () => { await hacer('pedirDias', { codigo: f.codigo.value, fechas: Object.keys(sel).filter(d => sel[d]), nota: f.nota.value }); cerrar(); S.pest = 'solicitudes'; pintar(); brindis('Pedido. Te contestará la oficina'); });
+}
+function pedirCambio() {
+  const yo = S.d.ficha.id, mios = S.d.turnos.filter(x => x[0] === yo && x[1] >= S.d.hoy).sort((a, b) => a[1] < b[1] ? -1 : 1);
+  if (!mios.length) return brindis('No tienes servicios que cambiar', true);
+  const op = (l, t) => t + l.map(x => '<option value="' + x[1] + '|' + h(x[2]) + '">' + h(x[2]) + ' · ' + dl(x[1]) + '</option>').join('');
+  const hj = hoja('<h3>Cambiar un servicio</h3><form><label class="et">El servicio que quieres dejar</label><select class="campo" name="mio">' + op(mios, '') + '</select><label class="et">Quién te lo hace</label><select class="campo" name="con" required><option value="">Elige…</option>' + S.d.gente.filter(g => g[0] !== yo).map(g => '<option value="' + g[0] + '">' + h(g[2] + (g[1] ? ' (' + g[1] + ')' : '')) + '</option>').join('') + '</select>' +
+    '<label class="et">A cambio, tú haces</label><select class="campo" name="suyo"></select>' + campo('nota', 'Nota (si hace falta)', '', 'maxlength="200"') + '<p class="dim peq">Primero lo acepta tu compañero y después la oficina. Hasta entonces el servicio sigue siendo tuyo.</p><div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Proponer</button></div></form>');
+  const f = hj.querySelector('form'), pon = () => { f.suyo.innerHTML = op(S.d.turnos.filter(x => x[0] === f.con.value && x[1] >= S.d.hoy).sort((a, b) => a[1] < b[1] ? -1 : 1), '<option value="">Nada, me lo hace sin más</option>'); };
+  f.con.onchange = pon; pon();
+  alGuardar(hj, async () => {
+    const m = f.mio.value.split('|'), s = f.suyo.value.split('|');
+    await hacer('pedirCambio', { f: m[0], c: m[1], con: f.con.value, f2: s[1] ? s[0] : '', c2: s[1] || '', nota: f.nota.value });
+    cerrar(); S.pest = 'solicitudes'; pintar(); brindis('Propuesto. Falta que lo acepte tu compañero');
+  });
+}
+async function contesta(id, si, respuesta) {
+  const s = S.d.solicitudes.lista.find(x => x.id === id); if (!s) return;
+  try { await hacer(s.estado === 'oficina' ? 'decidir' : 'contestar', { id: id, si: si, respuesta: respuesta || '' }); cerrar(); brindis(si ? 'Aceptada' : 'Contestada'); } catch (e) {}
+  if (!document.querySelector('.velo')) pintar();
+}
+function noSol(id) {
+  const hj = hoja('<h3>¿Por qué no?</h3><form>' + campo('r', 'Motivo (lo verá quien lo ha pedido)', '', 'maxlength="200"') + '<div class="acciones"><button type="button" class="b sec" data-cerrar>Volver</button><button class="b azul">Enviar</button></div></form>');
+  alGuardar(hj, f => contesta(id, false, f.r.value));
+}
+
+/* ---------------- calendario del móvil ---------------- */
+function bloqueCal() {
+  if (!S.d.ficha || S.d.cal === undefined) return '';
+  if (!S.d.cal) return '<div class="bloque"><h2>Tus servicios en el calendario del móvil</h2><p class="peq dim" style="margin-top:0">Se crea un enlace solo para ti. Tus servicios quedarán también en tu cuenta de Apple o de Google.</p><div class="acciones"><button class="b azul" data-acc="cal">Crear mi enlace</button></div></div>';
+  const u = API + '?cal=' + encodeURIComponent(S.d.cal), w = u.replace(/^https?:/, 'webcal:');
+  return '<div class="bloque"><h2>Tus servicios en el calendario del móvil</h2><div class="acciones" style="margin-top:0"><a class="b azul" href="' + h(w) + '">iPhone</a><a class="b sec" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(w) + '">Google</a><button class="b sec" data-acc="copiaCal" data-u="' + h(u) + '">Copiar enlace</button></div>' +
+    '<p class="peq dim">En el iPhone, al añadirlo, apaga «Eliminar alarmas» para que te avise la víspera a las 20:00. No le pases el enlace a nadie: enseña tus servicios.</p><button class="b mal mini" data-acc="quitaCal">Anular el enlace</button></div>';
+}
+
 /* ---------------- lista de ordenanza ---------------- */
 function vOrdenanza() {
   const l = S.d.ordenanza || [], o = l.find(x => x.fecha === S.orde) || l[l.length - 1];
@@ -409,7 +527,8 @@ function vOrdenanza() {
   return (l.length > 1 ? '<div class="segm" style="margin-top:0">' + l.map(x => '<button data-acc="orde" data-d="' + x.fecha + '" class="' + (x === o ? 'on' : '') + '">' + (x.fecha === S.d.hoy ? 'Hoy' : 'Mañana') + '</button>').join('') + '</div>' : '') +
     '<div class="bloque"><h2>' + h(largo(o.fecha)) + '<span class="der dim">' + plural(o.lista.length, 'persona', 'personas') + '</span></h2>' +
     (o.lista.map((x, i) => '<div class="lin"><span class="dim num">' + (i + 1) + '</span><div class="crece">' + h(x[1]) + '<div class="dim peq">' + h(x[0]) + '</div></div>' + (x[2] ? x[2].split(' + ').map(c => '<span class="cod" style="' + pinta(c) + '">' + h(c) + '</span>').join('') : '') + '</div>').join('') || '<div class="vacio">No viene nadie ese día.</div>') + '</div>' +
-    '<p class="dim peq">Quien trabaja ese día y está en la primera formación. No salen el soldado de Estado Mayor ni los de autobús. Datos del ' + fmtHora(S.d.gs.t) + '.</p>';
+    ((o.faltan || []).length ? '<div class="bloque ausentes"><h2>No están<span class="der">' + o.faltan.length + '</span></h2>' + o.faltan.map(x => '<div class="lin"><div class="crece">' + h(x[1]) + '<div class="peq">' + h(x[0]) + '</div></div><span class="peq">' + h(x[2]) + '</span></div>').join('') + '</div>' : '') +
+    '<p class="dim peq">Quien trabaja ese día y está en la primera formación. En rojo, los que no están: quien libra, el soldado de Estado Mayor y los de autobús. Datos del ' + fmtHora(S.d.gs.t) + '.</p>';
 }
 
 /* ---------------- personal ---------------- */
@@ -612,7 +731,7 @@ function formUsuario(u) {
 function provisional(r) { hoja('<h3>Pásale estos datos</h3><p class="dim peq">No se vuelven a enseñar.</p><div class="datos"><div class="dato"><small>Usuario</small><b>' + h(r.usuario) + '</b></div><div class="dato"><small>Contraseña</small><b>' + h(r.provisional) + '</b></div></div><div class="acciones"><button class="b azul" data-cerrar>Vale</button></div>'); }
 
 /* ---------------- cuenta ---------------- */
-const COLOR = { ordenanza: '#ff9d4d', dias: '#35c9d6', caduca: '#ff6b81', recuento: '#a98bff', cantina: '#b5c24a', vehiculos: '#4d8bff', qr: '#2fd27a', usuarios: '#ffc24a', cuenta: '#9fb0dd' };
+const COLOR = { parte: '#c9d4e5', turnos: '#4dd0a0', solicitudes: '#ff8fd0', ordenanza: '#ff9d4d', dias: '#35c9d6', caduca: '#ff6b81', recuento: '#a98bff', cantina: '#b5c24a', vehiculos: '#4d8bff', qr: '#2fd27a', usuarios: '#ffc24a', cuenta: '#9fb0dd' };
 function vMas(ps) {
   return '<div class="secciones">' + ps.map(p => { const d = '<span class="ic">' + ICON[p[0]] + '</span><span><b>' + h(p[1]) + '</b></span>', c = 'class="secc" style="--c:' + COLOR[p[0]] + '"'; return ENLACE[p[0]] ? '<a ' + c + ' href="' + ENLACE[p[0]] + '">' + d + '</a>' : '<button ' + c + ' data-pest="' + p[0] + '">' + d + '</button>'; }).join('') + '</div>';
 }
@@ -620,7 +739,7 @@ function vCuenta() {
   return '<div class="bloque fila">' + cara(S.d.yo, true) + '<div><b>' + h(S.d.yo.nombre) + '</b><div class="dim peq">Usuario: ' + h(S.d.yo.usuario) + '</div></div></div>' + (S.d.yo.debeCambiar ? '<p class="peq" style="color:var(--warn)">Tienes una contraseña provisional: pon una tuya.</p>' : '') +
     (distinta() ? '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>' + AVISO_CA + '</span></div></div>' : S.d.yo.ca && S.d.yo.ca.estado === 'igual' ? '<p class="peq dim">Es la misma contraseña que en Control de Accesos.</p>' : '') +
     (admin() ? '' : '<div class="acciones"><button class="b sec" data-acc="verClave">Ver mi contraseña</button></div>') +
-    '<div class="acciones"><button class="b sec" data-acc="clave">Cambiar contraseña</button><button class="b mal" data-acc="salir">Salir</button></div><p class="dim peq" style="margin-top:22px">En el móvil, «Añadir a pantalla de inicio» la deja como una app.</p>';
+    '<div class="acciones"><button class="b sec" data-acc="clave">Cambiar contraseña</button><button class="b mal" data-acc="salir">Salir</button></div><div style="height:18px"></div>' + bloqueCal() + '<p class="dim peq" style="margin-top:22px">En el móvil, «Añadir a pantalla de inicio» la deja como una app.</p>';
 }
 async function verClave() {
   let r;
@@ -639,6 +758,10 @@ const ACC = {
   todos: () => { S.todos = true; pintar(); },
   recargar: () => api('datos').then(() => { S.pedido = 0; traerResumenes(); pintar(); brindis('Actualizado'); }).catch(() => {}),
   vista: d => { S.vista = d.v; pintar(); }, orde: d => { S.orde = d.d; pintar(); }, dep: d => { S.dep = d.d; pintar(); }, mover: d => { S.dia = suma(S.dia, +d.n); pintar(); }, hoy: () => { S.dia = S.d.hoy; pintar(); },
+  semana: d => { S.semana = d.d; pintar(); }, turno: d => { S.turno = d.d; pintar(); }, pedirDias: pedirDias, pedirCambio: pedirCambio, siSol: d => contesta(d.id, true), noSol: d => noSol(d.id),
+  anulaSol: d => hacer('anular', { id: d.id }).then(() => { pintar(); brindis('Anulada'); }).catch(() => {}),
+  cal: () => hacer('enlaceCal').then(pintar).catch(() => {}), quitaCal: () => hacer('enlaceCal', { quitar: true }).then(() => { pintar(); brindis('Enlace anulado'); }).catch(() => {}),
+  copiaCal: d => navigator.clipboard.writeText(d.u).then(() => brindis('Copiado')).catch(() => brindis('No se ha podido copiar', true)),
   misDatos: misDatos, leer: leer, sacar: sacar, verCambios: verCambios, nuevoU: () => formUsuario(), clave: clave, verClave: verClave, sacarU: sacarU,
   puente: () => { const p = guardadoEM(); if (p) puente(p); }, borrarPuente: () => { localStorage.removeItem('web_puente'); pintar(); },
   salir: () => { api('salir', {}, true).catch(() => {}).then(fuera); }
