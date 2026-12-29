@@ -40,11 +40,11 @@ void main(){vec2 p=v.xy+v.zw*u;p.y=-p.y;vec2 q=p/300.;float w=b(q*1.1+vec2(0.,-t
   gl_FragColor=vec4(sqrt(mix(vec3(.55,.16,.05),c*.6,.35)*smoothstep(.30,.85,k)*s*(.003+.026*f)),1.);}`;
 /* Una pieza de imagen. Su luz ya viene pintada: lo cálido (el fuego) late con la llama, lo frío (la luna) toma el color de cada uno. */
 const VT = 'attribute vec4 p;uniform vec4 m;varying vec2 u,P;void main(){u=p.zw;P=p.xy;gl_Position=vec4(m.x+m.y*p.x,m.z-m.w*p.y,0.,1.);}';
-const PIEZA = `precision highp float;varying vec2 u,P;uniform sampler2D im;uniform vec3 co,fg;uniform vec4 lz;uniform vec2 px;uniform float ap,frio,pie;uniform vec2 fu;
+const PIEZA = `precision highp float;varying vec2 u,P;uniform sampler2D im;uniform vec3 co,fg;uniform vec4 lz;uniform vec2 px;uniform float ap,frio,pie,esp;uniform vec2 fu;
 void main(){vec4 s=texture2D(im,u);if(s.a<.004)discard;vec3 z=s.rgb*s.rgb;float l=dot(z,vec3(.3,.5,.2)),w=clamp((s.r-s.b)*2.4+.12,0.,1.);
   vec2 d=fu-P;float di=length(d);
   if(pie<.5){z*=mix(vec3(lz.y),fg*lz.x,w);z+=co*l*(1.-w)*lz.z;}
-  else{vec2 n=normalize(d);float at=texture2D(im,u+vec2(n.x,n.y)*px*7.).a,a2=texture2D(im,u+vec2(n.x*.6,-.8)*px*5.).a,ca=1./(.45+di*di/190000.);
+  else{vec2 n=normalize(d);float at=texture2D(im,u+vec2(n.x*esp,n.y)*px*7.).a,a2=texture2D(im,u+vec2(n.x*esp*.6,-.8)*px*5.).a,ca=1./(.45+di*di/190000.);
     z=pow(z,vec3(1.12))*(fg*vec3(1.,.72,.50)*ca*lz.x+co*lz.y);z+=(fg*vec3(1.,.42,.12)*ca*1.05*(1.-at)+co*.55*(1.-a2))*s.a*lz.z*min(1.6,.02+l*5.);}
   z=mix(z,vec3(dot(z,vec3(.3,.5,.2)))*vec3(.7,.8,1.),frio*.8);z=z*(1.+z*.25)/(1.+z*.55);if(lz.w>0.)s.a*=smoothstep(lz.w,lz.w*.55,abs(P.x-fu.x));gl_FragColor=vec4(sqrt(z)*s.a,s.a)*ap;}`;
 /* Un brillo redondo (ojos, runas), un párpado, o la esfera de Gemini por dentro. */
@@ -60,10 +60,10 @@ const VS2 = 'attribute vec2 p;uniform vec4 q;varying vec2 u;void main(){u=p;gl_P
 const SOMBRA = 'precision mediump float;varying vec2 u;uniform float a;void main(){gl_FragColor=vec4(0.,0.,0.,a*smoothstep(1.,.1,length(u)));}';
 
 //             llama, vueltas de la rueda, prisa
-const RITMO = { apagada: [0, 0, .5], reposo: [.36, 0, .8], escucha: [1.05, 0, 1], piensa: [.86, 0, 1.2], busca: [.70, 0, 1], trabaja: [.84, 0, 1.4], habla: [.92, .55, 1.5], error: [.06, 0, .5] };
+const RITMO = { apagada: [0, 0, .5], reposo: [.36, 0, .8], escucha: [1.05, 0, 1], piensa: [.86, 0, 1.2], busca: [.70, 0, 1], trabaja: [.84, 0, 1.4], habla: [.92, .24, 1.5], error: [.06, 0, .5] };
 const mz = (a, b, u) => a + (b - a) * u, tope = (x, a, b) => Math.max(a, Math.min(b, x)), suave = u => u * u * (3 - 2 * u), quieto = matchMedia('(prefers-reduced-motion: reduce)');
 const FX = 845, FY = 835, S = Math.sin, C = Math.cos, NOMBRES = ['gemini', 'claude', 'chatgpt', 'local', 'orion'];
-let F, gl, vivo = false, listo = false, pr = {}, tx = {}, bu = {}, fb, bichos = [], baila = null, W = 0, HH = 0, calidad = 1, lentos = 0, cx = 0, sy = 0, al = 0, esc = 1, campo = null, meta = null, modo = 'reposo', antes = 0, reloj = 0, act = RITMO.reposo.slice(), col = [1, .3, .06], colM = col.slice(), cols = [[.23, .53, 1], [1, .48, .2], [.13, .84, .59], [.93, .9, .84], [1, .5, .16]], quien = [true, true, true, false], talla = 1, glo = 0, frio = 0, niv = 0, nivM = 0, rueda = 0, ve = 0, humoA = -1, chispas = [], enPie = 0, pesado = false;
+let F, gl, vivo = false, listo = false, pr = {}, tx = {}, bu = {}, fb, bichos = [], baila = null, W = 0, HH = 0, calidad = 1, lentos = 0, cx = 0, sy = 0, al = 0, esc = 1, campo = null, meta = null, modo = 'reposo', antes = 0, reloj = 0, act = RITMO.reposo.slice(), col = [1, .3, .06], colM = col.slice(), cols = [[.23, .53, 1], [1, .48, .2], [.13, .84, .59], [.93, .9, .84], [1, .5, .16]], quien = [true, true, true, false], talla = 1, glo = 0, frio = 0, niv = 0, nivM = 0, rueda = 0, compas = 0, ve = 0, humoA = -1, chispas = [], enPie = 0, pesado = false;
 
 /* ---------- los cinco, sentados ----------
    caja: dónde va su capa en la imagen. zonas: [x, y, radio x, radio y] lo que se mueve junto, alrededor de «eje». ojos: [x, y]. */
@@ -119,46 +119,81 @@ function mueve(b, t, dt) {
 /** Un punto de la cara (los ojos), movido con la cabeza. */
 const enCara = (b, [x, y]) => { const e = b.d.cabeza[1], a = x - e[0], q = y - e[1], c = C(b.g[0]), s = S(b.g[0]); return [e[0] + a * c - q * s + b.g[1], e[1] + a * s + q * c + b.g[2]]; };
 
-/* ---------- los cinco, de pie, bailando ---------- */
-const TALLA = { orion: 545, claude: 505, chatgpt: 455, gemini: 525, local: 420 }, PIEZAS = ['fondo', 'piernaI', 'piernaD', 'torso', 'brazoI', 'brazoD', 'cabeza'];
+/* ---------- los cinco, de pie, bailando ----------
+   Cada uno tiene cinco vistas (de frente, tres cuartos, perfil, tres cuartos de espalda y espalda) y siempre se ve la que mira al fuego. */
+const TALLA = { orion: 545, claude: 505, chatgpt: 455, gemini: 525, local: 420 }, VISTA = ['ba', 'tb', 'la', 'tf', 'fr'], TACTO = 1.4;
+const CORRO = [['ba', 1], ['tb', 1], ['la', -1], ['tf', -1], ['fr', 1], ['tf', 1], ['la', 1], ['tb', -1]];   // por octavos de vuelta, desde delante del fuego; -1 = en espejo
 function levantar(n, k, d) {
-  const b = { n, k, d, hu: d.hu, e: TALLA[n] / d.alto, m: {}, x: 0, y: 0, s: 1, pose: null, vx: 0, inc: 0 };
-  for (const p of PIEZAS) { const [hx, hy, w, h, x, y] = d.piezas[p], H = d.hoja; b.m[p] = malla(x, y, w / d.z, h / d.z, hx / H[0], 1 - hy / H[1], (hx + w) / H[0], 1 - (hy + h) / H[1], p === 'fondo' || p === 'torso' ? 13 : 8); } return b;
+  const b = { n, k, capa: d.capa, e: TALLA[n] / d.fr.alto, v: {}, x: 0, y: 0, ve: null, va: null, cr: 1, caras: [] };
+  const trozo = (v, p) => { const w = d[v], [hx, hy, a, h, x, y] = w.piezas[p], H = w.hoja; return { tx: 'b_' + n + '_' + v, px: [1 / H[0], 1 / H[1]], m: malla(x, y, a / w.z, h / w.z, hx / H[0], 1 - hy / H[1], (hx + a) / H[0], 1 - (hy + h) / H[1], p === 'fondo' || p === 'torso' ? 13 : 8) }; };
+  for (const v of VISTA) {
+    const w = d[v], F = w.mira || 0, P = w.piezas, hu = w.hu, it = {}, sep = hu.hombroD && hu.hombroI ? hu.hombroD[0] - hu.hombroI[0] : 0;
+    // lo que en la lámina no se ve (el brazo o la pierna de atrás) se toma del otro lado o de la vista de frente
+    for (const [q, js] of [['brazo', ['hombro', 'codo', 'mano']], ['pierna', ['cadera', 'rodilla', 'tobillo']]]) for (const l of ['I', 'D']) {
+      let de = v, ld = l, esp = 1; const vale = P[q + l] && !(q === 'brazo' && l === 'D' && (v === 'tf' || v === 'la'));
+      if (!vale) { if (P[q + 'I']) { ld = 'I'; esp = F ? 1 : -1; } else de = 'fr'; }
+      const J = js.map(x => d[de].hu[x + ld].slice()), o = J[0][0]; if (esp < 0) J.forEach(x => { x[0] = 2 * o - x[0]; });
+      let en = hu[js[0] + l]; if (!en) { const c = hu[js[0] + 'I']; en = q === 'brazo' ? [c[0] + F * 6, c[1] - 2] : !F ? [2 * hu.pelvis[0] - c[0], c[1]] : [c[0] + (v === 'tb' ? sep * .5 : -F * 6), c[1] - 2]; }
+      it[q + l] = Object.assign(trozo(de, q + ld), { q, l, J, en, esp, o, luz: l === 'D' && F ? .62 : 1 });
+    }
+    for (const q of ['fondo', 'torso', 'cabeza']) if (P[q]) it[q] = Object.assign(trozo(v, q), { q, luz: 1 });
+    const or = { fr: 'fondo piernaI piernaD torso brazoI brazoD cabeza', tf: 'brazoD fondo piernaD piernaI brazoI cabeza', la: d.capa ? 'brazoD fondo piernaD piernaI cabeza brazoI' : 'brazoD piernaD fondo piernaI cabeza brazoI' }[v] || (d.capa ? 'piernaD piernaI brazoD brazoI fondo cabeza' : 'piernaD piernaI fondo brazoD brazoI cabeza');
+    b.v[v] = { F, hu, pie: w.pie, it: or.split(' ').map(x => it[x]), kp: F ? (v === 'la' ? 1 : .75) : 0 };
+  }
+  return b;
 }
 const gira = (p, o, a) => { const c = C(a), s = S(a), x = p[0] - o[0], y = p[1] - o[1]; return [o[0] + x * c - y * s, o[1] + x * s + y * c]; };
-/** Los pasos: brazo = [hombro, codo] en ángulos hacia fuera desde colgando; pie = [fuera, arriba] en piernas de largo. f va a un golpe por π. */
-const PASOS = [
-  f => { const s = S(f), h = Math.abs(S(f)); return { sal: h, baja: .16 * (1 - h), lado: s * .10, inc: s * .10, cab: -s * .14, bi: [2.35 + s * .30, .55 + S(f * 2) * .30], bd: [2.35 - s * .30, .55 - S(f * 2) * .30], pi: [.10, Math.max(0, s) * .30], pd: [.10, Math.max(0, -s) * .30] }; },
-  f => { const s = S(f), u = suave(s * .5 + .5), h = Math.abs(C(f)); return { sal: h * .55, baja: .20 * (1 - h) + .04, lado: s * .22, inc: -s * .15, cab: s * .20, bi: [mz(.75, 2.65, u), mz(1.75, .30, u)], bd: [mz(2.65, .75, u), mz(.30, 1.75, u)], pi: [.16, Math.max(0, C(f)) * .16], pd: [.16, Math.max(0, -C(f)) * .16] }; },
-  f => { const s = S(f), c = C(f); return { sal: Math.max(0, S(f * 2)) * .5, baja: .13 + .10 * S(f * 2 + 1.6), lado: s * .12, inc: c * .12, cab: -c * .10, bi: [1.55 + s * .45, .25 + S(f - 1) * .65], bd: [1.55 - s * .45, .25 - S(f - 1) * .65], pi: [.22, Math.max(0, c) * .38], pd: [.22, Math.max(0, -c) * .38] }; },
-  f => { const s = S(f), h = Math.abs(s); return { sal: h * .8, baja: .22 * (1 - h), lado: S(f * .5) * .16, inc: S(f * .5) * .10, cab: S(f) * .12, bi: [2.0 + h * .75, 1.05 - h * .7], bd: [2.0 + h * .75, 1.05 - h * .7], pi: [.14 + h * .10, h * .10], pd: [.14 + h * .10, h * .10] }; }
+/** El baile, por golpes de tambor (n). Todos hacen la misma figura de ocho golpes a la vez, como en un corro; nunca despegan los dos pies.
+    brazos = [hombro, codo] desde colgando, hacia el fuego o hacia fuera; cae = inclinarse hacia el fuego; ladea = de lado; entra = acercarse; paso = cuánto levanta el pie; corre = cuánto avanza el corro. */
+const FIGURAS = [
+  (n, h) => { const s = S(n * Math.PI); return { bI: [2.0 + s * .30, .45 + S(n * Math.PI - .9) * .30], bD: [2.0 - s * .30, .45 - S(n * Math.PI - .9) * .30], cae: .06 + h * .06, ladea: -s * .11, cab: h * .10, tuerce: s * .10, baja: .10 + h * .09, peso: 1, entra: 0, paso: .15, corre: 1 }; },
+  n => { const u = .5 - .5 * C(n * Math.PI / 4), h = Math.pow(1 - n % 1, 2); return { bI: [mz(.55, 2.65, suave(u)), mz(1.25, .20, u)], bD: [mz(.55, 2.65, suave(u)), mz(1.25, .20, u)], cae: mz(.36, -.14, suave(u)), ladea: -S(n * Math.PI) * .06, cab: mz(.22, -.16, u), tuerce: 0, baja: mz(.24, .06, u) + h * .07, peso: .7, entra: u, paso: .14, corre: .12 }; },
+  (n, h) => { const s = S(n * Math.PI), u = suave(s * .5 + .5); return { bI: [mz(.75, 2.75, u), mz(1.75, .15, u)], bD: [mz(2.75, .75, u), mz(.15, 1.75, u)], cae: .16 + h * .12, ladea: -s * .17, cab: h * .20, tuerce: s * .16, baja: .17 + h * .13, peso: 1.2, entra: .25, paso: .40, corre: .30 }; },
+  (n, h, i) => { const q = n * Math.PI / 2 - i * .55, s = S(q); return { bI: [1.75 - s * .95, .50 + S(q - 1) * .45], bD: [1.75 - s * .95 + S(q * 2) * .10, .50 + S(q - 1) * .45], cae: .10 + s * .30, ladea: -S(n * Math.PI / 2) * .13, cab: S(q - .5) * .22, tuerce: S(n * Math.PI / 2) * .12, baja: .12 + s * .09 + h * .04, peso: .8, entra: .1, paso: .10, corre: .45 }; }
 ];
 const junta = (a, b, u) => { const r = {}; for (const k in a) r[k] = Array.isArray(a[k]) ? a[k].map((x, i) => mz(x, b[k][i], u)) : mz(a[k], b[k], u); return r; };
-function pierna(hu, l, cad, pie) {                                      // cadera y pie puestos: la rodilla sale hacia fuera
-  const A = hu['cadera' + l], R = hu['rodilla' + l], T = hu['tobillo' + l], s = l === 'I' ? -1 : 1, l1 = Math.hypot(R[0] - A[0], R[1] - A[1]), l2 = Math.hypot(T[0] - R[0], T[1] - R[1]); let x = pie[0] - cad[0], y = pie[1] - cad[1], d = Math.hypot(x, y) || 1; const D = tope(d, Math.abs(l1 - l2) + 2, (l1 + l2) * .999);
+function figura(n, i) { const h = Math.pow(1 - n % 1, 2), a = Math.floor(n / 8), u = n / 8 - a, P = FIGURAS[a % 4](n, h, i); return u > .86 ? junta(P, FIGURAS[(a + 1) % 4](n, h, i), suave((u - .86) / .14)) : P; }
+function pierna([A, R, T], s, cad, pie) {                               // cadera y pie puestos: la rodilla sale hacia «s»
+  const l1 = Math.hypot(R[0] - A[0], R[1] - A[1]), l2 = Math.hypot(T[0] - R[0], T[1] - R[1]); let x = pie[0] - cad[0], y = pie[1] - cad[1], d = Math.hypot(x, y) || 1; const D = tope(d, Math.abs(l1 - l2) + 2, (l1 + l2) * .999);
   x /= d; y /= d; const a = (l1 * l1 - l2 * l2 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)), K = [cad[0] + x * a + (s > 0 ? y : -y) * h, cad[1] + y * a + (s > 0 ? -x : x) * h], E = [cad[0] + x * D, cad[1] + y * D];
   return [K, E, Math.atan2(K[1] - cad[1], K[0] - cad[0]) - Math.atan2(R[1] - A[1], R[0] - A[0]), Math.atan2(E[1] - K[1], E[0] - K[0]) - Math.atan2(T[1] - R[1], T[0] - R[0])];
 }
-function bailar(b, t, dt, i, n) {
-  const g = rueda + i / n * 6.2832, ancho = Math.min(campo ? 560 : 330, Math.min(cx, W - cx) / esc - 105), rx = Math.max(130, ancho), X = FX + S(g) * rx, prof = C(g), Y = FY + 6 + prof * 50; b.prof = prof; b.vx = mz(b.vx, (X - b.x) / Math.max(dt, .001) * .001, Math.min(1, dt * 6)); if (Math.abs(b.vx) > .4) b.vx = 0; b.x = X; b.y = Y;
-  const tb = t * 5.6 + (i % 2) * Math.PI, u = t * .22 + i * .8, a = Math.floor(u), P = PASOS[((a % 4) + 4) % 4](tb), p = u - a > .86 ? junta(P, PASOS[(((a + 1) % 4) + 4) % 4](tb), suave((u - a - .86) / .14)) : P, hu = b.hu, L = b.d.pie - hu.pelvis[1], e = b.e * (campo ? 1 : .74) * (1 + prof * .13) * (.55 + .45 * suave(Math.min(1, enPie * 1.2)));
-  const salto = p.sal * L * .20, baja = p.baja * L * .55, pel = [hu.pelvis[0] + p.lado * L * .35, hu.pelvis[1] + baja - salto], tu = p.inc, giroX = 1 - .10 * (1 + S(t * 1.3 + i * 2)) * .8, k = (g + Math.PI / 2) % 6.2832;
-  const cuerpo = q => gira([q[0] - hu.pelvis[0] + pel[0], q[1] - hu.pelvis[1] + pel[1]], pel, tu * (q[1] < hu.pelvis[1] ? 1 : .5)), pon = (q, v, o) => { v[o] = X + (q[0] - hu.pelvis[0]) * e * giroX; v[o + 1] = Y + (q[1] - b.d.pie) * e; };
-  const cada = (m, f) => { const r = m.r, v = m.v; for (let o = 0; o < r.length; o += 4) pon(f(r[o], r[o + 1]), v, o); };
-  const largo = hu.pelvis[1] - hu.cuello[1], abre = (p.bi[0] + p.bd[0]) * .5;
-  cada(b.m.fondo, (x, y) => {                                          // la capa: cuelga, se abre con los brazos y va con retraso
-    const lado = x < hu.pelvis[0] ? -1 : 1, br = lado < 0 ? p.bi[0] : p.bd[0], ho = hu[lado < 0 ? 'hombroI' : 'hombroD'], f = suave(tope((Math.abs(x - hu.pelvis[0]) - Math.abs(ho[0] - hu.pelvis[0]) * .72) / 26, 0, 1)), ca = tope((y - hu.cuello[1]) / (b.d.pie - hu.cuello[1]), 0, 1), z = Math.max(0, br - .5) * .30 * f * (b.d.capa ? 1 : .55);
-    let q = f > .001 ? gira([x, y], ho, -lado * z) : [x, y]; q = cuerpo(q); const w = ca * ca; return [q[0] - tu * w * L * .55 - b.vx * 60 * w + S(t * 5.2 + y * .045 + lado) * 5 * w + S(t * 11.2 - y * .05 + i) * 2.2 * w, q[1] + S(t * 11.2 - 1.2 - ca * 2) * 5 * w - Math.abs(x - hu.pelvis[0]) * .10 * w * p.sal];
-  });
-  cada(b.m.torso, (x, y) => { const ca = tope((y - hu.pelvis[1]) / 70, 0, 1), q = cuerpo([x, y]); return [q[0] + ca * ca * (S(t * 5.6 + i) * 7 - tu * 22), q[1] - ca * p.sal * 4]; });
-  for (const l of ['I', 'D']) {
-    const s = l === 'I' ? -1 : 1, A = hu['cadera' + l], R = hu['rodilla' + l], T = hu['tobillo' + l], q = l === 'I' ? p.pi : p.pd, ca = cuerpo(A), pie = [T[0] + s * q[0] * L * .5 + p.lado * L * .10, T[1] - q[1] * L - salto * .9], [K, E, a1, a2] = pierna(hu, l, ca, pie);
-    cada(b.m['pierna' + l], (x, y) => { const u1 = suave(tope((y - R[1]) / 16 + .5, 0, 1)), u2 = suave(tope((y - T[1]) / 14 + .5, 0, 1)), z = gira([x - A[0] + ca[0], y - A[1] + ca[1]], ca, a1), w = gira([x - R[0] + K[0], y - R[1] + K[1]], K, a2), f = gira([x - T[0] + E[0], y - T[1] + E[1]], E, q[1] * s * -.7), m = [mz(z[0], w[0], u1), mz(z[1], w[1], u1)]; return [mz(m[0], f[0], u2), mz(m[1], f[1], u2)]; });
-    const H = hu['hombro' + l], O = hu['codo' + l], M = hu['mano' + l], br = l === 'I' ? p.bi : p.bd, r1 = Math.atan2(O[1] - H[1], O[0] - H[0]), r2 = Math.atan2(M[1] - O[1], M[0] - O[0]), g1 = Math.PI / 2 - s * br[0], g2 = g1 - s * br[1], h0 = cuerpo(H), b1 = g1 - r1 + tu, b2 = g2 - r2 + tu, c0 = gira([O[0] - H[0] + h0[0], O[1] - H[1] + h0[1]], h0, b1), ux = C(r1), uy = S(r1), lo = Math.hypot(O[0] - H[0], O[1] - H[1]);
-    cada(b.m['brazo' + l], (x, y) => { const u1 = suave(tope((((x - H[0]) * ux + (y - H[1]) * uy) - lo) / 13 + .5, 0, 1)), z = gira([x - H[0] + h0[0], y - H[1] + h0[1]], h0, b1), w = gira([x - O[0] + c0[0], y - O[1] + c0[1]], c0, b2); return [mz(z[0], w[0], u1), mz(z[1], w[1], u1)]; });
+/** Pone una vista en su postura. pies = [izquierdo, derecho]: lo que se han movido en pantalla y lo que se levantan. */
+function posar(b, V, espejo, p, pies, X, Y, e, ancho, t, i) {
+  const { hu, F, kp } = V, L = V.pie - hu.pelvis[1], kr = 1 - kp * .75, tu = F * p.cae * kp + p.ladea * kr, encoge = 1 - .24 * p.cae * (1 - kp), lado = -S(p.n * Math.PI) * p.peso * L * .13 * kr, pel = [hu.pelvis[0] + lado - F * p.cae * L * .12, hu.pelvis[1] + p.baja * L * .55], ex = e * espejo * ancho;
+  const cuerpo = q => { const y = q[1] - hu.pelvis[1]; return gira([q[0] - hu.pelvis[0] + pel[0], pel[1] + (y < 0 ? y * encoge : y)], pel, tu * (y < 0 ? 1 : .4)); };
+  const cada = (m, f) => { const r = m.r, v = m.v; for (let o = 0; o < r.length; o += 4) { const q = f(r[o], r[o + 1]); v[o] = X + (q[0] - hu.pelvis[0]) * ex; v[o + 1] = Y + (q[1] - V.pie) * e; } };
+  for (const z of V.it) {
+    if (z.q === 'fondo') cada(z.m, (x, y) => {                          // la capa cuelga, se abre con los brazos y va con retraso
+      const ca = tope((y - hu.cuello[1]) / (V.pie - hu.cuello[1]), 0, 1), w = ca * ca, la = x < hu.pelvis[0] ? -1 : 1; let q = [x, y];
+      if (!F) { const br = (la < 0 ? p.bI : p.bD)[0], ho = hu[la < 0 ? 'hombroI' : 'hombroD'], f = suave(tope((Math.abs(x - hu.pelvis[0]) - Math.abs(ho[0] - hu.pelvis[0]) * .72) / 26, 0, 1)); if (f > .001) q = gira(q, ho, -la * Math.max(0, br - .5) * (V === b.v.ba ? .09 : .26) * f * (b.capa ? 1 : .55)); }
+      q = cuerpo(q); return [q[0] - tu * w * L * .55 - p.vaiven * 11 * w + S(t * 2.6 + y * .045 + la) * 3.5 * w, q[1] + S(p.n * Math.PI * 2 - 1.2 - ca * 2) * 2.2 * w];
+    });
+    else if (z.q === 'torso') cada(z.m, (x, y) => { const ca = tope((y - hu.pelvis[1]) / 70, 0, 1), q = cuerpo([x, y]); return [q[0] - ca * ca * (p.vaiven * 9 + tu * 22), q[1]]; });
+    else if (z.q === 'cabeza') { const cu = cuerpo(hu.cuello), a = tu + F * p.cab * kp + p.tuerce * kr, hunde = p.cab * (1 - kp) * 14; cada(z.m, (x, y) => { const v = Math.max(0, y - hu.cuello[1] + 4) / 30, q = gira([x - hu.cuello[0] + cu[0], y - hu.cuello[1] + cu[1]], cu, a); return [q[0] - (a - tu) * 9 * v * v, q[1] + hunde]; }); }
+    else {
+      const [A, R, T] = z.J, l = z.l, s = l === 'I' ? -1 : 1, de = z.esp < 0 ? x => 2 * z.o - x : x => x, ca = cuerpo(z.en);
+      if (z.q === 'pierna') {
+        const f = pies[l === 'I' ? 0 : 1], pie = [z.en[0] + T[0] - A[0] + f.x * espejo / e + (F ? F * f.alza * L * .22 : s * L * (.05 + f.alza * .12)), z.en[1] + T[1] - A[1] + f.y / e - f.alza * L], [K, E, a1, a2] = pierna(z.J, F || s, ca, pie), dob = (F || s) * f.alza * 1.1;
+        cada(z.m, (x, y) => { x = de(x); const u1 = suave(tope((y - R[1]) / 16 + .5, 0, 1)), u2 = suave(tope((y - T[1]) / 14 + .5, 0, 1)), q = gira([x - A[0] + ca[0], y - A[1] + ca[1]], ca, a1), w = gira([x - R[0] + K[0], y - R[1] + K[1]], K, a2), g = gira([x - T[0] + E[0], y - T[1] + E[1]], E, dob); return [mz(mz(q[0], w[0], u1), g[0], u2), mz(mz(q[1], w[1], u1), g[1], u2)]; });
+      } else {
+        const br = l === 'I' ? p.bI : p.bD, h = F || s, mas = F && l === 'D' ? .28 : 0, r1 = Math.atan2(R[1] - A[1], R[0] - A[0]), r2 = Math.atan2(T[1] - R[1], T[0] - R[0]), g1 = Math.PI / 2 - h * (br[0] * (F ? .92 : 1) + mas), g2 = g1 - h * br[1], b1 = g1 - r1 + tu, b2 = g2 - r2 + tu, c0 = gira([R[0] - A[0] + ca[0], R[1] - A[1] + ca[1]], ca, b1), ux = C(r1), uy = S(r1), lo = Math.hypot(R[0] - A[0], R[1] - A[1]);
+        cada(z.m, (x, y) => { x = de(x); const u1 = suave(tope((((x - A[0]) * ux + (y - A[1]) * uy) - lo) / 13 + .5, 0, 1)), q = gira([x - A[0] + ca[0], y - A[1] + ca[1]], ca, b1), w = gira([x - R[0] + c0[0], y - R[1] + c0[1]], c0, b2); return [mz(q[0], w[0], u1), mz(q[1], w[1], u1)]; });
+      }
+    }
+    sube(z.m);
   }
-  const cu = cuerpo(hu.cuello), a3 = tu + p.cab; cada(b.m.cabeza, (x, y) => { const v = Math.max(0, y - hu.cuello[1] + 4) / 30, q = gira([x - hu.cuello[0] + cu[0], y - hu.cuello[1] + cu[1]], cu, a3); return [q[0] - p.cab * 9 * v * v, q[1] + (1 - p.sal) * 2.5]; });
-  b.sal = salto * e; b.e2 = e;
+}
+function bailar(b, t, dt, i, n) {
+  const p = figura(compas, i), g = rueda + i / n * 6.2832, oct = g / (Math.PI / 4), cual = Math.round(oct), va = CORRO[((cual % 8) + 8) % 8], cerca = 1 - .24 * p.entra, rx = Math.max(130, Math.min(campo ? 560 : 330, Math.min(cx, W - cx) / esc - 105)) * cerca, ry = 50 * (1 - .4 * p.entra), prof = C(g), X = FX + S(g) * rx, Y = FY + 6 + prof * ry;
+  const e = b.e * (campo ? 1 : .74) * (1 + prof * .13) * (.55 + .45 * suave(Math.min(1, enPie * 1.2))), a = .43 * act[1] * p.corre; p.n = compas; p.vaiven = -S(compas * Math.PI - .9) * p.peso;
+  // un pie pisa en los golpes pares y el otro en los impares; el que pisa se queda clavado en el suelo mientras el cuerpo avanza
+  const pies = [0, .5].map(d => { const f = (compas / 2 + d) % 1, v = f < .62 ? 0 : (f - .62) / .38, k = f < .62 ? a - 2 * a * f / .62 : -a + 2 * a * suave(v); return { x: (S(g + k) - S(g)) * rx, y: (C(g + k) - C(g)) * ry, alza: v ? S(v * Math.PI) * p.paso * (b.n === 'local' ? .75 : 1) : 0 }; });
+  if (!b.va) { b.va = va; b.cr = 1; } else if (va !== b.va) { b.ve = b.va; b.va = va; b.cr = 0; } b.cr = Math.min(1, b.cr + dt / .20);
+  const gi = oct - cual, ancho = 1 - .36 * gi * gi; b.caras = [];
+  if (b.cr < 1 && b.ve && b.ve[0] !== b.va[0]) { b.caras.push([b.v[b.ve[0]], b.ve[1], Math.min(1, 2 - b.cr * 2)]); posar(b, b.v[b.ve[0]], b.ve[1], p, pies, X, Y, e, ancho, t, i); }
+  b.caras.push([b.v[b.va[0]], b.va[1], b.caras.length ? Math.min(1, b.cr * 2) : 1]); posar(b, b.v[b.va[0]], b.va[1], p, pies, X, Y, e, ancho, t, i);
+  b.prof = prof; b.x = X; b.y = Y; b.e2 = e;
 }
 
 /* ---------- pintar ---------- */
@@ -183,7 +218,7 @@ function pintar(ahora) {
   if (listo && !pausa && ve > .99) { if (calidad <= .5 && lentos > 45) pesado = true; lentos = mz(lentos, pasa, .05); if (lentos > 25 && calidad > .5) { calidad -= .12; lentos = 16; } else if (lentos < 17.6 && calidad < 1 && Math.random() < .002) calidad = Math.min(1, calidad + .06); }
   const w = F.clientWidth, h = F.clientHeight; if (!w || !h || !al) return;
   const k = Math.min(devicePixelRatio || 1, 1.5, 1950 / w) * calidad, pw = Math.round(w * k), ph = Math.round(h * k); if (F.width !== pw || F.height !== ph) { F.width = pw; F.height = ph; } W = w; HH = h; esc = campo ? al / 640 : al / 700;
-  const R = RITMO[modo], q = Math.min(1, dt * 3.4); act = act.map((x, i) => mz(x, R[i], q)); col = col.map((x, i) => mz(x, colM[i], q)); glo *= Math.pow(.05, dt); frio = mz(frio, modo === 'error' ? 1 : 0, q); talla = mz(talla, modo === 'escucha' ? 1.75 : modo === 'habla' ? 1.22 : 1, Math.min(1, dt * 4)); if (modo === 'habla') nivM = .4 + .4 * S(t * 9) * S(t * 3.1); niv = mz(niv, nivM, Math.min(1, dt * 12)); rueda += dt * act[1] * lento;
+  const R = RITMO[modo], q = Math.min(1, dt * 3.4); act = act.map((x, i) => mz(x, R[i], q)); col = col.map((x, i) => mz(x, colM[i], q)); glo *= Math.pow(.05, dt); frio = mz(frio, modo === 'error' ? 1 : 0, q); talla = mz(talla, modo === 'escucha' ? 1.75 : modo === 'habla' ? 1.22 : 1, Math.min(1, dt * 4)); if (modo === 'habla') nivM = .4 + .4 * S(t * 9) * S(t * 3.1); niv = mz(niv, nivM, Math.min(1, dt * 12)); if (enPie > .01) { compas += dt * TACTO * lento; rueda += dt * act[1] * figura(compas, 0).corre * lento; } else compas = 0;
   const quiere = modo === 'habla' && baila ? 1 : 0; if (quiere && enPie < .02 && glo < .5) glo = 1; enPie = tope(enPie + (quiere ? dt * 1.25 : -dt * 1.6), 0, 1); ve = listo ? Math.min(1, ve + dt * .8) : 0;
   const f = Math.min(1.15, act[0] + glo * .4 + niv * .16), tiembla = 1 + .09 * S(t * 11) * S(t * 7.3) + .06 * S(t * 23) + .05 * S(t * 3.7), fz = (.50 + f * .95) * (.7 + talla * .3) * tiembla, fg = [mz(1, col[0], .06), mz(1, col[1], .06), mz(1, col[2], .06)].map(v => v * fz);
   const M = [(cx - FX * esc) / w * 2 - 1, esc / w * 2, 1 - (sy - FY * esc) / h * 2, esc / h * 2], q4 = (x, y, a, b) => [M[0] + M[1] * x, M[2] - M[3] * (y + b), M[1] * a, M[3] * b], v = [-cx / esc, (h - sy) / esc, w / esc, -h / esc]; let p;
@@ -196,7 +231,7 @@ function pintar(ahora) {
   // la llamarada grande sale por detrás de Orión
   const llama = (ti, alto, an, tall, luz, lado) => { p = usa('llama', { t: ti, al: alto, esp: lado, luz: luz * ve * tiembla, frio, c: col, q: q4(FX - 20 * lado - an / 2, FY + 35 - tall, an, tall) }); tex(0, 'llama', p, 'im'); tex(1, 'ruido', p, 'ru'); cuadro(); };
   if (pared > .01) { const g = tope((talla - 1) / .75, 0, 1); llama(t * 1.05 + 3.3, 1, mz(900, 1500, g), mz(520, 900, g), pared * mz(.45, .80, g), -1); if (g > .02) { llama(t * 1.4 + 1.7, 1, 1050, mz(500, 1080, g), g * 1.0, 1); llama(t * 1.2 + 7.1, 1, 760, mz(600, 1260, g), g * 1.05, -1); } else llama(t * 1.25 + 7.1, 1, 700, 600, pared * .7, 1); }
-  const pieza = (tx1, m, o) => { p = usa('pieza', Object.assign({ m: M, fg, co: [0, 0, 0], lz: [1, 1, 0, 0], px: [0, 0], ap: 1, frio, pie: 0, fu: [FX, FY - 170] }, o)); tex(0, tx1, p, 'im'); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); };
+  const pieza = (tx1, m, o) => { p = usa('pieza', Object.assign({ m: M, fg, co: [0, 0, 0], lz: [1, 1, 0, 0], px: [0, 0], ap: 1, frio, pie: 0, esp: 1, fu: [FX, FY - 170] }, o)); tex(0, tx1, p, 'im'); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); };
   const brillo = (x, y, a, b, c, i, ti = 0) => { p = usa('brillo', { c, a: i, ti, t, q: q4(x - a, y - b, a * 2, b * 2) }); cuadro(); };
   if (queda > .004) for (const n of ORDEN) {
     if (n === 'atras') { if (campo) pieza('atras', bu.atras, { ap: ve, lz: [.9, .8, 0, 0] }); continue; }
@@ -207,9 +242,9 @@ function pintar(ahora) {
     if (d.runa) { const [x, y] = enCara(b, d.runa); brillo(x, y, 26, 26, col, (.18 + f * .5) * queda * ve); }
     if (d.esfera) { const m = b.manos[0], x = d.esfera[0] + m[1], y = d.esfera[1] + m[2]; brillo(x, y, d.esfera[2], d.esfera[2], [.35, .60, 1], (.30 + (quien[0] && activo ? .75 : .25) * (.8 + .2 * S(t * 2.6))) * b.br * queda * ve, 2); }
   }
-  if (enPie > .01 && baila) { baila.forEach((b, i) => { bailar(b, t, dt * lento, i, baila.length); PIEZAS.forEach(x => sube(b.m[x])); }); }
-  const danza = b => { const cerca = b.prof > 0 ? b.prof : 0, c = cols[b.k] || cols[4], s = b.e2 / 1.9; p = usa('sombra', { a: .55 * sale * (1 - Math.min(.6, b.sal / 120)), q: q4(b.x - 120 * s, b.y - 16 * s, 240 * s, 32 * s) }); cuadro();
-    for (const x of PIEZAS) pieza('b_' + b.n, b.m[x], { co: c, pie: 1, ap: sale, lz: [(1.15 - cerca * .80) * .62, .10 + cerca * .10,  (.55 + cerca * .9) * (x === 'fondo' && b.d.capa ? .22 : 1), 0], px: [1 / b.d.hoja[0], 1 / b.d.hoja[1]], fg: fg.map(z => z * 1.1) }); };
+  if (enPie > .01 && baila) { baila.forEach((b, i) => { bailar(b, t, dt * lento, i, baila.length); }); } else if (baila) baila.forEach(b => { b.va = null; });
+  const danza = b => { const cerca = b.prof > 0 ? b.prof : 0, c = cols[b.k] || cols[4], s = b.e2 / 1.9; p = usa('sombra', { a: .55 * sale, q: q4(b.x - 120 * s, b.y - 16 * s, 240 * s, 32 * s) }); cuadro();
+    for (const [V, esp, ap] of b.caras) for (const z of V.it) pieza(z.tx, z.m, { co: c, pie: 1, esp, ap: sale * ap, lz: [(1.15 - cerca * .72) * .62 * z.luz, (.10 + cerca * .10) * z.luz, (.55 + cerca * .9) * (z.q === 'fondo' ? (b.capa ? .22 : .5) : 1) * z.luz, 0], px: z.px, fg: fg.map(q => q * 1.1) }); };
   const fila = sale > .004 ? baila.slice().sort((a, b) => a.prof - b.prof) : [];
   fila.filter(b => b.prof <= 0).forEach(danza);
   // el fuego: la llama de la imagen y, cuando crece, otra por delante
@@ -248,8 +283,8 @@ async function preparar() {
   bu.atras = malla(0, 660, 1672, 170, 0, 1, 1, 0, 200); bu.delante = malla(0, 640, 1672, 301, 0, 1, 1, 0, 200); bu.delanteS = malla(470, 640, 750, 301, 470 / 1672, 1, 1220 / 1672, 0, 200);
   bichos = NOMBRES.map(sentar); listo = true;
   // los del baile llegan después: no retrasan la primera imagen
-  const [d, ...b] = await Promise.all([trae.d || (trae.d = fetch(donde + 'baile.json').then(r => { if (!r.ok) throw new Error('Falta el baile'); return r.json(); }))].concat(NOMBRES.map(n => imagen('b_' + n)))); if (gl.isContextLost()) return;
-  for (let i = 0; i < 5; i++) { textura('b_' + NOMBRES[i], b[i]); await new Promise(r => setTimeout(r, 30)); } d.orion.capa = d.claude.capa = true; baila = [4, 0, 3, 1, 2].map(i => levantar(NOMBRES[i], i, d[NOMBRES[i]]));
+  const VS = NOMBRES.flatMap(n => VISTA.map(v => 'b_' + n + '_' + v)), [d, ...b] = await Promise.all([trae.d || (trae.d = fetch(donde + 'baile.json?v=2').then(r => { if (!r.ok) throw new Error('Falta el baile'); return r.json(); }))].concat(VS.map(imagen))); if (gl.isContextLost()) return;
+  for (let i = 0; i < VS.length; i++) { textura(VS[i], b[i]); await new Promise(r => setTimeout(r, 12)); if (gl.isContextLost()) return; } baila = [4, 0, 3, 1, 2].map(i => levantar(NOMBRES[i], i, d[NOMBRES[i]]));
 }
 const andar = () => { if (!vivo && !document.hidden && gl && !gl.isContextLost()) { vivo = true; antes = performance.now(); requestAnimationFrame(pintar); } };
 return {

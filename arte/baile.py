@@ -1,4 +1,4 @@
-"""Corta a cada personaje de pie, de frente, en piezas para que baile: python baile.py LAMINAS SALIDA
+"""Corta a cada personaje de pie, en sus cinco vistas, en piezas para que baile: python baile.py LAMINAS SALIDA
 Piezas: fondo (capa, pelo y cola), piernas, torso, brazos y cabeza. Las coordenadas son las de cada lámina.
 Deja una hoja por personaje (NOMBRE.png) y baile.json con dónde está cada pieza, sus articulaciones y sus medidas."""
 import json
@@ -7,6 +7,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+from vistas import VISTAS
 
 L, S = Path(sys.argv[1]), Path(sys.argv[2])
 S.mkdir(parents=True, exist_ok=True)
@@ -64,19 +66,22 @@ def paso(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-sale = {}
-for quien, d in TODO.items():
+R = 2 / 3                                                                 # se trabaja a 3 y se guarda a 2, que es como se ve
+
+
+def corta(quien, nombre, d):
     x0, y0, x1, y1 = d["caja"]
     im = cv2.imread(str(L / (d["de"] + ".png")))[y0:y1, x0:x1].astype(np.float32) / 255
+    torso = "torso" in d
     if quien == "chatgpt":                                                # fuera los logos de los hombros
         v = np.clip((im[..., 1] - np.maximum(im[..., 2], im[..., 0]) + .02) * 12, 0, 1)
-        v[:80 - y0 + 2] = 0
-        v[102 - y0:] = 0
+        v[:78 - y0] = 0
+        v[106 - y0:] = 0
         v = (cv2.dilate(v, np.ones((3, 3))) > .3).astype(np.uint8)
         piel = cv2.inpaint((im * 255).astype(np.uint8), v, 4, cv2.INPAINT_TELEA).astype(np.float32) / 255
         im = np.where(v[..., None] > 0, piel.mean(2, keepdims=True) * np.array([.80, .95, 1.18], np.float32), im)
     if quien == "local":                                                  # y la pantallita verde del bolsillo
-        v = (im[..., 1] > im[..., 2] * 1.05)[..., None] & (np.mgrid[0:im.shape[0], 0:im.shape[1]][1] > 620 - x0)[..., None]
+        v = (im[..., 1] > im[..., 2] * 1.05)[..., None] & ((np.mgrid[0:im.shape[0], 0:im.shape[1]][1] > 620 - x0) & (np.mgrid[0:im.shape[0], 0:im.shape[1]][0] > 118 - y0))[..., None]
         im = np.where(v, im.mean(2, keepdims=True) * np.array([.45, .75, 1.1], np.float32) * .7, im)
     im = cv2.resize(im, None, fx=Z, fy=Z, interpolation=cv2.INTER_LANCZOS4)
     im = np.clip(im + .75 * (im - g(im, 2.2)) + .35 * (im - g(im, 1.1)), 0, 1).astype(np.float32)
@@ -87,7 +92,8 @@ for quien, d in TODO.items():
         cv2.fillPoly(m, [np.array([((x - x0) * Z, (y - y0) * Z) for x, y in p], np.int32)], 255, cv2.LINE_AA)
         return g(m.astype(np.float32) / 255, s)
 
-    M = {k: poli(d[k]) for k in ("cabeza", "brazoI", "brazoD", "piernaI", "piernaD", "torso")}
+    nada = np.zeros((h, w), np.float32)
+    M = {k: poli(d[k]) if k in d else nada for k in ("cabeza", "brazoI", "brazoD", "piernaI", "piernaD", "torso")}
     # qué es personaje y qué es pared
     pared = np.median(im[[2, 3, 4]].reshape(-1, 3), 0)
     dif = np.abs(g(im, 1.2) - pared).max(2)
@@ -101,9 +107,10 @@ for quien, d in TODO.items():
     if d["capa"]:                                                         # la capa es oscura por dentro: se rellena entre sus puntas
         antes = es.copy()
         es = cv2.morphologyEx(es, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (75, 75) if quien == "claude" else (41, 41)))
-        cv2.fillPoly(es, [np.array([((x - x0) * Z, (y - y0) * Z) for x, y in ((d['hu']['caderaI'][0], 190), (d['hu']['caderaD'][0], 190), (d['hu']['tobilloD'][0], d['pie'] - 14), (d['hu']['tobilloI'][0], d['pie'] - 14))], np.int32)], 1)
+        if torso:
+          cv2.fillPoly(es, [np.array([((x - x0) * Z, (y - y0) * Z) for x, y in ((d['hu']['caderaI'][0], 190), (d['hu']['caderaD'][0], 190), (d['hu']['tobilloD'][0], d['pie'] - 14), (d['hu']['tobilloI'][0], d['pie'] - 14))], np.int32)], 1)
         es[:int((d["hu"]["cuello"][1] - y0) * Z)] = antes[:int((d["hu"]["cuello"][1] - y0) * Z)]
-    if quien == "gemini":
+    if quien == "gemini" and torso:
         es[(222 - y0) * Z:, (662 - x0) * Z:] = 0
     es[int((d["pie"] + 3 - y0) * Z):] = 0
     def limpio(q):
@@ -116,31 +123,65 @@ for quien, d in TODO.items():
     hueco = cv2.inpaint((im * 255).astype(np.uint8), (cv2.dilate(miembros * A, np.ones((7, 7))) > .15).astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
     hueco = g(hueco, 1.5) * .8
     F = im * (1 - miembros[..., None]) + hueco * miembros[..., None]
-    quita = (M["cabeza"] if d["capa"] else np.clip(g(cv2.dilate(miembros, np.ones((13, 13))), 2) * 1.2, 0, 1)) * (1 - M["torso"])
-    luz = 1 if d["capa"] else np.maximum(M["torso"], paso(.10, .20, g(cv2.dilate(im.max(2), np.ones((7, 7))), 2)))   # sin capa, lo oscuro es aire
+    if torso:
+        quita = (M["cabeza"] if d["capa"] else np.clip(g(cv2.dilate(miembros, np.ones((13, 13))), 2) * 1.2, 0, 1)) * (1 - M["torso"])
+        luz = 1 if d["capa"] else np.maximum(M["torso"], paso(.10, .20, g(cv2.dilate(im.max(2), np.ones((7, 7))), 2)))   # sin capa, lo oscuro es aire
+    else:                                                                 # lo que tapaba un brazo se rellena solo si hay cuerpo a los dos lados
+        fuera = np.clip(g(cv2.dilate(miembros, np.ones((9, 9))), 1.5) * 1.2, 0, 1)
+        queda = ((A * (1 - fuera)) > .5).astype(np.uint8)
+        chico = cv2.resize(queda, None, fx=1 / 3, fy=1 / 3, interpolation=cv2.INTER_AREA)
+        junto = cv2.morphologyEx(cv2.copyMakeBorder(chico, 60, 60, 60, 60, cv2.BORDER_CONSTANT), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (47, 47)))[60:-60, 60:-60]
+        junto = cv2.resize(junto.astype(np.float32), (w, h))
+        if not d["capa"]:                                                 # entre las piernas, no
+            fin = d["hu"]["pelvis"][1] + 14
+            junto = junto * (1 - paso(fin - 6, fin + 6, np.mgrid[0:h, 0:w][0] / Z + y0))
+        quita = fuera * (1 - g(junto.astype(np.float32), 2))
+        if d["detras"]:                                                   # de espaldas las piernas van por detrás
+            alto = min(p[1] for k in ("piernaI", "piernaD") if k in d for p in d[k]) + (0 if d["capa"] else 12)
+            quita = np.maximum(quita, np.maximum(M["piernaI"], M["piernaD"]) * paso(alto, alto + 10, np.mgrid[0:h, 0:w][0] / Z + y0))
+        luz = 1
+        if not d["capa"] or d["detras"]:                                  # lo negro de alrededor es aire
+            claro = F.max(2) * A
+            claro[:, :9] = claro[:, -9:] = 0
+            luz = paso(.06, .13, g(cv2.dilate(claro, np.ones((9, 9))), 3))
+            if d["capa"]:
+                luz = paso(.16, .28, g(cv2.dilate(g(claro, 1.5), np.ones((5, 5))), 2))
+                chico = cv2.copyMakeBorder((cv2.resize(luz, None, fx=1 / 3, fy=1 / 3, interpolation=cv2.INTER_AREA) > .5).astype(np.uint8), 30, 30, 30, 30, cv2.BORDER_CONSTANT)
+                chico = cv2.morphologyEx(chico, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19)))[30:-30, 30:-30]
+                luz = g(cv2.resize(chico.astype(np.float32), (w, h)), 3)
     if d["capa"]:                                                         # el revés de la capa es negro, y abajo se pierde en la noche
         claro = paso(.13, .30, g(cv2.dilate(F.max(2), np.ones((5, 5))), 2))
         F = F * claro[..., None]
         filas = np.mgrid[0:h, 0:w][0] / Z + y0
         luz = 1 - paso(d["pie"] - 45, d["pie"] - 8, filas) * (1 - claro)
     piezas["fondo"] = (F, A * (1 - quita) * luz)
-    piezas["torso"] = (np.where(M["cabeza"][..., None] > .5, hueco, im), M["torso"] * A)
+    if torso:
+        piezas["torso"] = (np.where(M["cabeza"][..., None] > .5, hueco, im), M["torso"] * A)
     for k in ("brazoI", "brazoD", "piernaI", "piernaD", "cabeza"):
+        if k not in d:
+            continue
         a = M[k] * justo
         if k.startswith("brazo"):                                         # nace blando en el hombro
             hx, hy = d["hu"]["hombro" + k[-1]]
             Y, X = np.mgrid[0:h, 0:w]
             r = np.hypot(X - (hx - x0) * Z, Y - (hy - y0) * Z)
             a = a * np.where(Y < (hy - y0) * Z, paso(17 * Z, 9 * Z, r), 1)
+        if k.startswith("pierna") and not torso and not d["detras"]:      # y la pierna, en la cadera
+            Y = np.mgrid[0:h, 0:w][0] / Z + y0
+            alto = min(p[1] for p in d[k])
+            a = a * paso(alto, alto + 12, Y)
         piezas[k] = (im, a)
     # todas en una hoja
     cortes = []
     for k, (c, a) in piezas.items():
         ys, xs = np.where(a > .02)
+        if not len(xs):
+            continue
         q = (max(0, xs.min() - 2), max(0, ys.min() - 2), min(w, xs.max() + 3), min(h, ys.max() + 3))
         cortes.append((k, q, np.dstack([c, a])[q[1]:q[3], q[0]:q[2]]))
     cortes.sort(key=lambda c: -(c[1][3] - c[1][1]))
-    AN, x, y, alto, sitio = 1100, 2, 2, 0, {}
+    cortes = [(k, q, cv2.resize(c, (max(1, round(c.shape[1] * R)), max(1, round(c.shape[0] * R))), interpolation=cv2.INTER_AREA)) for k, q, c in cortes]
+    AN, x, y, alto, sitio = 740, 2, 2, 0, {}
     for k, q, c in cortes:
         hh, ww = c.shape[:2]
         if x + ww + 2 > AN:
@@ -154,14 +195,22 @@ for quien, d in TODO.items():
         x, y = sitio[k]
         hoja[y:y + c.shape[0], x:x + c.shape[1]] = c
         dd[k] = [x, y, c.shape[1], c.shape[0], round(q[0] / Z + x0, 2), round(q[1] / Z + y0, 2)]      # en la hoja: x, y, ancho, alto; en la lámina: x, y
-    cv2.imwrite(str(S / f"{quien}.png"), (np.clip(hoja, 0, 1) * 255).astype(np.uint8))
-    sale[quien] = dict(hoja=[AN, hoja.shape[0]], z=Z, pie=d["pie"], alto=d["pie"] - y0, piezas=dd, hu=d["hu"])
+    cv2.imwrite(str(S / f"{nombre}.png"), (np.clip(hoja, 0, 1) * 255).astype(np.uint8))
     # para mirar: recompuesto sobre un fuego
     v = np.zeros((h, w, 3), np.float32) + np.array([.1, .35, .8])
-    for k in ("fondo", "piernaI", "piernaD", "torso", "brazoI", "brazoD", "cabeza"):
+    for k in (("piernaI", "piernaD", "fondo", "brazoI", "brazoD", "cabeza") if d.get("detras") else ("fondo", "piernaD", "piernaI", "torso", "brazoD", "brazoI", "cabeza")):
+        if k not in piezas:
+            continue
         c, a = piezas[k]
         v = v * (1 - a[..., None]) + c * a[..., None]
     f = piezas["fondo"][0] * piezas["fondo"][1][..., None] + np.array([.1, .35, .8]) * (1 - piezas["fondo"][1][..., None])
-    cv2.imwrite(str(S / f"ver_{quien}.png"), (np.clip(np.hstack([v, f]), 0, 1) ** .7 * 255).astype(np.uint8))
+    cv2.imwrite(str(S / f"ver_{nombre}.png"), (np.clip(np.hstack([v, f]), 0, 1) ** .7 * 255).astype(np.uint8))
+    return dict(hoja=[AN, hoja.shape[0]], z=round(Z * R, 4), mira=d.get("mira", 0), pie=d["pie"], alto=d["pie"] - y0, piezas=dd, hu=d["hu"])
+
+
+sale = {}
+for quien, d in TODO.items():
+    sale[quien] = dict(fr=corta(quien, quien + "_fr", d), capa=d["capa"])
+    for n, w in VISTAS[quien]["vistas"].items():
+        sale[quien][n] = corta(quien, f"{quien}_{n}", dict(w, de=d["de"], capa=d["capa"], pie=VISTAS[quien]["pie"], detras=n in ("tb", "ba")))
 (S / "baile.json").write_text(json.dumps(sale, separators=(",", ":")))
-print({k: v["hoja"] for k, v in sale.items()})
