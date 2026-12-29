@@ -1,29 +1,28 @@
-"""Dibuja orion.ico: la llama de la hoguera con las tres estrellas del cinturón de Orión."""
-from PIL import Image, ImageDraw, ImageFilter
+"""orion.ico y los iconos de la página, a partir del dibujo que eligió Javier (ia/logo/icono.webp)."""
+from pathlib import Path
 
-T = 512
+from PIL import Image, ImageDraw, ImageEnhance
 
-
-def llama(d, h, an, color):
-    """Una lengua de fuego con curvas de Bézier, desde la base hasta la punta."""
-    x, y = T / 2, T * .92
-    curvas = [((x, y), (x - an * 1.5, y), (x - an * 1.35, y - h * .45), (x - an * .35, y - h * .62)), ((x - an * .35, y - h * .62), (x + an * .1, y - h * .74), (x + an * .12, y - h * .86), (x + an * .05, y - h)),
-              ((x + an * .05, y - h), (x + an * .55, y - h * .78), (x + an * 1.55, y - h * .5), (x + an * 1.15, y - h * .18)), ((x + an * 1.15, y - h * .18), (x + an * .95, y), (x + an * .4, y), (x, y))]
-    d.polygon([tuple(sum(c * p[k] for c, p in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3), q)) for k in (0, 1)) for q in curvas for u in (i / 40 for i in range(40))], fill=color)
+BASE = Image.open(Path(__file__).resolve().parent.parent / "ia" / "logo" / "icono.webp").convert("RGB")
 
 
-im = Image.new("RGBA", (T, T), (0, 0, 0, 0))
-d = ImageDraw.Draw(im)
-d.rounded_rectangle((4, 4, T - 4, T - 4), 112, fill=(12, 3, 3, 255))
-brillo = Image.new("RGBA", (T, T), (0, 0, 0, 0))
-llama(ImageDraw.Draw(brillo), T * .62, T * .22, (255, 74, 20, 200))
-im = Image.alpha_composite(im, brillo.resize((128, 128)).filter(ImageFilter.GaussianBlur(10)).resize((T, T)))
-d = ImageDraw.Draw(im)
-for h, an, c in ((.62, .20, (255, 74, 20, 255)), (.43, .135, (255, 160, 60, 255)), (.25, .075, (255, 240, 210, 255))):
-    llama(d, T * h, T * an, c)
-for x, y, c in ((.27, .23, (58, 134, 255)), (.5, .17, (255, 170, 90)), (.73, .11, (32, 214, 150))):
-    x, y, r, m = x * T, y * T, T * .082, T * .016
-    d.polygon([(x, y - r), (x + m, y - m), (x + r, y), (x + m, y + m), (x, y + r), (x - m, y + m), (x - r, y), (x - m, y - m)], fill=c)
-im.save("orion.ico", sizes=[(s, s) for s in (16, 32, 48, 64, 128, 256)])
-im.resize((192, 192)).save("ia/icono-192.png")
-im.resize((180, 180)).save("ia/icono-180.png")
+def icono(n):
+    """En pequeño una cabra negra sobre negro no se ve: ahí va solo la cabeza, más cerca y con más luz."""
+    chico = n <= 64
+    im = BASE.crop((90, 15, 550, 475)) if chico else BASE
+    if chico:
+        k = 1.9 if n <= 32 else 1.6
+        im = ImageEnhance.Color(im.point([min(255, round(255 * (i / 255) ** (1 / k) * 1.02)) for i in range(256)] * 3)).enhance(1.5)
+        im = ImageEnhance.Contrast(im).enhance(1.45 if n <= 32 else 1.25)
+    im = im.resize((n * 4, n * 4), Image.LANCZOS)
+    m = Image.new("L", im.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, n * 4 - 1, n * 4 - 1), n * 4 * .19, fill=255)
+    im.putalpha(m)
+    return im.resize((n, n), Image.LANCZOS)
+
+
+if __name__ == "__main__":
+    t = [icono(n) for n in (256, 128, 64, 48, 32, 24, 16)]
+    t[0].save("orion.ico", sizes=[i.size for i in t], append_images=t[1:])
+    icono(192).save("ia/icono-192.png")
+    BASE.resize((180, 180), Image.LANCZOS).save("ia/icono-180.png")       # el iPhone redondea él las esquinas
