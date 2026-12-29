@@ -48,6 +48,8 @@ with sync_playwright() as p:
     g.press("#orden", "Enter")
     try:
         g.wait_for_selector("#el:has-text('14 de marzo')", timeout=300000)
+        g.wait_for_function("() => !document.querySelector('#el').textContent.endsWith('…')", timeout=120000)      # que acabe de escribir
+        g.wait_for_timeout(3000)
     finally:
         print("MEMORIA: %.0f s" % (time.time() - t), g.inner_text("#el"), "|", g.inner_text("#raiz")[:600].replace("\n", " "))
         g.screenshot(path="memoria.png")

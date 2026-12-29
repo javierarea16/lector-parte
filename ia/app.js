@@ -241,7 +241,7 @@ mic.onclick = () => {
 };
 document.getElementById('barra').onsubmit = e => {
   e.preventDefault(); VOZ.abrir();
-  if (trabajando) return detener();
+  if (trabajando) { detener(); if (!caja.value.trim()) return; }       // si escribe otra cosa, deja lo que hacía y va con lo nuevo
   const t = caja.value.trim(); if (!t && !S.adj.some(a => !a.leido)) return;
   manos = false; VOZ.dejar(); caja.value = ''; orden(t || 'Mira esto y dime qué es, qué me piden y qué conviene hacer.');
 };
