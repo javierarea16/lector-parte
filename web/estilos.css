@@ -131,3 +131,27 @@ a.b { text-decoration: none; display: flex; align-items: center; justify-content
 .parte .hoy i { position: absolute; right: 10px; font-style: normal; font-size: 11px; line-height: 18px; }
 .parte .adj { color: var(--dim); }
 .parte .yo { color: var(--acento); font-weight: 700; }
+.nota { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; font-weight: 600; }
+.nota b { font: 400 46px/1 var(--din); }
+.nota small { display: block; color: var(--dim); font-weight: 400; }
+.medidor { position: relative; width: 84px; height: 8px; border-radius: 4px; background: var(--panel2); flex: none; }
+.medidor i { display: block; height: 100%; border-radius: 4px; }
+.medidor u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--txt); }
+.pc { width: 48px; text-align: right; flex: none; }
+.mesn { margin: 14px 0 6px; font-weight: 600; text-transform: capitalize; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.cal small { text-align: center; color: var(--dim); font-size: 11px; }
+.cal button { position: relative; height: 42px; border: 1px solid #222b4a; border-radius: 8px; background: var(--panel2); color: var(--txt); font: 500 15px var(--sans); padding: 0; }
+.cal button.fd { color: var(--dim); background: transparent; }
+.cal button.on { background: #ffb84d; border-color: #ffb84d; color: #000; font-weight: 700; }
+.cal button i { position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 2px; }
+.cal button.on i { box-shadow: 0 0 0 1px #000; }
+.semana.sim table { width: auto; }
+.semana.sim th, .semana.sim td:not(.nom) { min-width: 26px; width: 26px; padding: 3px 0; text-align: center; border: 1px solid #141a30; }
+.semana.sim .nom { min-width: 104px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim .va { background: #ffb84d; }
+.sim .va.no { background: #5a5f73; }
+.sim .fd { background: #0a0e1c; }
+.sim .gr td { background: #18203c; color: var(--dim); font-weight: 600; }
+.sim .pcd { font-size: 10.5px; font-weight: 700; }
+details summary { cursor: pointer; margin-top: 12px; color: var(--acento); }

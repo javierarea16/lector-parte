@@ -48,6 +48,7 @@ const ICON = {
   cantina: '<svg viewBox="0 0 24 24"><path d="M5 8h11v7a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2M8 2.5v2.5M12.5 2.5v2.5"/></svg>',
   turnos: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>',
   parte: '<svg viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M4.5 8.5h15M4.5 14.5h15M10 8.5v12"/></svg>',
+  simulador: '<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M12 2v1.5M5 9H3.5M20.5 9H19M7 4l1 1M17 4l-1 1M3 17.5c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4.5 0 3 1.5 4.5 0M3 21c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4.5 0 3 1.5 4.5 0"/></svg>',
   solicitudes: '<svg viewBox="0 0 24 24"><path d="M4 8h13M13.5 4.5L17 8l-3.5 3.5M20 16H7M10.5 12.5L7 16l3.5 3.5"/></svg>',
   calendario: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/></svg>',
   ordenanza: '<svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8 11l1.3 1.3L11.5 10M14 11.5h2.5M8 16l1.3 1.3L11.5 15M14 16.5h2.5"/></svg>',
@@ -135,6 +136,7 @@ function paginas() {
   if (puede('serv_ver')) p.push(['servicios', 'Servicios']);
   if (S.d.turnos) p.push(['turnos', 'De servicio'], ['parte', 'Parte semanal']);
   if (S.d.solicitudes && (S.d.ficha || S.d.solicitudes.jefe)) p.push(['solicitudes', 'Solicitudes']);
+  if (S.d.simulacros && (S.d.simulacros.length ? S.d.ficha || jefeSim() : jefeSim())) p.push(['simulador', 'Vacaciones']);
   if (S.d.ordenanza) p.push(['ordenanza', 'Ordenanza']);
   if (puede('fichas_ver')) p.push(['personal', 'Personal'], ['dias', 'Días libres'], ['caduca', 'Caducidades']);
   if (puede('serv_ver')) p.push(['recuento', 'Recuento']);
@@ -155,8 +157,8 @@ function pintar() {
   const resto = ps.filter(p => !fijas.includes(p)), cortas = resto.length ? fijas.concat([['mas', 'Más']]) : ps;
   const enMas = resto.some(p => p[0] === S.pest);
   const vieja = document.querySelector('.semana'), y = vieja ? [vieja.scrollLeft, vieja.scrollTop, vieja.dataset.k] : null;
-  const vista = { inicio: vInicio, servicios: vServicios, personal: vPersonal, turnos: vTurnos, parte: vParte, solicitudes: vSolicitudes, ordenanza: vOrdenanza, dias: vDias, caduca: vCaduca, recuento: vRecuento, qr: vQR, usuarios: vUsuarios, cuenta: vCuenta, mas: () => vMas(resto) }[S.pest];
-  const tit = S.pest === 'inicio' ? 'Hola, ' + S.d.yo.nombre.split(' ')[0] : S.pest === 'mas' ? 'Más' : ps.find(p => p[0] === S.pest)[1];
+  const vista = { inicio: vInicio, servicios: vServicios, personal: vPersonal, turnos: vTurnos, parte: vParte, simulador: vSim, solicitudes: vSolicitudes, ordenanza: vOrdenanza, dias: vDias, caduca: vCaduca, recuento: vRecuento, qr: vQR, usuarios: vUsuarios, cuenta: vCuenta, mas: () => vMas(resto) }[S.pest];
+  const tit = S.pest === 'inicio' ? 'Hola, ' + S.d.yo.nombre.split(' ')[0] : S.pest === 'mas' ? 'Más' : S.pest === 'simulador' ? 'Vacaciones de ' + temporada()[0][0] : ps.find(p => p[0] === S.pest)[1];
   raiz.innerHTML = '<div class="app"><aside class="lateral"><div class="marca"><img src="escudo.png" alt=""><div><b>Gestión de Servicios</b><small>Web</small></div></div>' +
     ps.map(p => boton(p, S.pest === p[0])).join('') + '</aside>' +
     '<main class="cuerpo"><div class="cab"><div class="crece"><h1>' + h(tit) + '</h1><div class="fecha">' + h(largo(S.d.hoy)) + '</div></div><div class="botones"><button class="redondo" data-acc="recargar" title="Actualizar">' + ICON.recarga + '</button></div></div>' +
@@ -270,6 +272,9 @@ function vInicio() {
   if (S.d.yo.debeCambiar) a += '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>Tienes una contraseña provisional. Cámbiala en «Mi cuenta».</span></div></div>';
   if (f) a += heroe(f);
   const pc = porContestar();
+  (S.d.simulacros || []).forEach(s => {
+    if (s.aviso && s.aviso[0] !== 'cambiado') a += '<button class="secc sola" style="--c:var(--bad)" data-acc="sim" data-id="' + s.id + '"><span class="ic">' + ICON.simulador + '</span><span><b>' + (s.aviso[0] === 'pide' ? 'Tienes que cambiar tus vacaciones' : 'La oficina ha cambiado tus vacaciones') + '</b><small>' + h(s.aviso[1] || s.nombre) + '</small></span></button>';
+    else if (f && !s.cerrada && (!s.mios || s.abierta)) a += '<button class="secc sola" style="--c:' + COLOR.simulador + '" data-acc="sim" data-id="' + s.id + '"><span class="ic">' + ICON.simulador + '</span><span><b>' + h(s.nombre) + '</b><small>' + (s.mios ? 'Ya se ven los días de todos. Mira si cuadra' : 'Pon los días que quieres y mándalos') + '</small></span></button>'; });
   if (pc) a += '<button class="secc sola" style="--c:' + COLOR.solicitudes + '" data-pest="solicitudes"><span class="ic">' + ICON.solicitudes + '</span><span><b>' + plural(pc, 'solicitud por contestar', 'solicitudes por contestar') + '</b><small>Toca para verlas</small></span></button>';
   if (S.d.ordenanza) {
     const o = S.d.ordenanza[S.d.ordenanza.length - 1];
@@ -448,6 +453,136 @@ function vParte() {
     '<table class="parte"><tr><td></td><td>CABO</td><td>SDO</td></tr>' + t + '</table><p class="dim peq">' + ((S.d.adjuntos || []).some(x => x[0] >= l && x[0] <= fin) ? 'Con + delante, los adjuntos. ' : '') + 'Datos del ' + fmtHora(S.d.gs.t) + '.</p>';
 }
 
+/* ---------------- simulador de vacaciones ---------------- */
+const jefeSim = () => !!(S.d.solicitudes && S.d.solicitudes.jefe);
+const simActual = () => S.d.simulacros.find(s => s.id === S.sim);
+const simQuien = () => S.simP || (S.d.ficha ? S.d.ficha.id : '');
+const simClave = () => S.sim + ' ' + simQuien();
+/** Lo que se está tocando, antes de mandarlo. Mientras no se toque nada, es lo que hay en la web. */
+function simBorrador(s) {
+  S.simB = S.simB || {}; S.simC = S.simC || {};
+  const k = simClave();
+  if (!S.simC[k]) { S.simB[k] = {}; ((S.simP ? s.dias && s.dias[S.simP] : s.mios) || []).forEach(d => { S.simB[k][d] = 1; }); }
+  return S.simB[k];
+}
+const simRango = s => { const r = []; for (let d = s.d1; d <= s.d2; d = suma(d, 1)) r.push(d); return r; };
+/** Cómo queda: por cada día laborable, qué parte de la unidad y de cada departamento se queda. */
+function simEval(s, dias) {
+  const lab = simRango(s).filter(d => !finde(d)), cuenta = id => s.clase[id] === 1 || (s.cabos1 && s.clase[id] === 2), fuera = {};
+  Object.keys(dias).forEach(id => { fuera[id] = new Set(dias[id]); });
+  const grupos = [['Toda la unidad', Object.keys(s.clase)]].concat(s.deps).map(g => [g[0], g[1].filter(cuenta)]).filter(g => g[1].length > 1)
+    .map(g => ({ n: g[0], ids: g[1], pct: lab.map(d => 100 * g[1].filter(id => !(fuera[id] && fuera[id].has(d))).length / g[1].length) }));
+  grupos.forEach(g => { g.peor = g.pct.length ? Math.min(...g.pct) : 100; g.malos = g.pct.filter(x => x < s.min).length; });
+  const dia = {};
+  lab.forEach((d, i) => { const p = Math.min(100, ...grupos.map(g => g.pct[i])); dia[d] = { p: p, n: p >= s.min ? 'ok' : p >= s.min - 10 ? 'warn' : 'bad', g: grupos.filter(g => g.pct[i] < s.min).map(g => [g.n, g.pct[i]]) }; });
+  const bien = lab.filter(d => dia[d].p >= s.min).length;
+  return { lab: lab, dia: dia, grupos: grupos, bien: bien, nota: lab.length ? Math.floor(100 * bien / lab.length) : 100 };
+}
+const corta = d => aFecha(d).getDate() + ' ' + MESES[aFecha(d).getMonth()].slice(0, 3);
+const simEstado = s => s.cerrada ? ['INOPERATIVO', 'CERRADA'] : s.abierta ? ['OPERATIVO', 'TODOS LO VEN'] : ['CONDICIONAL', 'A CIEGAS'];
+function vSim() {
+  const l = S.d.simulacros, jefe = jefeSim();
+  if (!simActual()) S.sim = l.length === 1 && S.sim === undefined ? l[0].id : '';
+  const s = simActual();
+  if (!s) return (jefe ? '<div class="acciones" style="margin:0 0 16px"><button class="b azul" data-acc="simNueva">Nueva simulación</button></div>' : '') + (l.map(x => { const e = simEstado(x); return '<div class="bloque" data-acc="sim" data-id="' + x.id + '" style="cursor:pointer"><div class="fila"><b class="crece">' + h(x.nombre) + '</b><span class="est ' + e[0] + '">' + e[1] + '</span></div><div class="dim peq">Del ' + corta(x.d1) + ' al ' + corta(x.d2) + (S.d.ficha ? ' · ' + (x.mios ? plural(x.mios.length, 'día mandado', 'días mandados') : 'no has mandado nada') : '') + '</div></div>'; }).join('') || '<div class="vacio">No hay ninguna simulación.' + (jefe ? ' Crea una y cada uno pondrá sus días desde el móvil.' : '') + '</div>');
+  const e = simEstado(s), yo = simQuien(), b = yo ? simBorrador(s) : {}, tocado = S.simC && S.simC[simClave()], puedo = yo && (!s.cerrada || jefe);
+  let t = '<div class="bloque"><div class="fila"><b class="crece">' + h(s.nombre) + '</b><span class="est ' + e[0] + '">' + e[1] + '</span></div><div class="dim peq">Del ' + corta(s.d1) + ' al ' + corta(s.d2) + '. Tiene que quedarse al menos el ' + s.min + ' %.</div>' +
+    (l.length > 1 || jefe ? '<button class="chip" style="margin-top:10px" data-acc="simLista">Ver todas</button>' : '') + '</div>';
+  if (s.aviso && s.aviso[0] !== 'cambiado') t += '<div class="bloque ausentes"><b>' + (s.aviso[0] === 'pide' ? 'La oficina te pide que cambies tus días' : 'La oficina ha cambiado tus días') + '</b>' + (s.aviso[1] ? '<p style="margin:6px 0 0">«' + h(s.aviso[1]) + '»</p>' : '') + '<p class="peq" style="margin:6px 0 0">' + h(s.aviso[2]) + '</p>' + (s.aviso[0] === 'puesto' ? '<div class="acciones"><button class="b sec" data-acc="simVisto">Enterado</button></div>' : '') + '</div>';
+  if (jefe) t += simMando(s);
+  let ev = null, dias = null;
+  if (s.dias) {
+    dias = Object.assign({}, s.dias); if (yo && (tocado || dias[yo])) dias[yo] = Object.keys(b);
+    ev = simEval(s, dias); t += simResultado(s, ev, tocado);
+  }
+  if (yo) t += simCalendario(s, b, ev, puedo, tocado);
+  return t + (ev ? simTabla(s, ev, dias) : '<p class="dim peq">Ahora cada uno pone los suyos sin ver los de los demás. Cuando la oficina lo abra, verás los de todos y si cuadra.</p>');
+}
+function simMando(s) {
+  const faltan = S.d.gente.filter(g => !s.dias[g[0]]), f = (k, v, t, et, c) => '<button class="b ' + c + '" data-acc="simFase" data-k="' + k + '" data-v="' + v + '" data-t="' + t + '">' + et + '</button>';
+  const av = Object.keys(s.avisos || {}).filter(id => s.avisos[id][0] !== 'puesto');
+  return '<div class="bloque"><h2>Oficina<span class="der">' + (S.d.gente.length - faltan.length) + ' de ' + S.d.gente.length + ' han mandado</span></h2>' +
+    (faltan.length ? '<p class="peq dim" style="margin-top:0">Faltan: ' + h(faltan.map(g => g[2]).join(', ')) + '</p>' : '') +
+    av.map(id => '<div class="lin" style="flex-wrap:wrap"><button class="crece" style="all:unset;cursor:pointer;flex:1" data-acc="simPer" data-p="' + id + '">' + h(quien(id)[2]) + '<div class="peq dim">' + h(s.avisos[id][1]) + '</div></button><span class="est ' + (s.avisos[id][0] === 'pide' ? 'CONDICIONAL">TIENE QUE CAMBIAR' : 'OPERATIVO">YA LO HA CAMBIADO') + '</span><button class="chip" data-acc="simQuita" data-p="' + id + '">Quitar</button></div>').join('') +
+    '<div class="acciones" style="margin-top:' + (av.length ? 12 : 0) + 'px">' + (s.abierta ? f('abierta', '', 'Ahora cada uno ve solo lo suyo', 'Ocultar a los demás', 'sec') : f('abierta', '1', 'Ya lo ven todos', 'Que todos lo vean', 'azul')) + (s.cerrada ? f('cerrada', '', 'Abierta otra vez', 'Dejar que cambien', 'sec') : f('cerrada', '1', 'Cerrada', 'Cerrar', 'sec')) + '</div>' +
+    '<div class="elige" style="margin-top:12px"><button class="chip" data-acc="simEditar">Cambiar fechas o porcentaje</button><button class="chip" data-acc="simBorra">Borrar</button></div></div>';
+}
+function simResultado(s, ev, tocado) {
+  const c = ev.nota === 100 ? 'ok' : ev.nota >= 80 ? 'warn' : 'bad', mal = ev.lab.filter(d => ev.dia[d].g.length);
+  return '<div class="bloque"><h2>Cómo cuadra' + (tocado ? '<span class="der">con lo que estás tocando</span>' : '') + '</h2><div class="nota"><b style="color:var(--' + c + ')">' + ev.nota + ' %</b><div>' + (c === 'ok' ? 'Cuadra' : c === 'warn' ? 'Casi cuadra' : 'No cuadra') + '<small>' + ev.bien + ' de ' + ev.lab.length + ' días laborables bien</small></div></div>' +
+    ev.grupos.map(g => { const k = g.peor >= s.min ? 'ok' : g.peor >= s.min - 10 ? 'warn' : 'bad'; return '<div class="lin"><div class="crece">' + h(g.n) + ' <span class="dim peq">' + g.ids.length + '</span><div class="peq dim">' + (g.malos ? plural(g.malos, 'día por debajo', 'días por debajo') : 'Bien todos los días') + '</div></div><span class="medidor"><i style="width:' + g.peor + '%;background:var(--' + k + ')"></i><u style="left:' + s.min + '%"></u></span><b class="pc">' + Math.floor(g.peor) + ' %</b></div>'; }).join('') +
+    '<p class="dim peq" style="margin:10px 0 0">El porcentaje de cada línea es el de su peor día. Cuentan los cabos y los soldados' + (s.cabos1 ? ', y también los cabos 1º' : '') + '.</p>' +
+    (mal.length ? '<details><summary>' + plural(mal.length, 'día que no cuadra', 'días que no cuadran') + '</summary>' + mal.map(d => '<div class="lin"><span class="peq" style="width:88px">' + dl(d) + '</span><span class="crece peq">' + ev.dia[d].g.map(g => h(g[0]) + ' ' + Math.floor(g[1]) + ' %').join(' · ') + '</span></div>').join('') + '</details>' : '') + '</div>';
+}
+function simCalendario(s, b, ev, puedo, tocado) {
+  const n = Object.keys(b).length, q = S.simP ? quien(S.simP)[2] : '';
+  let t = '<div class="bloque" id="simCal"><h2>' + (q ? 'Días de ' + h(q) : 'Tus días') + '<span class="der">' + plural(n, 'día', 'días') + '</span></h2>', mes = '';
+  if (puedo) t += '<div class="elige" style="margin:0 0 4px"><button class="chip" data-acc="simTramo">Poner un tramo</button>' + (n ? '<button class="chip" data-acc="simMover">Mover</button><button class="chip" data-acc="simVaciar">Quitar todos</button>' : '') + (q ? '<button class="chip" data-acc="simAvisa">Pedir que lo cambie</button>' : '') + (q && S.d.ficha ? '<button class="chip" data-acc="simPer" data-p="' + S.d.ficha.id + '">Volver a los míos</button>' : '') + '</div>';
+  simRango(s).forEach(d => {
+    if (d.slice(0, 7) !== mes) { t += (mes ? '</div>' : '') + '<div class="mesn">' + MESES[aFecha(d).getMonth()] + '</div><div class="cal">' + ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => '<small>' + x + '</small>').join(''); mes = d.slice(0, 7); t += '<span></span>'.repeat((aFecha(d).getDay() + 6) % 7); }
+    t += '<button' + (puedo ? ' data-acc="simDia" data-d="' + d + '"' : ' disabled') + ' class="' + (b[d] ? 'on ' : '') + (finde(d) ? 'fd' : '') + '">' + aFecha(d).getDate() + (ev && ev.dia[d] ? '<i style="background:var(--' + ev.dia[d].n + ')"></i>' : '') + '</button>';
+  });
+  return t + '</div>' + (s.cerrada && !puedo ? '<p class="peq dim">La oficina ya la ha cerrado.</p>' : '') + (puedo ? '<div class="acciones"><button class="b azul" data-acc="simMandar">' + (q ? 'Guardar' : tocado || !s.mios ? 'Mandar a la oficina' : 'Mandado') + '</button></div>' + (tocado ? '<p class="peq" style="color:var(--warn);margin:8px 0 0">Hay cambios sin mandar.</p>' : '') : '') + '</div>';
+}
+function simTabla(s, ev, dias) {
+  const ds = simRango(s), en = {}, jefe = jefeSim(); s.deps.forEach(g => g[1].forEach(id => { en[id] = en[id] || g[0]; }));
+  const fila = g => { const x = new Set(dias[g[0]] || []), no = !(s.clase[g[0]] === 1 || (s.cabos1 && s.clase[g[0]] === 2)); return '<tr><td class="nom' + (no ? ' dim' : '') + '"' + (jefe ? ' data-acc="simPer" data-p="' + g[0] + '" style="cursor:pointer"' : '') + '>' + h(g[2]) + (dias[g[0]] ? '' : ' <span class="dim">?</span>') + (jefe && s.avisos[g[0]] && s.avisos[g[0]][0] === 'pide' ? ' <span style="color:var(--bad)">●</span>' : '') + '</td>' + ds.map(d => '<td class="' + (x.has(d) ? no ? 'va no' : 'va' : finde(d) ? 'fd' : '') + '"></td>').join('') + '</tr>'; };
+  const gr = {}; S.d.gente.forEach(g => { (gr[en[g[0]] || 'Sin departamento'] = gr[en[g[0]] || 'Sin departamento'] || []).push(g); });
+  return '<h2 class="titulo">Todos</h2><div class="semana sim" data-k="sim' + s.id + '"><table><tr><th class="nom"></th>' + ds.map(d => '<th class="' + (d === S.d.hoy ? 'hoy' : '') + '">' + aFecha(d).getDate() + '<br><small>' + (aFecha(d).getDate() === 1 || d === s.d1 ? MESES[aFecha(d).getMonth()].slice(0, 3) : DIAS[aFecha(d).getDay()][0].toUpperCase()) + '</small></th>').join('') + '</tr><tr><td class="nom"><b>Se queda</b></td>' + ds.map((d, i) => { const k = ev.lab.indexOf(d), g = ev.grupos[0]; return k < 0 || !g ? '<td class="fd"></td>' : '<td class="pcd" style="color:var(--' + ev.dia[d].n + ')">' + Math.floor(g.pct[k]) + '</td>'; }).join('') + '</tr>' +
+    Object.keys(gr).sort((a, b) => (a === 'Sin departamento') - (b === 'Sin departamento') || a.localeCompare(b)).map(k => '<tr class="gr"><td class="nom">' + h(k) + '</td><td colspan="' + ds.length + '"></td></tr>' + gr[k].map(fila).join('')).join('') + '</table></div><p class="dim peq">El color del porcentaje es el del departamento que peor está ese día. En gris, los que no cuentan. Con «?», los que no han mandado nada.' + (jefe ? ' El punto rojo es a quien le has pedido que cambie. Toca un nombre para cambiar sus días o pedírselo.' : '') + '</p>';
+}
+function simTramo() {
+  const s = simActual(), lim = 'type="date" required min="' + s.d1 + '" max="' + s.d2 + '"';
+  const hj = hoja('<h3>Poner un tramo</h3><form><div class="dos"><div>' + campo('d1', 'Desde', '', lim) + '</div><div>' + campo('d2', 'Hasta', '', lim) + '</div></div><div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Poner</button></div></form>');
+  alGuardar(hj, async f => {
+    const a = f.d1.value, z = f.d2.value; if (z < a) return brindis('La segunda fecha va después de la primera', true);
+    const b = simBorrador(s); for (let d = a; d <= z && d <= s.d2; d = suma(d, 1)) if (d >= s.d1) b[d] = 1;
+    S.simC[simClave()] = 1; cerrar(); pintar();
+  });
+}
+/** Los días seguidos que hay puestos: [primero, último] */
+function simTramos(b) { const t = []; Object.keys(b).sort().forEach(d => { const u = t[t.length - 1]; if (u && suma(u[1], 1) === d) u[1] = d; else t.push([d, d]); }); return t; }
+function simMover() {
+  const s = simActual(), b = simBorrador(s), t = simTramos(b);
+  const hj = hoja('<h3>Mover días</h3><form><label class="et">Cuáles</label><select class="campo" name="t">' + t.map((x, i) => '<option value="' + i + '">' + (x[0] === x[1] ? dl(x[0]) : dl(x[0]) + ' al ' + dl(x[1])) + '</option>').join('') + '</select>' + campo('d', 'Que empiecen el', '', 'type="date" required min="' + s.d1 + '" max="' + s.d2 + '"') + '<div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Mover</button></div></form>');
+  alGuardar(hj, async f => {
+    const x = t[+f.t.value], n = Math.round((aFecha(x[1]) - aFecha(x[0])) / 864e5); if (suma(f.d.value, n) > s.d2) return brindis('No caben: se salen de la simulación', true);
+    for (let i = 0; i <= n; i++) delete b[suma(x[0], i)];
+    for (let i = 0; i <= n; i++) b[suma(f.d.value, i)] = 1;
+    S.simC[simClave()] = 1; cerrar(); pintar();
+  });
+}
+function simAvisa() {
+  const p = S.simP, hj = hoja('<h3>Pedir a ' + h(quien(p)[2]) + ' que lo cambie</h3><form>' + campo('x', 'Motivo (si quieres ponerlo)', '', 'maxlength="200"') + '<p class="dim peq">Le saldrá en rojo al entrar en la web.</p><div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Avisar</button></div></form>');
+  alGuardar(hj, async f => { await hacer('simAviso', { id: S.sim, personaId: p, texto: f.x.value }); cerrar(); pintar(); brindis('Avisado'); });
+}
+async function simMandar() {
+  const s = simActual(), k = simClave(), p = { id: s.id, fechas: Object.keys(simBorrador(s)) };
+  if (S.simP) p.personaId = S.simP;
+  try { await hacer('simDias', p); S.simC[k] = 0; pintar(); brindis(S.simP ? 'Guardado' : 'Mandado a la oficina'); } catch (e) {}
+}
+async function simHacer(a, p, t) { try { await hacer(a, Object.assign({ id: S.sim }, p)); pintar(); brindis(t); } catch (e) {} }
+function simBorra() {
+  const s = simActual(), hj = hoja('<h3>¿Borrar «' + h(s.nombre) + '»?</h3><form><p class="dim">Se pierden los días que ha mandado cada uno.</p><div class="acciones"><button type="button" class="b sec" data-cerrar>Volver</button><button class="b azul">Borrar</button></div></form>');
+  alGuardar(hj, async () => { await hacer('simBorrar', { id: s.id }); cerrar(); S.sim = ''; pintar(); brindis('Borrada'); });
+}
+/** La que toca ahora y la otra: Navidad de septiembre al 10 de enero; verano, el resto del año. */
+function temporada() {
+  const a = +S.d.hoy.slice(0, 4), m = S.d.hoy.slice(5), na = m <= '01-10' ? a - 1 : a, ve = m > '08-31' ? a + 1 : a;
+  const l = [['verano ' + ve, ve + '-07-01', ve + '-08-31'], ['Navidad ' + na, na + '-12-15', (na + 1) + '-01-10']];
+  return m > '08-31' || m <= '01-10' ? l.reverse() : l;
+}
+function simFicha(s) {
+  const tipos = temporada().map(t => ['Vacaciones de ' + t[0], t[1], t[2]]).map(t => [t[0], t[1] < S.d.hoy ? S.d.hoy : t[1], t[2]]);
+  const v = s || { nombre: tipos[0][0], d1: tipos[0][1], d2: tipos[0][2], min: 50 };
+  const hj = hoja('<h3>' + (s ? 'Cambiar la simulación' : 'Nueva simulación') + '</h3><form>' + (s ? '' : '<div class="elige">' + tipos.map((t, i) => '<button type="button" class="chip" data-t="' + i + '">' + t[0] + '</button>').join('') + '</div>') + campo('nombre', 'Nombre', v.nombre, 'required maxlength="60"') +
+    '<div class="dos"><div>' + campo('d1', 'Desde', v.d1, 'type="date" required') + '</div><div>' + campo('d2', 'Hasta', v.d2, 'type="date" required') + '</div></div>' + campo('minimo', 'Cuánta gente tiene que quedarse, en %', v.min, 'type="number" min="1" max="100" required') +
+    '<label class="fila" style="gap:10px;margin-top:14px"><input type="checkbox" name="cabos1"' + (s && s.cabos1 ? ' checked' : '') + '> Contar también a los cabos 1º</label><p class="dim peq">Cuentan los cabos y los soldados, en toda la unidad y en cada departamento.</p><div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">' + (s ? 'Guardar' : 'Crear') + '</button></div></form>');
+  const f = hj.querySelector('form');
+  hj.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { const t = tipos[b.dataset.t]; f.nombre.value = t[0]; f.d1.value = t[1]; f.d2.value = t[2]; } });
+  alGuardar(hj, async () => { const r = await hacer('simGuardar', { id: s ? s.id : '', nombre: f.nombre.value, d1: f.d1.value, d2: f.d2.value, minimo: f.minimo.value, cabos1: f.cabos1.checked }); cerrar(); S.simC = {}; if (!s) { S.sim = typeof r === 'string' ? r : S.d.simulacros[S.d.simulacros.length - 1].id; S.simP = ''; } pintar(); brindis(s ? 'Guardada' : 'Creada. Ya pueden poner sus días'); });
+}
+
 /* ---------------- solicitudes ---------------- */
 const toca = s => (s.conmigo && s.estado === 'companero') || (S.d.solicitudes.jefe && s.estado === 'oficina');
 const porContestar = () => S.d.solicitudes ? S.d.solicitudes.lista.filter(toca).length : 0;
@@ -614,7 +749,7 @@ function vQR() {
     '<div class="bloque"><h2>Del programa a la web</h2><p class="peq dim" style="margin-top:0">En Gestión de servicios: Calendario › «Enviar a la web». Apunta con la cámara a los códigos. También lee los de Vehículos.</p>' +
     '<p class="peq">' + (S.d.gs.t ? 'Lo que hay en la web es del ' + fmtHora(S.d.gs.t) + '.' : 'Todavía no se ha traído nada.') + '</p>' + (puede('serv_editar') || puede('veh_editar') ? '<div class="acciones"><button class="b azul" data-acc="leer">Leer códigos</button></div>' : '') + '</div>' +
     '<div class="bloque"><h2>De la web al programa</h2><p class="peq" style="margin-top:0">' + (n ? n + ' cambio' + (n === 1 ? ' hecho' : 's hechos') + ' aquí que el programa todavía no tiene.' : 'El programa ya tiene todo lo de la web.') + '</p>' +
-    (n ? '<p class="peq dim">En el programa: Calendario › «Recibir de la web». Después vuelve a leer aquí el código del programa y se quitarán de la lista solos.</p><div class="acciones"><button class="b azul" data-acc="sacar">Sacar códigos</button><button class="b sec" data-acc="verCambios">Ver la lista</button></div>' : '') + '</div>' +
+    (n || (jefeSim() && S.d.simulacros.length) ? (n ? '' : '<p class="peq">Las vacaciones se pueden llevar cuando quieras.</p>') + '<p class="peq dim">En el programa: Calendario › «Recibir de la web». Después vuelve a leer aquí el código del programa y se quitarán de la lista solos.</p><div class="acciones"><button class="b azul" data-acc="sacar">Sacar códigos</button>' + (n ? '<button class="b sec" data-acc="verCambios">Ver la lista</button>' : '') + '</div>' : '') + '</div>' +
     (guardadoEM() ? '<div class="bloque"><h2>Estado Mayor, guardado en este móvil</h2><div class="acciones"><button class="b azul" data-acc="puente">Enseñar códigos</button><button class="b sec" data-acc="borrarPuente">Ya está, borrar</button></div></div>' : '') +
     (admin() ? '<div class="bloque"><h2>Usuarios de Control de Accesos</h2><p class="peq dim" style="margin-top:0">Se leen con el mismo botón «Leer códigos».</p><p class="peq">' + (S.d.ca.t ? 'Los de la web son del ' + fmtHora(S.d.ca.t) + '.' : 'Todavía no se han traído.') + '</p>' + (S.d.ca.t ? '<div class="acciones"><button class="b sec" data-acc="sacarU">Llevarlos a Gestión de servicios</button></div>' : '') + '</div>' : '');
 }
@@ -657,9 +792,9 @@ async function mandar(d, forzar) {
     hj.querySelector('[data-f]').onclick = () => { cerrar(); mandar(d, true); };
     return;
   }
-  resumen(r.cambios || r.confirmados || r.conflictos ? 'Web actualizada' : 'Ya estaba al día', [
+  resumen(r.cambios || r.confirmados || r.conflictos || r.sim ? 'Web actualizada' : 'Ya estaba al día', [
     r.cambios ? r.cambios + ' cambios traídos del programa' : '', r.confirmados ? r.confirmados + ' cambios de la web ya están en el programa' : '',
-    r.pendientes ? r.pendientes + ' cambios de la web siguen sin pasar al programa' : '', r.conflictos ? r.conflictos + ' datos no coinciden: elige cuál vale' : '', 'Datos del ' + fmtHora(d.t)]);
+    r.pendientes ? r.pendientes + ' cambios de la web siguen sin pasar al programa' : '', r.conflictos ? r.conflictos + ' datos no coinciden: elige cuál vale' : '', r.sim ? 'Vacaciones: puesto lo que la oficina ha hecho en el programa' : '', (r.simNo || []).length ? 'Vacaciones sin tocar porque las han cambiado después: ' + r.simNo.join(', ') : '', 'Datos del ' + fmtHora(d.t)]);
 }
 async function usuariosCA(d, mas) {
   let r;
@@ -731,7 +866,7 @@ function formUsuario(u) {
 function provisional(r) { hoja('<h3>Pásale estos datos</h3><p class="dim peq">No se vuelven a enseñar.</p><div class="datos"><div class="dato"><small>Usuario</small><b>' + h(r.usuario) + '</b></div><div class="dato"><small>Contraseña</small><b>' + h(r.provisional) + '</b></div></div><div class="acciones"><button class="b azul" data-cerrar>Vale</button></div>'); }
 
 /* ---------------- cuenta ---------------- */
-const COLOR = { parte: '#c9d4e5', turnos: '#4dd0a0', solicitudes: '#ff8fd0', ordenanza: '#ff9d4d', dias: '#35c9d6', caduca: '#ff6b81', recuento: '#a98bff', cantina: '#b5c24a', vehiculos: '#4d8bff', qr: '#2fd27a', usuarios: '#ffc24a', cuenta: '#9fb0dd' };
+const COLOR = { simulador: '#ffb84d', parte: '#c9d4e5', turnos: '#4dd0a0', solicitudes: '#ff8fd0', ordenanza: '#ff9d4d', dias: '#35c9d6', caduca: '#ff6b81', recuento: '#a98bff', cantina: '#b5c24a', vehiculos: '#4d8bff', qr: '#2fd27a', usuarios: '#ffc24a', cuenta: '#9fb0dd' };
 function vMas(ps) {
   return '<div class="secciones">' + ps.map(p => { const d = '<span class="ic">' + ICON[p[0]] + '</span><span><b>' + h(p[1]) + '</b></span>', c = 'class="secc" style="--c:' + COLOR[p[0]] + '"'; return ENLACE[p[0]] ? '<a ' + c + ' href="' + ENLACE[p[0]] + '">' + d + '</a>' : '<button ' + c + ' data-pest="' + p[0] + '">' + d + '</button>'; }).join('') + '</div>';
 }
@@ -758,6 +893,11 @@ const ACC = {
   todos: () => { S.todos = true; pintar(); },
   recargar: () => api('datos').then(() => { S.pedido = 0; traerResumenes(); pintar(); brindis('Actualizado'); }).catch(() => {}),
   vista: d => { S.vista = d.v; pintar(); }, orde: d => { S.orde = d.d; pintar(); }, dep: d => { S.dep = d.d; pintar(); }, mover: d => { S.dia = suma(S.dia, +d.n); pintar(); }, hoy: () => { S.dia = S.d.hoy; pintar(); },
+  sim: d => { S.sim = d.id; S.simP = ''; S.pest = 'simulador'; pintar(); scrollTo(0, 0); }, simLista: () => { S.sim = ''; pintar(); }, simNueva: () => simFicha(), simEditar: () => simFicha(simActual()),
+  simDia: d => { const b = simBorrador(simActual()); if (b[d.d]) delete b[d.d]; else b[d.d] = 1; S.simC[simClave()] = 1; pintar(); }, simTramo: simTramo, simVaciar: () => { S.simB[simClave()] = {}; S.simC[simClave()] = 1; pintar(); },
+  simMandar: simMandar, simMover: simMover, simAvisa: simAvisa, simQuita: d => { hacer('simAviso', { id: S.sim, personaId: d.p, quitar: true }).then(() => { pintar(); brindis('Quitado'); }).catch(() => {}); },
+  simVisto: () => { hacer('simVisto', { id: S.sim }).then(pintar).catch(() => {}); }, simFase: d => simHacer('simFase', { [d.k]: d.v === '1' }, d.t), simBorra: simBorra,
+  simPer: d => { S.simP = d.p === (S.d.ficha && S.d.ficha.id) ? '' : d.p; pintar(); const c = document.getElementById('simCal'); if (c) c.scrollIntoView({ block: 'start' }); },
   semana: d => { S.semana = d.d; pintar(); }, turno: d => { S.turno = d.d; pintar(); }, pedirDias: pedirDias, pedirCambio: pedirCambio, siSol: d => contesta(d.id, true), noSol: d => noSol(d.id),
   anulaSol: d => hacer('anular', { id: d.id }).then(() => { pintar(); brindis('Anulada'); }).catch(() => {}),
   cal: () => hacer('enlaceCal').then(pintar).catch(() => {}), quitaCal: () => hacer('enlaceCal', { quitar: true }).then(() => { pintar(); brindis('Enlace anulado'); }).catch(() => {}),

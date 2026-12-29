@@ -9,7 +9,7 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.4';
+const VERSION = '1.5';
 const DIAS_SESION = 60;
 
 // Todo el mundo tiene la cantina y su propia ficha. Lo demás, con permiso. El administrador lo tiene todo.
@@ -24,6 +24,10 @@ const TABLAS = {
   Propios: ['personaId', 'campo', 'valor', 't'],      // datos personales que cada uno cambia aquí; cifrados y solo hasta que pasan al programa
   // t = 'dias' (persona pide días libres) o 'cambio' (persona cambia un servicio con «con»). estado: companero, oficina, aceptada, rechazada, anulada
   Solicitudes: ['id', 't', 'fecha', 'personaId', 'conId', 'datos', 'nota', 'estado', 'respuesta', 'quien', 'resuelta'],
+  // simulador de vacaciones. abierta: todos ven los días de todos; cerrada: ya nadie cambia los suyos
+  Simulacros: ['id', 'nombre', 'd1', 'd2', 'minimo', 'cabos1', 'abierta', 'cerrada', 'creado', 'quien'],
+  // fechas vacío: no ha mandado nada. aviso: 'pide' (la oficina pide que lo cambie), 'cambiado' (ya lo ha hecho) o 'puesto' (se lo ha cambiado la oficina)
+  SimDias: ['simId', 'personaId', 'fechas', 't', 'aviso', 'texto', 'quien'],
   // cantina
   Productos: ['id', 'nombre', 'categoria', 'icono', 'precio', 'minimo', 'activo', 'orden', 'fotoV'],
   Fotos: ['productoId', 'datos'],
@@ -910,6 +914,7 @@ const WEB = (function () {
         .map(function (s) { return [s.personaId, s.fecha, s.codigo]; });
       out.adjuntos = json(ajuste_('gs_adj', ''), []).filter(function (x) { return x[0] >= lunes && act[x[2]]; });
       out.solicitudes = solicitudes(yo, mia, ps, ss, out.tipos);
+      out.simulacros = simulacros(yo, mia, ps);
     }
     out.cal = yo.cal ? abrir_(yo.cal) : '';
     if (listas.length && !out.tipos) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
@@ -1146,7 +1151,151 @@ const WEB = (function () {
     l.push('END:VCALENDAR');
     return l.join('\r\n') + '\r\n';
   }
-  const LIBRES = { pedirDias: pedirDias, pedirCambio: pedirCambio, contestar: contestar, anular: anular, decidir: decidir, enlaceCal: enlaceCal };      // cada una mira quién es
+  const LIBRES = { pedirDias: pedirDias, pedirCambio: pedirCambio, contestar: contestar, anular: anular, decidir: decidir, enlaceCal: enlaceCal,
+    simGuardar: simGuardar, simFase: simFase, simBorrar: simBorrar, simDias: simDias, simAviso: simAviso, simVisto: simVisto };      // cada una mira quién es
+
+  /* ---- simulador de vacaciones ---- */
+  /** 1: cabos y soldados, cuentan siempre; 2: cabos 1º y mayores, solo si la oficina quiere; 0: los demás no cuentan. */
+  function claseSim(p) {
+    const r = norm_(json(p.base, {}).rango || p.rango);
+    if (/SOLDADO|SDO/.test(r)) return 1;
+    return /CABO|CBO|CB1/.test(r) ? (/1|PRIMERO|MAYOR/.test(r) ? 2 : 1) : 0;
+  }
+  function simulacros(yo, mia, ps) {
+    const jefe = puede_(yo, 'serv_editar'), desde = sumarDias_(hoy_(), -7), act = ps.filter(function (p) { return p.activo === '1'; });
+    const deps = {};
+    act.forEach(function (p) { String(p.deps || '').split('|').forEach(function (d) { if (d) (deps[d] = deps[d] || []).push(p.id); }); });
+    return leer_('Simulacros').filter(function (s) { return s.d2 >= desde; }).map(function (s) {
+      const suyo = {}, av = {}, r = { id: s.id, nombre: s.nombre, d1: s.d1, d2: s.d2, min: +s.minimo, cabos1: s.cabos1 === '1', abierta: s.abierta === '1', cerrada: s.cerrada === '1', mios: null };
+      leer_('SimDias').forEach(function (x) { if (x.simId !== s.id) return; if (x.fechas) suyo[x.personaId] = json(x.fechas, []); if (x.aviso) av[x.personaId] = [x.aviso, x.texto, x.quien]; });
+      if (mia) { r.mios = suyo[mia.id] || null; r.aviso = av[mia.id] || null; }
+      if (jefe) r.avisos = av;
+      if (!jefe && !r.abierta) return r;          // a ciegas: cada uno ve solo lo suyo
+      r.clase = {}; r.dias = {};
+      act.forEach(function (p) { r.clase[p.id] = claseSim(p); if (suyo[p.id]) r.dias[p.id] = suyo[p.id]; });
+      r.deps = Object.keys(deps).sort().map(function (d) { return [d, deps[d]]; });
+      return r;
+    }).sort(function (a, b) { return a.d1 < b.d1 ? -1 : 1; });
+  }
+  function simulacro(id) {
+    const s = leer_('Simulacros').filter(function (x) { return x.id === String(id); })[0];
+    if (!s) throw new Error('Esa simulación ya no existe');
+    return s;
+  }
+  function simGuardar(p, yo) {
+    exige_(yo, 'serv_editar');
+    const d1 = String(p.d1 || ''), d2 = String(p.d2 || ''), nombre = texto_(p.nombre, 60), m = parseInt(p.minimo, 10);
+    if (!nombre) throw new Error('Ponle un nombre');
+    if (!fechaBuena(d1) && !(p.id && simulacro(p.id).d1 === d1)) throw new Error('La fecha de inicio no vale');
+    if (!fechaBuena(d2) || d2 < d1) throw new Error('La fecha final no vale');
+    if (d2 > sumarDias_(d1, 123)) throw new Error('Como mucho, cuatro meses');
+    if (!(m >= 1 && m <= 100)) throw new Error('El porcentaje va de 1 a 100');
+    const c = { nombre: nombre, d1: d1, d2: d2, minimo: m, cabos1: p.cabos1 ? '1' : '' };
+    if (p.id) {
+      const s = simulacro(p.id);
+      cambiar_('Simulacros', s, c);
+      leer_('SimDias').forEach(function (x) {          // lo que queda fuera de las fechas nuevas se quita
+        if (x.simId !== s.id || !x.fechas) return;
+        const f = json(x.fechas, []), q = f.filter(function (y) { return y >= d1 && y <= d2; });
+        if (q.length !== f.length) cambiar_('SimDias', x, { fechas: JSON.stringify(q) });
+      });
+      return s.id;
+    }
+    return agregar_('Simulacros', Object.assign({ id: id_(), creado: ahora_(), quien: yo.nombre }, c)).id;
+  }
+  function simFase(p, yo) {
+    exige_(yo, 'serv_editar');
+    const s = simulacro(p.id), c = {};
+    if (p.abierta !== undefined) c.abierta = p.abierta ? '1' : '';
+    if (p.cerrada !== undefined) c.cerrada = p.cerrada ? '1' : '';
+    cambiar_('Simulacros', s, c);
+    registrar_(yo, 'simulador de vacaciones', s.nombre + ' ' + JSON.stringify(c));
+  }
+  function simBorrar(p, yo) {
+    exige_(yo, 'serv_editar');
+    const s = simulacro(p.id);
+    borrarFilas_('SimDias', function (x) { return x.simId === s.id; });
+    borrarFilas_('Simulacros', function (x) { return x.id === s.id; });
+    registrar_(yo, 'borra simulación', s.nombre);
+  }
+  /** Cada uno manda los suyos; la oficina puede poner los de cualquiera. */
+  function simDias(p, yo) {
+    const s = simulacro(p.id), otro = p.personaId && String(p.personaId) !== yo.personaId;
+    if (otro) exige_(yo, 'serv_editar');
+    const per = otro ? persona(p.personaId) : miFicha(yo);
+    if (s.cerrada === '1' && !puede_(yo, 'serv_editar')) throw new Error('La oficina ya ha cerrado esta simulación');
+    const v = {};
+    (Array.isArray(p.fechas) ? p.fechas : []).forEach(function (f) {
+      f = String(f);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || sumarDias_(f, 0) !== f || f < s.d1 || f > s.d2) throw new Error('Alguno de esos días no entra en la simulación');
+      v[f] = 1;
+    });
+    const fila = filaSim(s.id, per.id), nuevas = JSON.stringify(Object.keys(v).sort()), c = { fechas: nuevas, t: ahora_() };
+    if (fila.fechas !== nuevas) {
+      if (otro) { c.aviso = 'puesto'; c.texto = ''; c.quien = yo.nombre; }
+      else if (fila.aviso) c.aviso = fila.aviso === 'puesto' ? '' : 'cambiado';
+    }
+    cambiar_('SimDias', fila, c);
+  }
+  function filaSim(sim, per) {
+    return leer_('SimDias').filter(function (x) { return x.simId === sim && x.personaId === per; })[0] || agregar_('SimDias', { simId: sim, personaId: per });
+  }
+  /** La oficina marca a alguien para que cambie sus vacaciones (o le quita la marca). */
+  function simAviso(p, yo) {
+    exige_(yo, 'serv_editar');
+    const s = simulacro(p.id), per = persona(p.personaId);
+    cambiar_('SimDias', filaSim(s.id, per.id), p.quitar ? { aviso: '', texto: '', quien: '' } : { aviso: 'pide', texto: texto_(p.texto, 200), quien: yo.nombre });
+    if (!p.quitar) registrar_(yo, 'pide cambiar vacaciones', per.nombre + ' ' + s.nombre);
+  }
+  function simVisto(p, yo) {
+    const f = filaSim(simulacro(p.id).id, miFicha(yo).id);
+    if (f.aviso === 'puesto') cambiar_('SimDias', f, { aviso: '', quien: '' });
+  }
+  function aTramos(fechas, d1) {
+    const t = [];
+    let ant = '';
+    fechas.forEach(function (f) {
+      if (ant && sumarDias_(ant, 1) === f) t[t.length - 1]++;
+      else t.push(Math.round((new Date(f + 'T12:00:00Z') - new Date(d1 + 'T12:00:00Z')) / 864e5), 1);
+      ant = f;
+    });
+    return t;
+  }
+  function deTramos(t, d1) {
+    const r = [];
+    for (let i = 0; i < t.length; i += 2) for (let k = 0; k < Math.min(+t[i + 1], 130); k++) r.push(sumarDias_(d1, +t[i] + k));
+    return r;
+  }
+  /** Lo que la oficina ha hecho en el programa. Si la persona ha cambiado sus días después, se quedan los suyos y se avisa. */
+  function simDesdePrograma(l, yo, r) {
+    r.sim = 0; r.simNo = [];
+    (l || []).forEach(function (x) {
+      let s = leer_('Simulacros').filter(function (y) { return y.id === String(x[0]); })[0];
+      if (!s && !x[1]) return;                       // se borró en la web
+      if (!s) { s = agregar_('Simulacros', { id: String(x[0]), nombre: texto_(x[2], 60), d1: x[3], d2: x[4], minimo: +x[5] || 50, cabos1: x[6] ? '1' : '', creado: ahora_(), quien: yo.nombre }); r.sim++; }
+      if (x[7] && s.cerrada !== '1') { cambiar_('Simulacros', s, { cerrada: '1' }); r.sim++; }
+      (x[8] || []).forEach(function (y) {
+        const per = leer_('Personas').filter(function (q) { return q.id === String(y[0]); })[0];
+        if (!per) return;
+        const f = filaSim(s.id, per.id), c = {}, dentro = function (z) { return z >= s.d1 && z <= s.d2; };
+        const base = y[1] ? JSON.stringify(deTramos(y[1], x[3]).filter(dentro)) : '', nuevo = y[2] ? JSON.stringify(deTramos(y[2], x[3]).filter(dentro)) : '';
+        if (nuevo !== base && f.fechas !== nuevo) {
+          if (f.fechas !== base) r.simNo.push(per.alias || per.nombre);
+          else { c.fechas = nuevo; c.t = ahora_(); c.aviso = 'puesto'; c.texto = ''; c.quien = yo.nombre; }
+        }
+        if (y[3] !== null && y[3] !== undefined && !(f.texto === y[3] && f.aviso)) { c.aviso = 'pide'; c.texto = texto_(y[3], 200); c.quien = yo.nombre; }
+        if (Object.keys(c).length) { cambiar_('SimDias', f, c); r.sim++; }
+      });
+    });
+  }
+  /** [id, nombre, d1, d2, mínimo, cabos 1º, [[persona, [día desde d1, cuántos seguidos, …] o null, aviso, texto]]] */
+  function simParaPrograma() {
+    return leer_('Simulacros').filter(function (s) { return s.d2 >= hoy_(); }).map(function (s) {
+      return [s.id, s.nombre, s.d1, s.d2, +s.minimo, s.cabos1 ? 1 : 0, leer_('SimDias').filter(function (x) { return x.simId === s.id; }).map(function (x) {
+        return [+x.personaId, x.fechas ? aTramos(json(x.fechas, []), s.d1) : null, x.aviso, x.texto];
+      })];
+    });
+  }
 
   function completa(p) {
     return { id: p.id, rango: p.rango, nombre: p.nombre, alias: p.alias, deps: p.deps, dias: json(p.dias, {}), caduca: json(p.caduca, []),
@@ -1253,6 +1402,7 @@ const WEB = (function () {
       f: 'PM', v: 1, o: 'WEB', m: 'SERV', t: ahora_(), u: yo.nombre,
       C: puede_(yo, 'serv_editar') ? leer_('Servicios').filter(function (s) { return s.cambiado && !s.conflicto; })
         .map(function (s) { return [+s.personaId, s.fecha, +s.slot, s.codigo, s.base]; }) : [],
+      V: puede_(yo, 'serv_editar') ? simParaPrograma() : [],      // simulaciones de vacaciones
       P: Object.keys(fichas).map(function (id) { return [+id, fichas[id]]; }),
       W: ult          // hasta aquí llegan los datos personales; el programa lo devuelve y entonces se borran de la web
     };
@@ -1334,6 +1484,7 @@ const WEB = (function () {
     CACHE_.Servicios = { filas: quedan, nuevas: [], sucias: [], base: 2, reescribir: true };
 
     if (d.W) leer_('Propios').forEach(function (x) { if (x.valor && x.t <= String(d.W)) { cambiar_('Propios', x, { valor: '' }); r.confirmados++; } });
+    simDesdePrograma(d.V, yo, r);
     ponerAjuste_('gs_tipos', JSON.stringify(d.S || []));
     if (d.F) ponerAjuste_('gs_festivos', JSON.stringify(d.F));      // [[fecha, nombre]], desde la 4.6 del programa
     ponerAjuste_('gs_deps', JSON.stringify(deps));
