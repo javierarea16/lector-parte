@@ -20,7 +20,7 @@ from xml.etree import ElementTree
 ABRIBLES = {".txt", ".md", ".csv", ".docx", ".doc", ".odt", ".rtf", ".xlsx", ".xls", ".ods", ".pptx", ".ppt", ".pdf",
             ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".mp3", ".wav", ".mp4"}      # nada que se ejecute
 VACIAS_B = {"los", "las", "del", "una", "uno", "que", "con", "por", "para", "esta", "este", "estaba", "donde", "sobre", "tal", "documento", "documentos", "archivo", "archivos", "papel", "aquel", "aquella"}
-LEIBLES = {".txt", ".md", ".csv", ".docx", ".xlsx", ".pdf", ".eml"}
+LEIBLES = {".txt", ".md", ".csv", ".docx", ".xlsx", ".pptx", ".pdf", ".eml", ".msg"}
 MAX_TEXTO, MAX_ARCHIVO, MAX_VISTOS, MAX_LISTA = 60_000, 40_000_000, 60_000, 12
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 X = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -197,7 +197,7 @@ class Equipo:
                 else:
                     try:
                         self._dentro(r)
-                        t = {".docx": leer_docx, ".xlsx": leer_xlsx, ".pdf": leer_pdf, ".eml": leer_eml}.get(r.suffix.lower(), leer_txt)(r)[:MAX_TEXTO]
+                        t = leer(r)[:MAX_TEXTO]
                     except Exception:
                         t = ""
                     self.leidos[k] = t
@@ -242,7 +242,7 @@ class Equipo:
         if r.stat().st_size > MAX_ARCHIVO:
             raise Error("Ese archivo es demasiado grande.")
         try:
-            t = {".docx": leer_docx, ".xlsx": leer_xlsx, ".pdf": leer_pdf, ".eml": leer_eml}.get(ext, leer_txt)(r)
+            t = leer(r)
         except Exception:
             raise Error("No he podido leer ese archivo. Puede estar dañado, abierto o tener contraseña.")
         t = re.sub(r"\n{3,}", "\n\n", t).strip()
@@ -431,6 +431,82 @@ def leer_eml(r):
     return "\n".join(["%s: %s" % (k, m[h]) for k, h in (("De", "from"), ("Para", "to"), ("Copia", "cc"), ("Fecha", "date"), ("Asunto", "subject")) if m[h]] + (["Adjuntos: " + ", ".join(a)] if a else []) + ["", t.strip()])
 
 
+def leer_pptx(r, por_hoja=False):
+    """Una presentación en su orden, con las tablas y las notas del que habla."""
+    A, R = "{http://schemas.openxmlformats.org/drawingml/2006/main}", "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+    def texto(raiz):
+        out, dentro = [], set()
+        for e in raiz.iter():
+            if e.tag == A + "tr":
+                out.append("| " + " | ".join(" ".join("".join(t.text or "" for t in p.iter(A + "t")) for p in c.iter(A + "p")).strip() for c in e.findall(A + "tc")) + " |")
+                dentro.update(e.iter(A + "p"))
+            elif e.tag == A + "p" and e not in dentro:
+                out.append("".join(t.text or "" for t in e.iter(A + "t")).strip())
+        return "\n".join(x for x in out if x)
+    with zipfile.ZipFile(r) as z:
+        hay = set(z.namelist())
+        rels = lambda n: {x.get("Id"): (x.get("Type", ""), x.get("Target", "")) for x in _xml(z, n)} if n in hay else {}
+        de = rels("ppt/_rels/presentation.xml.rels")
+        l = ["ppt/" + de[x.get(R)][1].replace("/ppt/", "") for x in _xml(z, "ppt/presentation.xml").iter() if x.tag.endswith("}sldId") and x.get(R) in de]
+        out = []
+        for i, n in enumerate(x for x in l if x in hay):
+            t = texto(_xml(z, n))
+            nota = next((v for k, v in rels(n.replace("slides/", "slides/_rels/") + ".rels").values() if k.endswith("/notesSlide")), "")
+            nota = "ppt/" + nota.replace("../", "").replace("/ppt/", "")
+            if nota in hay:
+                x = [y for y in texto(_xml(z, nota)).split("\n") if not y.isdigit()]
+                t += "\nNotas: " + " ".join(x) if x else ""
+            out.append(("diap. %d" % (i + 1), t.strip()))
+    return out if por_hoja else "\n\n".join(d + "\n" + t for d, t in out)
+
+
+def leer_msg(r):
+    """Un correo guardado desde Outlook, igual que un .eml."""
+    import datetime
+    import html
+    import struct
+    import olefile
+    with olefile.OleFileIO(str(r)) as o:
+        hay = {"/".join(x).lower(): x for x in o.listdir()}
+
+        def lee(codigo, donde=""):
+            for tipo in ("001f", "001e", "0102"):
+                k = hay.get(donde + "__substg1.0_" + codigo + tipo)
+                if k:
+                    b = o.openstream(k).read()
+                    return b.decode("utf-16-le", "replace").strip("\0") if tipo == "001f" else b if tipo == "0102" else b.decode("cp1252", "replace").strip("\0")
+            return ""
+        t, h = lee("1000"), lee("1013")
+        if not t and h:
+            m = re.search(rb"charset=[\"']?([\w-]+)", h[:3000]) if isinstance(h, bytes) else None
+            try:
+                h = h.decode(m[1].decode() if m else "utf-8", "replace") if isinstance(h, bytes) else h
+            except LookupError:
+                h = h.decode("cp1252", "replace")
+            h = re.sub(r"(?is)<(script|style|head)\b.*?</\1\s*>|<!--.*?-->", " ", h)
+            t = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?i)<(br|/p|/div|/tr|/li)\b[^>]*>", "\n", h)))
+        fecha, k = "", hay.get("__properties_version1.0")
+        b = o.openstream(k).read()[32:] if k else b""
+        for i in range(0, len(b) - 15, 16):
+            if struct.unpack("<I", b[i:i + 4])[0] in (0x00390040, 0x0E060040):
+                v = struct.unpack("<Q", b[i + 8:i + 16])[0]
+                if v:
+                    fecha = (datetime.datetime(1601, 1, 1, tzinfo=datetime.timezone.utc) + datetime.timedelta(microseconds=v // 10)).astimezone().strftime("%d/%m/%Y %H:%M")
+        quien, correo = lee("0c1a"), lee("5d01") or lee("0c1f")
+        de = quien + (" <%s>" % correo if "@" in correo and correo != quien else "")
+        para, copia, asunto = lee("0e04"), lee("0e03"), lee("0037")
+        adj = [lee("3707", d) or lee("3704", d) or lee("3001", d) or "sin nombre" for d in sorted({x.rsplit("/", 1)[0] + "/" for x in hay if x.startswith("__attach") and x.count("/") == 1})]
+    return "\n".join(["%s: %s" % x for x in (("De", de), ("Para", para), ("Copia", copia), ("Fecha", fecha), ("Asunto", asunto)) if x[1]] + (["Adjuntos: " + ", ".join(adj)] if adj else []) + ["", re.sub(r"\n{3,}", "\n\n", t.replace("\r", "")).strip()])
+
+
+LECTORES = {".docx": leer_docx, ".xlsx": leer_xlsx, ".pptx": leer_pptx, ".pdf": leer_pdf, ".eml": leer_eml, ".msg": leer_msg}
+
+
+def leer(r):
+    return LECTORES.get(Path(r).suffix.lower(), leer_txt)(r)
+
+
 def tablas_md(texto):
     """Las tablas de un Markdown → [[fila, …], …], con cada fila como lista de textos."""
     out, va = [], []
@@ -517,6 +593,8 @@ def elegir(que):
     v.withdraw()
     v.attributes("-topmost", True)
     try:
+        if que == "copia":
+            return filedialog.askdirectory(parent=v, title="Dónde guardo las copias de seguridad: otro disco o un USB", mustexist=True) or ""
         if que == "carpeta":
             return filedialog.askdirectory(parent=v, title="Carpeta que podrá usar Orión", mustexist=True) or ""
         if que == "version":

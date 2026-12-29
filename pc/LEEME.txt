@@ -15,7 +15,7 @@ LA PANTALLA
 - La hoguera es Orión: se hace enorme cuando te escucha y toma el color de la IA que está pensando. Gemini es azul, Claude naranja, ChatGPT verde y la de este PC, blanca.
 - Cada criatura es una IA. Baila la que trabaja, y cuando Orión contesta bailan todas y el fauno toca la flauta.
 - Cada IA tiene su tienda: toca una para que trabaje esa. "Las tres juntas", en la hoguera, las alterna.
-- Abajo, en una tira: Memoria, Pendientes, Guía, Actividad, Avisos, Consumo, Este PC y Ajustes. Arriba a la izquierda, el tiempo de las próximas horas si pones tu ciudad en Ajustes.
+- Abajo, en una tira: Memoria, Pendientes, Guía, BOE y BOD, Actividad, Avisos, Consumo, Este PC, Sin internet y Ajustes. Arriba a la izquierda, el tiempo de las próximas horas si pones tu ciudad en Ajustes.
 - Al abrirlo es de noche y prende la hoguera. Cualquier orden corta esa entrada.
 - Di "hazme un horario y guárdalo en mi escritorio" y lo deja en Word ahí. También vale con Documentos y Descargas.
 - El botón de la ventanita deja Orión en miniatura, siempre encima de lo demás.
@@ -81,7 +81,7 @@ ACTUALIZAR
 Si la pones en otra carpeta, al abrir "Memoria" te ofrece traer la que ya tenías.
 
 LA MEMORIA
-Di "abre la memoria" o pulsa "Memoria". Crea una carpeta para cada asunto, escribe qué es y arrastra dentro los archivos: PDF, Word, Excel, texto o imágenes.
+Di "abre la memoria" o pulsa "Memoria". Crea una carpeta para cada asunto, escribe qué es y arrastra dentro los archivos: PDF, Word, Excel, PowerPoint, correos de Outlook (.msg), texto o imágenes.
 - En la pantalla principal, "Memoria" enseña tus carpetas. Suelta archivos encima para guardarlos, y toca "Privada" o "Internet" para decidir quién puede leer cada una.
 - Luego pregunta: "¿cuándo acaba la obra?". Busca hasta tres veces, atando cabos, y dice de qué archivo y página sale.
 - "busca plazo en la memoria", "apunta que...", "guarda el documento en la memoria en Obras".
@@ -91,11 +91,25 @@ Di "abre la memoria" o pulsa "Memoria". Crea una carpeta para cada asunto, escri
 - "enséñame la fuente" abre el archivo del que ha sacado la última respuesta.
 - Si un documento lleva frases que intentan dar órdenes a la IA, te avisa y no las sigue.
 - A veces te pregunta "¿Lo recuerdo?" sobre algo que cree haber aprendido de ti. Solo lo guarda si dices que sí.
-- Son archivos normales en la carpeta Memoria, al lado de Orion.exe, sin cifrar. Lo que quitas va a la Papelera. Haz copia de vez en cuando.
+- Son archivos normales en la carpeta Memoria, al lado de Orion.exe, sin cifrar. Lo que quitas va a la Papelera.
 
 SIN INTERNET
-Instala antes la IA de este PC y copia la carpeta entera de Orión al otro ordenador, por ejemplo con un disco USB. Lleva dentro el programa, la voz, la IA y la memoria. Di "trabaja sin internet" para que no use ninguna otra.
-No copies ahí datos que no deban salir de su sitio.
+Pulsa "Sin internet": dice qué está listo y "Prepáralo todo" descarga lo que falte. Cuando se corta la conexión, Orión sigue solo con la IA de este PC.
+- Funciona: pensar y redactar, la voz, tu memoria, la guía, los avisos, el BOE y el BOD guardados y la Wikipedia guardada. Del tiempo y los titulares te da lo último que miró y de cuándo es.
+- Wikipedia: tres tamaños, 1,1, 3,8 o 12 GB. Va al disco con más sitio. "busca Goya en la wikipedia guardada", o pregunta normal.
+- Para llevarlo a otro PC, copia la carpeta entera de Orión. Di "trabaja sin internet" para que no use ninguna otra IA.
+
+BOE Y BOD
+- El BOE se trae solo cada mañana. "¿qué hay hoy en el BOE?", "busca ayudas de vivienda en el BOE", "avísame si en el BOE sale policía militar".
+- "Resúmelo" lo cuenta en corto, "Guardar" lo deja en la memoria. Un resumen puede fallar: para plazos y requisitos, abre el original.
+- El BOD lo descargas tú. Orión lo recoge de Descargas, lo guarda en la carpeta privada "BOD", busca tus palabras y dice la página. No sale de este PC.
+- "Leyes y normas de Defensa" descarga los códigos que publica el BOE. No son la versión oficial de cada ley, sino recopilaciones: mira su fecha.
+
+INVESTIGAR
+"investiga qué ayudas hay para cambiar las ventanas" escribe un informe con sus fuentes y lo guarda en "Investigaciones". Con Claude o ChatGPT conectados busca en toda la web y tarda unos minutos; gasta de tu plan. Sin ellos usa la Wikipedia y el BOE. Abre las fuentes antes de fiarte.
+
+COPIA DE SEGURIDAD
+Una vez al día guarda tu memoria y tus datos en otro disco, en "Copias de Orión". Se cambia en "Sin internet", donde también se recuperan. Es un zip sin cifrar, y no lleva las claves ni las cuentas. También: "haz una copia de seguridad".
 
 CLAUDE Y CHATGPT
 En Ajustes, "Conectar" instala el programa oficial de cada uno y abre una ventana para que entres con tu cuenta. Orión no ve tu contraseña.
@@ -153,6 +167,7 @@ QUÉ SALE A INTERNET
 - De la memoria, solo trozos de las carpetas que hayas marcado para internet.
 - Cuando maneja el ordenador, lo que se ve en la ventana de delante y los títulos de las abiertas.
 - Las conexiones que actives hablan con su servicio: Google Calendar, Open-Meteo, el periódico, Notion o Telegram.
+- El BOE y la Wikipedia, cuando buscas en ellos: solo las palabras de la búsqueda. Al investigar con Claude o ChatGPT, lo que hayas pedido, sin los datos que ocultes.
 - Tu voz se reconoce en este PC y no se guarda.
 - La clave se queda en tu usuario de Windows (AppData\Local\Orion). Quien use ese usuario puede usarla.
 - No digas ni escribas nombres ni datos reales.
@@ -162,6 +177,8 @@ Algunas ideas vienen de OpenJarvis, OpenUltron y Muse Gadget SDK (Apache 2.0): h
 Reconocer la voz: WeSpeaker ResNet34, entrenado con VoxCeleb (CC BY 4.0): https://github.com/wenet-e2e/wespeaker
 Buscar por el significado: EmbeddingGemma 300M, de Google, en la versión de Unsloth. Se usa según los Gemma Terms of Use: https://ai.google.dev/gemma/terms
 El tiempo: Open-Meteo.com (CC BY 4.0). icalendar (BSD), recurring-ical-events (LGPL 3), tzdata (Apache 2.0), PyWinRT (MIT).
+Fuente de los datos del BOE: Agencia Estatal Boletín Oficial del Estado, https://www.boe.es
+Wikipedia: sus autores (CC BY-SA 4.0), en los archivos de Kiwix, https://kiwix.org. libzim (GPL 3): https://github.com/openzim/python-libzim. olefile (BSD).
 Qwen3.5 y Qwen3.6, de Alibaba, en la versión de Unsloth (Apache 2.0). llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
 Canary 180M Flash, de NVIDIA (CC BY 4.0). Voz "sharvard" de Piper, con el Sharvard Corpus de la Universidad de Edimburgo (CC BY 3.0).
 eSpeak NG (GPL 3): https://github.com/espeak-ng/espeak-ng. Silero VAD (MIT). sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx

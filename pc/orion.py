@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -37,7 +38,9 @@ if len(sys.argv) == 4 and sys.argv[1] == "--poner":        # antes de cargar lo 
 import agenda
 import chats
 import avisos
+import boletines
 import conectores
+import copia
 import equipo
 import ia_local
 import diario
@@ -49,9 +52,10 @@ import salud
 import sitio
 import tecla
 import voz_pc
+import wiki
 import ya
 
-VERSION = "3.4"
+VERSION = "3.5"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -67,6 +71,16 @@ control = None                       # se carga al usarlo
 pc = equipo.Equipo(CARPETA)
 eligiendo = threading.Lock()
 RAIZ = sitio.raiz(CARPETA)            # la carpeta del programa: ahí van la memoria y la IA, para poder copiarlo todo a otro PC
+
+
+def _suena():
+    """¿Hay otro Orión abierto? Con él en marcha no se toca nada."""
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", PUERTO)) == 0
+
+
+recuperado = copia.pendiente(RAIZ) if (RAIZ / "Datos" / "recuperar.json").is_file() and "--comprobar" not in sys.argv and not _suena() else ""      # antes de leer nada de Memoria ni de Datos
 sitio.traer_ia(CARPETA / "ia", RAIZ / "IA")
 local = ia_local.Local(RAIZ / "IA", BASE / "motor")
 significado = sentido.Sentido(RAIZ / "IA", BASE / "motor")
@@ -77,6 +91,10 @@ hablado = chats.Chats(RAIZ / "Datos" / "chats")
 hechos = diario.Diario(RAIZ / "Datos" / "diario.jsonl")
 av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
 fuera = conectores.Conectores(CARPETA, av, mia=mia)
+bole = boletines.Boletines(RAIZ / "Datos" / "boletines", mem, av, lambda: equipo.conocida("Downloads"))
+fuera.mas = bole.para_resumen
+enciclopedia = wiki.Wiki(RAIZ / "Datos" / "wiki.json", RAIZ)
+copias = copia.Copia(RAIZ)
 
 
 def soltar():
@@ -86,10 +104,11 @@ def soltar():
             x.parar()
         except Exception:
             pass
-    try:
-        mem.cerrar()
-    except Exception:
-        pass
+    for x in (mem, bole, enciclopedia):
+        try:
+            x.cerrar()
+        except Exception:
+            pass
 
 
 act = actualizar.Actualizar(RAIZ, VERSION, soltar)
@@ -305,7 +324,7 @@ def orden_campo(d):
     if que == "iniciativa":
         return mia.iniciativa(solo_urge=d.get("urge") is True)
     if que == "noticias":
-        return {"titulares": fuera.titulares(6)}
+        return {"titulares": fuera.titulares(6), "nota": fuera.nota_titulares()}
     if que == "resumen":
         return {"di": fuera.resumen()}
     if que == "notion":
@@ -315,6 +334,55 @@ def orden_campo(d):
     if que in ("aprender_voz", "olvidar_voz"):
         voz.quien.empezar() if que == "aprender_voz" else voz.quien.olvidar()
         return {"voz": voz.quien.sabe}
+    raise equipo.Error("No sé hacer eso.")
+
+
+def orden_casa(d):
+    """Lo que funciona sin internet: boletines, Wikipedia y copias de seguridad."""
+    que = str(d.get("que", ""))
+    t = lambda k: str(d.get(k) or "")
+    if que == "estado":
+        return {"boletines": bole.estado(), "wiki": enciclopedia.estado(), "copia": copias.estado(), "ia": local.estado(), "significado": significado.estado(), "voz": MODELO.is_dir()}
+    if que == "boe":
+        return bole.decir(t("frase"))
+    if que == "boe_buscar":
+        return {"lista": bole.buscar(t("texto")), "bod": bole.en_bod(t("texto")), **({"dias": bole.estado()["dias"]})}
+    if que == "boe_leer":
+        return bole.leer(t("id"))
+    if que == "boe_guardar":
+        return bole.guardar(t("id"))
+    if que == "boe_al_dia":
+        return bole.al_dia()
+    if que == "normas":
+        return bole.traer_normas()
+    if que == "seguir":
+        return bole.seguir(t("texto"))
+    if que == "dejar":
+        return bole.dejar(t("texto"))
+    if que == "bod_recoger":
+        return {"nuevos": bole.recoger(), **bole.estado()}
+    if que == "wiki":
+        return {"lista": enciclopedia.buscar(t("texto"), 3, min(12000, int(d.get("tope") or 5000))), "fecha": enciclopedia.fecha()}
+    if que == "wiki_red":
+        return {"lista": enciclopedia.en_red(t("texto")), "fecha": ""}
+    if que == "wiki_instalar":
+        return enciclopedia.instalar(t("cual"))
+    if que == "wiki_cortar":
+        return enciclopedia.cortar()
+    if que == "copiar":
+        return copias.hacer()
+    if que == "copia_auto":
+        return copias.auto(d.get("si") is not False)
+    if que == "copia_sitio":
+        if not eligiendo.acquire(blocking=False):
+            raise equipo.Error("Ya hay una ventana abierta para elegir. Búscala en la barra de tareas.")
+        try:
+            r = equipo.elegir("copia")
+        finally:
+            eligiendo.release()
+        return copias.poner(r) if r else copias.estado()
+    if que == "copia_recuperar":
+        return copias.recuperar(t("nombre"))
     raise equipo.Error("No sé hacer eso.")
 
 
@@ -328,7 +396,7 @@ def orden_nube(d, va=None):
     if cual not in nube.CUALES:
         raise nube.Error("No conozco esa IA.")
     if que == "pedir":
-        return {"texto": nubes.pedir(cual, str(d.get("sistema", "")), str(d.get("texto", "")), int(d.get("nivel") or 0), str(d.get("imagen") or ""), va)}
+        return {"texto": nubes.pedir(cual, str(d.get("sistema", "")), str(d.get("texto", "")), int(d.get("nivel") or 0), str(d.get("imagen") or ""), va, d.get("red") is True)}
     if que in ("conectar", "salir"):
         return getattr(nubes, que)(cual)
     raise nube.Error("No sé hacer eso.")
@@ -456,13 +524,13 @@ class Servidor(SimpleHTTPRequestHandler):
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
-            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube", "/api/campo", "/api/chats"):
+            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube", "/api/campo", "/api/chats", "/api/casa"):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
                     if u.path in ("/api/ia", "/api/nube") and (d := json.loads(sonido)).get("que") == "pedir" and d.get("va"):
                         return self.directo(orden_ia if u.path == "/api/ia" else orden_nube, d)
-                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo, "/api/chats": hablado.orden}[u.path](json.loads(sonido)))
+                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo, "/api/casa": orden_casa, "/api/chats": hablado.orden}[u.path](json.loads(sonido)))
                 except (equipo.Error, actualizar.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
                     return self.json({"error": str(e), "limite": getattr(e, "limite", False)}, 409)
             if u.path == "/api/voz/decir":
@@ -551,6 +619,10 @@ def esperar_cierre(ventana):
 def comprobar(wav):
     import docx, icalendar, openpyxl, pypdf, recurring_ical_events, tkinter  # noqa: E401,F401  (que estén dentro del .exe)
     import datetime
+    import libzim, olefile  # noqa: E401,F401
+    from libzim.reader import Archive  # noqa: F401
+    from libzim.search import Searcher  # noqa: F401
+    from libzim.suggestion import SuggestionSearcher  # noqa: F401
     import zoneinfo
     zoneinfo.ZoneInfo("Europe/Madrid")
     ics = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:x\r\nDTSTART:20260101T100000Z\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -564,7 +636,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/logo/orion.webp", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css", "/ia/escena/baile.json", "/ia/escena/orion.webp", "/ia/escena/chatgpt.webp", "/ia/escena/gemini.webp", "/ia/escena/claude.webp", "/ia/escena/local.webp", "/ia/escena/atras.webp", "/ia/escena/delante.webp", "/ia/escena/llama.webp", *(f"/ia/escena/b_{q}_{v}.webp" for q in ("orion", "chatgpt", "gemini", "claude", "local") for v in ("fr", "tf", "la", "tb", "ba"))):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/logo/orion.webp", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/casa.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css", "/ia/escena/baile.json", "/ia/escena/orion.webp", "/ia/escena/chatgpt.webp", "/ia/escena/gemini.webp", "/ia/escena/claude.webp", "/ia/escena/local.webp", "/ia/escena/atras.webp", "/ia/escena/delante.webp", "/ia/escena/llama.webp", *(f"/ia/escena/b_{q}_{v}.webp" for q in ("orion", "chatgpt", "gemini", "claude", "local") for v in ("fr", "tf", "la", "tb", "ba"))):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
@@ -608,6 +680,10 @@ def main():
     if servidor:
         av.velar()
         fuera.atender()
+        bole.velar()
+        copias.velar()
+        if recuperado:
+            av.saltan.append({"texto": recuperado, "accion": "", "tarde": "", "web": ""})
         tecla.velar()
         threading.Thread(target=lambda: MODELO.is_dir() and voz.preparar(), daemon=True).start()   # así la primera frase no espera
         threading.Thread(target=act.limpiar, daemon=True).start()

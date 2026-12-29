@@ -25,7 +25,7 @@ if (!IAS[aj.ia]) aj.ia = PRIMERA;
 if (aj.serie !== 4) { if (aj.ia === PRIMERA) aj.modelo = IAS[PRIMERA].modelos[0][0]; aj.serie = 4; }          // al salir Gemini 4 se pasa a él una vez
 /** Hay con quién trabajar: la clave de Google o la IA instalada en este PC. */
 const hay = k => IAS[k].puede ? IAS[k].puede(aj.claves) : !!aj.claves[k];
-const conIA = () => LOCAL.lista || (aj.ia !== 'local' && hay(aj.ia)), soloPC = () => aj.ia === 'local' || !hay(aj.ia);
+const conIA = () => LOCAL.lista || (aj.ia !== 'local' && hay(aj.ia)), sinRed = () => VOZ.pc && !navigator.onLine && LOCAL.lista, soloPC = () => aj.ia === 'local' || !hay(aj.ia) || sinRed();
 const quien = () => ({ gemini: 'la IA de Google', claude: 'Claude', chatgpt: 'ChatGPT', todas: 'las IA de internet' })[aj.ia] || 'la IA de este PC';
 /** Lo que sale a internet va sin los datos privados que se reconocen; al volver, cada marca vuelve a ser su dato. Quien lo usa no se entera. */
 const tapada = f => async (sis, txt, json, im, nivel, va) => {
@@ -38,7 +38,7 @@ const aInternet = tapada((sis, txt, json, im, nivel, va) => IAS[aj.ia].pedir(aj.
 const sinIA = () => decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : aj.ia === 'gemini' ? 'Para eso necesito conectarme a una IA. Pega aquí la clave.' : 'Para eso necesito conectarme a una IA. Conéctala aquí abajo.', () => {});
 if (!IAS[aj.ia].modelos.some(m => m[0] === aj.modelo)) aj.modelo = IAS[aj.ia].modelos[0][0];
 const VACIO = { paso: 1, enc: null, adj: [], res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false, privado: false, fuentes: [], tema: '' };
-const APARTE = ['archivos', 'memoria', 'torre', 'lista', 'ejemplos', 'guia', 'pendientes'];
+const APARTE = ['archivos', 'memoria', 'torre', 'lista', 'ejemplos', 'guia', 'pendientes', 'boletines', 'sinred'];
 let vista = '';                                      // en el paso 1: '' esfera, 'leer' cámara, 'pegar' texto
 let S = Object.assign({}, VACIO, leer(sessionStorage, 'ia_encargo', {}));
 let parar = null, turno = 0;
@@ -99,7 +99,7 @@ async function pegado(t) {
 
 /* ---------- Markdown sencillo, siempre escapado ---------- */
 function doc(t, buenas) {
-  const linea = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(REVISION.MARCA, m => '<span class="marca' + (buenas.has(m) ? '' : ' rara') + '">' + m + '</span>');
+  const linea = s => esc(s.replace(/\[([^\]\n]+)\]\(https?:[^\s)]+\)/g, '$1')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(REVISION.MARCA, m => '<span class="marca' + (buenas.has(m) ? '' : ' rara') + '">' + m + '</span>');
   const L = t.split('\n'), out = [];
   for (let i = 0; i < L.length; i++) {
     const s = L[i].trim(); let m;
@@ -276,8 +276,8 @@ async function leerArchivos(l) {
     brindis('Leyendo ' + f.name + '…');
     try {
       if (/^image\/(png|jpe?g|webp|bmp|gif)$/.test(f.type)) { sale.push({ nombre: f.name || 'Imagen', texto: '', img: await foto(f), tipo: 'image/jpeg' }); continue; }
-      if (!VOZ.pc) { if (f.size > 2e6 || !/^text\/|\.(txt|md|csv|eml)$/i.test(f.type + f.name)) throw new Error('Aquí solo leo textos y fotos. Los Word y PDF, en el programa de Windows.'); sale.push({ nombre: f.name, texto: await f.text(), correo: /\.eml$/i.test(f.name) }); continue; }
-      const r = await MEMORIA.leer(f); sale.push({ nombre: r.nombre, texto: r.texto, cortado: r.cortado, correo: /\.eml$/i.test(r.nombre) });
+      if (!VOZ.pc) { if (f.size > 2e6 || !/^text\/|\.(txt|md|csv|eml)$/i.test(f.type + f.name)) throw new Error('Aquí solo leo textos y fotos. Los Word, PowerPoint y PDF, en el programa de Windows.'); sale.push({ nombre: f.name, texto: await f.text(), correo: /\.eml$/i.test(f.name) }); continue; }
+      const r = await MEMORIA.leer(f); sale.push({ nombre: r.nombre, texto: r.texto, cortado: r.cortado, correo: /\.(eml|msg)$/i.test(r.nombre) });
     } catch (e) { brindis(f.name + ': ' + e.message, true); }
   }
   if (sale.length) { document.querySelectorAll('.brindis:not(.mal)').forEach(x => x.remove()); adjuntar(sale); }
@@ -420,7 +420,7 @@ async function buscar(t) {
   decir(!r.total ? 'No encuentro nada con ese nombre.' : r.total === 1 ? 'He encontrado uno.' : 'He encontrado ' + r.total + '. Dime cuál, por ejemplo «usa el 1».');
 }
 async function usar(n) { trabajarCon(await equipo({ que: 'leer', n })); }
-function trabajarCon(r) { ver(''); adjuntar([{ nombre: r.nombre, texto: r.texto, cortado: r.cortado, correo: /\.eml$/i.test(r.nombre) }]); decir('He leído ' + r.nombre + (r.cortado ? ', pero es muy largo y solo tengo el principio' : '') + '. ¿Qué hago con ello?'); }
+function trabajarCon(r) { ver(''); adjuntar([{ nombre: r.nombre, texto: r.texto, cortado: r.cortado, correo: /\.(eml|msg)$/i.test(r.nombre) }]); decir('He leído ' + r.nombre + (r.cortado ? ', pero es muy largo y solo tengo el principio' : '') + '. ¿Qué hago con ello?'); }
 /** «¿Dónde estaba la orden de…?»: lo busca por dentro en sus carpetas y en la memoria. */
 async function dondeEsta(q) {
   el.textContent = 'Miro en tus archivos.'; let r = null, mal = '', m = null;
@@ -487,6 +487,11 @@ async function consultarMemoria(d) {
 const VACIAS = /^(cual|cuales|cuando|cuanto|cuanta|cuantos|cuantas|como|donde|quien|quienes|porque|para|sobre|tiene|tengo|tienen|esta|este|esto|estan|segun|dice|dime|sabes|puedes|puede|quiero|necesito|hazme|haz|hola|jarvis|orion|desde|hasta|entre|todo|todos|toda|todas|algo|unos|unas|cada|dentro|memoria|archivos|carpeta|dias|cosas)$/;
 /** Antes de preguntar a la IA: ¿lo que pide está claramente en un trozo de la memoria que esa IA puede leer? Si no lo está, decide ella si busca. */
 async function adelantarMemoria(orden) {
+  const h = await deMisArchivos(orden); if (h) return h;
+  const w = await CASA.adelanta(orden, soloPC() || S.privado); if (!w) return null;
+  situar('Leyendo'); return w.map(x => { rutas[x.de] = x.ruta || ''; return x; });
+}
+async function deMisArchivos(orden) {
   const pal = [...new Set(sinTildes(orden).split(/[^a-z0-9]+/).filter(p => (p.length > 3 || /^\d+$/.test(p)) && !VACIAS.test(p)))].map(p => p.length > 6 ? p.slice(0, -2) : p.length > 4 ? p.slice(0, -1) : p);
   if (pal.length < 2 || pal.length > 12) return null;
   const pc = soloPC() || S.privado; let r;
@@ -599,8 +604,26 @@ function orden(t, porVoz, sinCampo) {
   if (VOZ.pc && /^(?:(?:estoy|ya estoy|me quedo) (?:libre|fuera de servicio|de descanso|saliente)|no me molestes|salgo de servicio|he terminado el (?:turno|servicio))$/.test(llano)) return turnoDe('libre');
   if (VOZ.pc && /^(?:(?:ya )?estoy de servicio|entro de servicio|(?:ya )?estoy trabajando|vuelvo al (?:trabajo|servicio)|empiezo el (?:turno|servicio)|ya puedes molestarme)$/.test(llano)) return turnoDe('');
   if (llano.split(' ').length <= 8) for (const [re, f] of LOCALES) if (re.test(llano)) return f(re.exec(llano));
+  const inv = VOZ.pc && CASA.INVESTIGA.exec(t); if (inv) return investigar(inv[1], t);
   if (VOZ.pc && ordenPC(t)) return;
   trabajar(t);
+}
+/** Un informe con sus fuentes. Con Claude o ChatGPT busca en toda la web; si no, con la Wikipedia y el BOE. */
+async function investigar(tema, t) {
+  if (trabajando) return; if (S.enc && S.enc.id) return decir('Termina antes el encargo que tienes abierto.');
+  if (!await permiso(t)) return;
+  const mio = ++turno, dentro = soloPC() || S.privado, redes = dentro ? [] : (aj.ia === 'chatgpt' ? ['chatgpt', 'claude'] : ['claude', 'chatgpt']).filter(NUBE.lista);
+  trabajando = true; yo.textContent = t; situar('Investigando'); bloquear(true); nota('tu', t); if (redes.length) el.textContent = 'Me pongo a ello. Tardo unos minutos.';
+  try {
+    if (!redes.length && !conIA()) throw new Error('Para eso necesito una IA. Conéctala en Ajustes.');
+    const r = await CASA.investigar({ tema, redes, dentro, aviso: x => { if (mio === turno) brindis(x, true); }, paso: x => { if (mio === turno) situar(x); },
+      red: (k, s, x) => tapada((a, b) => NUBE.orden({ que: 'pedir', cual: k, sistema: a, texto: b, nivel: 1, red: true }).then(y => y.texto))(s, x), pedir: (s, x) => pedirIA(s, x, false, '', 1) });
+    if (mio !== turno) return;
+    S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: '' }; trabajando = false; aceptar(r.informe); S.cambios = []; S.fuentes = []; S.paso = 3;
+    const tit = (S.res.match(/^#+\s*(.+)$/m) || [0, tema])[1].replace(/[*_]/g, '').slice(0, 90); nota('doc', tit, S.res); sinCallar(pintar); scrollTo(0, 0);
+    let en = ''; try { await MEMORIA.orden({ que: 'guardar', carpeta: 'Investigaciones', titulo: tit, texto: S.res }); en = ' Lo he guardado en la memoria, en «Investigaciones».'; } catch (e) { /* se queda en pantalla */ }
+    decir('Aquí tienes el informe, con ' + CASA.enlaces(S.res).length + ' fuentes para comprobarlo.' + (r.poco ? ' Es con ' + r.con + '; para toda la web hace falta Claude o ChatGPT.' : '') + en);
+  } catch (e) { if (mio !== turno) return; trabajando = false; bloquear(false); decir(e.message); }
 }
 /** Una orden para la IA: puede acabar en pregunta, respuesta o documento ya repasado. */
 async function trabajar(t, delMaterial) {
@@ -630,7 +653,7 @@ async function trabajar(t, delMaterial) {
   const dice = x => { trabajando = false; if (!habla || !habla.vale()) return decir(x); apunta(x); el.textContent = x; situar(); habla.acaba(x); };
   try {
     const r = await AGENTE.correr({
-      titulo: suelto ? '' : S.enc.titulo, material: suelto ? adj : S.enc.texto, doc, charla: previa, orden: t, gustos: aj.gustos, gente, hoy: hoyEs(), fotos: fotos.length, va, aprendido: proponer1, revisores: revisan, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial && !adj, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adj ? null : adelantarMemoria,
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? adj : S.enc.texto, doc, charla: previa, orden: t, gustos: aj.gustos, gente, hoy: hoyEs(), fotos: fotos.length, va, aprendido: proponer1, revisores: revisan, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial && !adj, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adj || !VOZ.pc ? null : adelantarMemoria,
       memoria: ficha && ficha.hay ? { carpetas: todo ? ficha.todas : ficha.carpetas, mas: !todo && ficha.todas.length > ficha.carpetas.length } : null,
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
     }, (sis, txt, nivel, va) => pedirIA(sis.replace(/Orión/g, nombre()), txt, true, fotos.length ? fotos : '', nivel, va), buenas, x => { if (vivo()) situar(x); }, vivo);
@@ -680,6 +703,8 @@ function leerEncargo() {
   if (vista === 'archivos') return verArchivos();
   if (vista === 'guia') { marco('<div data-to></div>', 'La guía', ['Volver', salirApartado]); return GUIA.pintarGuia($('[data-to]'), brindis); }
   if (vista === 'pendientes') { marco('<div data-to></div>', 'Pendientes y calendario', ['Volver', salirApartado]); return GUIA.pintarPendientes($('[data-to]'), brindis, t => { salirApartado(); orden(t); }).catch(e => brindis(e.message, true)); }
+  if (vista === 'boletines') { marco('<div data-to></div>', 'BOE y BOD', ['Volver', salirApartado]); return CASA.pintarBoletines($('[data-to]'), brindis).catch(e => brindis(e.message, true)); }
+  if (vista === 'sinred') { marco('<div data-to></div>', 'Sin internet', ['Volver', salirApartado]); return CASA.pintarSinRed($('[data-to]'), brindis).catch(e => brindis(e.message, true)); }
   if (vista === 'manejar') return verManejar();
   if (vista === 'memoria') return verMemoria();
   if (vista === 'cuenta') return verCuenta();
@@ -707,12 +732,13 @@ function manual() {
 }
 function resultado() {
   const buenas = REVISION.marcas(origen()), clave = conIA(), suelto = !S.enc.id;
-  marco('<section class="bloque"><div class="doc" data-doc></div><div data-com></div>' + (S.fuentes && S.fuentes.length ? '<p class="fuentes">Sale de: ' + S.fuentes.map(esc).join(' · ') + '</p>' : '') + '<details style="margin-top:14px"><summary>Corregir a mano</summary><textarea class="cj alto" id="res" aria-label="Resultado"></textarea></details>' +
+  marco('<section class="bloque"><div class="doc" data-doc></div><div data-web></div><div data-com></div>' + (S.fuentes && S.fuentes.length ? '<p class="fuentes">Sale de: ' + S.fuentes.map(esc).join(' · ') + '</p>' : '') + '<details style="margin-top:14px"><summary>Corregir a mano</summary><textarea class="cj alto" id="res" aria-label="Resultado"></textarea></details>' +
     '<div class="acciones"><button class="b azul" data-dev>' + (S.enc.id ? 'Sacar los QR' : 'Copiar resultado') + '</button>' + (S.enc.id ? '<button class="b sec" data-cop>Copiar texto</button>' : '') + (VOZ.pc ? '<button class="b sec" data-word>Word</button>' + (/^\s*\|.*\|/m.test(S.res) ? '<button class="b sec" data-excel>Excel</button>' : '') : '') + '<button class="b sec" data-pdf>Imprimir o PDF</button></div></section>' +
     (clave ? '<p class="nota">¿Quieres cambiar algo? Dímelo: «más corto», «quita la conclusión»… <button class="volver" style="padding:0" data-rep>Repetir desde cero</button></p>' : ''),
     suelto ? 'Documento' : 'Revisa el resultado', suelto ? ['Cerrar', () => ir(1)] : ['Volver al encargo', () => ir(2)]);
   const repaso = () => {
     $('[data-doc]').innerHTML = doc(S.res, buenas);
+    const web = VOZ.pc ? CASA.enlaces(S.res) : []; $('[data-web]').innerHTML = web.length ? '<p class="et">Fuentes, para abrirlas</p><div class="chips">' + web.map(x => '<button type="button" class="b sec mini" data-u="' + esc(x[1]) + '" title="' + esc(x[1]) + '">' + esc(x[0]) + '</button>').join('') + '</div>' : ''; $('[data-web]').querySelectorAll('[data-u]').forEach(b => { b.onclick = () => CAMPO.orden({ que: 'web', url: b.dataset.u }).catch(e => brindis(e.message, true)); });
     const c = REVISION.comparar(buenas, S.res), li = l => l.map(x => '<code>' + esc(x) + '</code>').join(', ');
     $('[data-com]').innerHTML = (S.cambios.length ? '<div class="alerta buena"><b>Repaso de Orión</b>' + S.cambios.map(esc).join('<br>') + '</div>' : '') +
       (S.avisos.length ? '<div class="alerta"><b>Por comprobar</b>' + S.avisos.map(esc).join('<br>') + '</div>' : '') +
@@ -857,12 +883,15 @@ ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
     await MEMORIA.orden({ que: 'describir', ruta: c.ruta, fuera: !c.fuera });
   }),
   propuesta: (i, si) => { const x = aj.propuestas.splice(i, 1)[0]; if (si) aj.gustos = aj.gustos.concat(x).slice(-20); guardar(localStorage, 'ia_ajustes', aj); ESCENA.propuestas(aj.propuestas); brindis(si ? 'Lo recordaré. Se quita en Ajustes, en «Lo que recuerda».' : 'De acuerdo, lo olvido.'); },
-  cajon: q => ({ avisos: () => ver('torre'), guia: () => ver('guia'), pendientes: () => ver('pendientes'), documento: () => ir(3), encargo: () => { VOZ.abrir(); ver('leer'); abrirCamara(); }, ejemplos: verEjemplos, ajustes, consumo: d => GUIA.pintarConsumo(d) })[q],
+  cajon: q => ({ avisos: () => ver('torre'), guia: () => ver('guia'), pendientes: () => ver('pendientes'), boletines: () => ver('boletines'), sinred: () => ver('sinred'), documento: () => ir(3), encargo: () => { VOZ.abrir(); ver('leer'); abrirCamara(); }, ejemplos: verEjemplos, ajustes, consumo: d => GUIA.pintarConsumo(d) })[q],
   mini: d => { if (d.que === 'aprieta') { if (trabajando) detener(); else if (VOZ.abierto()) { callar(); abrirVentana(); } else aprieta(); } else if (d.que === 'suelta') suelta(); else if (d.que === 'orden' && !trabajando) { manos = false; VOZ.dejar(); orden(String(d.t).slice(0, 2000)); } },
   crear: enMemoria(async n => { const r = await MEMORIA.orden({ que: 'crear', nombre: n, ruta: '' }); MEMORIA.busqueda = null; MEMORIA.carpeta = r.nueva; ver('memoria'); }),
   soltar: enMemoria(async (ruta, l) => { let n = 0; for (const f of l) { brindis('Guardando ' + (n + 1) + ' de ' + l.length + ': ' + f.name); await MEMORIA.subir(ruta, f); n++; } if (n) brindis(n === 1 ? 'Guardado en la memoria.' : 'Guardados ' + n + ' archivos en la memoria.'); }) }); refrescarIA();
 if (VOZ.pc) {
   /* ---------- la torre, las rutinas, la voz, el móvil y la miniatura ---------- */
+  CAMPO.antes(CASA.YA); CASA.ver = v => { if (S.paso === 0) S.paso = pasoPrevio; ver(v); };
+  CASA.resumir = x => { salirApartado(); adjuntar([{ nombre: x.id + '.txt', texto: x.titulo + '\nBOE del ' + x.dicho + '\n\n' + x.texto.slice(0, soloPC() ? 9000 : 90000), cortado: x.texto.length > 90000 }]); orden('Resúmelo: a quién afecta, qué cambia o qué se convoca, plazos y qué hay que hacer.'); };
+  addEventListener('offline', () => { refrescarIA(); situar(); brindis(LOCAL.lista ? 'Sin internet. Sigo con la IA de este PC.' : 'Sin internet. Instala la IA de este PC para poder seguir la próxima vez.', !LOCAL.lista); }); addEventListener('online', () => { refrescarIA(); situar(); brindis('Vuelve a haber internet.'); });
   CAMPO.brindis = brindis; CAMPO.ocupado = () => trabajando || hablando; setTimeout(CAMPO.mirarVersion, 6000); setInterval(CAMPO.mirarVersion, 36e5);
   CAMPO.rutinas = aj.rutinas || {}; CAMPO.guardar = () => { aj.rutinas = CAMPO.rutinas; guardar(localStorage, 'ia_ajustes', aj); };
   CAMPO.abrir = () => { if (S.paso === 0) S.paso = pasoPrevio; ver('torre'); };
@@ -916,9 +945,9 @@ if (VOZ.pc) {
     } catch (e) { return; }
     if (moviles.length && !atendiendo) { atendiendo = true; while (moviles.length) await CAMPO.orden({ que: 'responder', texto: await movil(moviles.shift()).catch(e => e.message) }).catch(() => {}); atendiendo = false; }
     if (trabajando || hablando || VOZ.oyendo() || permisoDe) return;
-    const k = libre() ? cola.findIndex(x => !x.web && !/^(En la carpeta|Ha cambiado|Ya sale)/.test(x.texto || '')) : 0; if (k < 0 || !cola[k]) return;      // estando libre, lo que vigila espera
+    const k = libre() ? cola.findIndex(x => !x.web && !/^(En la carpeta|En el BOE|Ha cambiado|Ya sale|He guardado|No he podido)/.test(x.texto || '')) : 0; if (k < 0 || !cola[k]) return;      // estando libre, lo que vigila espera
     const a = cola.splice(k, 1)[0]; let t;
-    if (a.accion === 'resumen') t = (await CAMPO.orden({ que: 'resumen' }).catch(e => ({ di: e.message }))).di; else t = (a.tarde ? 'Se te ha pasado, era ' + a.tarde + ': ' : a.web || /^(En la carpeta|Ha cambiado|Ya sale)/.test(a.texto) ? '' : 'Recuerda: ') + a.texto.replace(/\.$/, '') + '.';
+    if (a.accion === 'resumen') t = (await CAMPO.orden({ que: 'resumen' }).catch(e => ({ di: e.message }))).di; else t = (a.tarde ? 'Se te ha pasado, era ' + a.tarde + ': ' : a.web || /^(En la carpeta|Ha cambiado|Ya sale|He guardado|No he podido)/.test(a.texto) ? '' : 'Recuerda: ') + a.texto.replace(/\.$/, '') + '.';
     brindis(t); decir(t); CAMPO.orden({ que: 'responder', texto: t }).catch(() => {});
     if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Orión', { body: t });
   };

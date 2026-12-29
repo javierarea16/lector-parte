@@ -394,7 +394,7 @@ def leer_suelto(nombre, flujo, largo):
         try:
             t = "\n".join(x for _, x in trocear(p)).strip()
         except Error as e:
-            raise Error({"no se busca dentro": "Solo sé leer Word, Excel, PDF, correos (.eml), texto e imágenes.", "escaneado, sin texto": "Es un escaneado y no consigo leerlo.", "imagen sin texto": "No veo texto en esa imagen."}.get(str(e), str(e)))
+            raise Error({"no se busca dentro": "Solo sé leer Word, Excel, PowerPoint, PDF, correos de Outlook, texto e imágenes.", "escaneado, sin texto": "Es un escaneado y no consigo leerlo.", "imagen sin texto": "No veo texto en esa imagen."}.get(str(e), str(e)))
         except Exception:
             raise Error("No he podido leer ese archivo. Puede estar dañado o tener contraseña.")
     if not t:
@@ -420,7 +420,7 @@ def trocear(p):
         if sum(len(t.strip()) for _, t in paginas) < 20 * len(paginas):
             raise Error("escaneado, sin texto")
     else:
-        paginas = [("", {".docx": equipo.leer_docx, ".xlsx": lambda r: equipo.leer_xlsx(r, 3_000_000), ".eml": equipo.leer_eml}.get(ext, equipo.leer_txt)(p))]
+        paginas = equipo.leer_pptx(p, True) if ext == ".pptx" else [("", equipo.leer_xlsx(p, 3_000_000) if ext == ".xlsx" else equipo.leer(p))]
     out = []
     for donde, t in paginas:
         t, junto = re.sub(r"[ \t\xa0]+", " ", t.replace("\r", "")), ""

@@ -75,7 +75,7 @@ const YA = [
   [/^(?:limpia el (?:pc|ordenador|disco)|libera (?:espacio|sitio)|haz sitio(?: en el disco)?)$/, async () => { await ya('limpieza'); return 'Te abro la limpieza de Windows, que es la segura. Tú eliges qué quitar.'; }],
   [re('(?:que (?:tengo|hay)|tengo algo|que me toca|mi agenda|agenda|calendario|mira (?:el|mi) calendario|que (?:citas|reuniones) tengo)(?: en (?:el|mi) calendario)?(?: (?:para |de )?(' + DIA + '))?(?: en (?:el|mi) calendario)?'), async m => (await api.orden({ que: 'agenda', frase: m[1] || 'hoy' })).di],
   [re('(?:que tiempo (?:hace|hara|va a hacer|hay)|como (?:esta|estara) el tiempo|el tiempo|va a llover|llueve|llovera|hace frio|que temperatura (?:hace|hay|hara))(?: (?:para |de )?' + DIA + ')?'), async m => (await api.orden({ que: 'tiempo', frase: m[0] })).di],
-  [/^(?:noticias|titulares|las noticias|que noticias hay|dime las noticias|leeme las noticias|ponme las noticias)(?: de hoy)?$/, async () => { const l = (await api.orden({ que: 'noticias' })).titulares; api.lista('Titulares', l.map(x => [x, ''])); return l.slice(0, 3).join('. ') + '.'; }],
+  [/^(?:noticias|titulares|las noticias|que noticias hay|dime las noticias|leeme las noticias|ponme las noticias)(?: de hoy)?$/, async () => { const r = await api.orden({ que: 'noticias' }), l = r.titulares; api.lista('Titulares', l.map(x => [x, ''])); return l.slice(0, 3).join('. ') + '.' + (r.nota ? ' ' + r.nota : ''); }],
   [/^(?:buenos dias|(?:dame |hazme )?(?:el )?resumen (?:de la manana|del dia|de hoy)|ponme al dia)$/, async () => (await api.orden({ que: 'resumen' })).di],
   [/^(?:mis |ver |que |ensename (?:los |mis )?|abre (?:la )?)?(?:avisos|recordatorios|torre)(?: tengo| hay)?$/, () => { api.abrir(); return ''; }],
   [/^(?:que (?:has hecho|hiciste|hicimos)|(?:ensename|abre|cuentame|ver)(?: el| tu)? diario|(?:el )?diario)(?: tu)?(?: (.+))?$/, async m => { const r = await api.orden({ que: 'diario', frase: m[1] || (/diario/.test(m[0]) ? 'todo' : 'hoy') }); if (r.lista.length > 1) api.lista('Lo que he hecho', r.lista); return r.di; }],
@@ -126,13 +126,14 @@ YA.push(
   [re('(?:busca|buscame|pon|ponme) en ' + DONDE + ' (.+)'), async (m, real) => { const q = quitaFin(real, new RegExp('^\\S+ en (?:google maps|\\S+) (.+)$', 'i')) || m[2]; await web(BUSCA[m[1]] + encodeURIComponent(q)); return 'Aquí lo tienes.'; }],
   [re('(?:busca|buscame|pon|ponme) (.+) en ' + DONDE), async (m, real) => { const q = quitaFin(real, /^\S+ (.+) en (?:google maps|\S+)$/i) || m[1]; await web(BUSCA[m[2]] + encodeURIComponent(q)); return 'Aquí lo tienes.'; }]
 );
+api.antes = l => YA.unshift(...l);
 /** Para pulsar y no tener que adivinar qué se le puede pedir. */
 const EJEMPLOS = [['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']],
-  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias']],
+  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias']], ['Boletines y saber', ['¿Qué hay hoy en el BOE?', 'Avísame si en el BOE sale policía militar', 'Busca ayudas de vivienda en el BOE', 'Investiga qué ayudas hay para cambiar las ventanas de casa', '¿Qué funciona sin internet?', 'Haz una copia de seguridad']],
   ['En el PC', ['Abre YouTube', 'Busca recetas de lentejas en internet', 'Pon el volumen al 30', '¿Cómo está el ordenador?', 'Vigila la carpeta Descargas', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
   ['Quién piensa', ['Usa Gemini', 'Alterna entre las tres', 'Trabaja sin internet', 'Aprende mi voz']]];
 api.pintarEjemplos = function (d, mandarla) {
-  d.innerHTML = EJEMPLOS.map(([t, l]) => '<section class="bloque"><p class="et">' + t + '</p><div class="chips">' + l.map(x => '<button type="button" class="b sec" data-ej>' + esc(x) + '</button>').join('') + '</div></section>').join('') + '<p class="nota">Puedes decirlo con tus palabras. Para un correo, cópialo y pégalo abajo. Los Word, PDF, Excel y fotos, con el clip o soltándolos en cualquier sitio. Con Ctrl + Alt + espacio me llamas desde otro programa.</p>';
+  d.innerHTML = EJEMPLOS.map(([t, l]) => '<section class="bloque"><p class="et">' + t + '</p><div class="chips">' + l.map(x => '<button type="button" class="b sec" data-ej>' + esc(x) + '</button>').join('') + '</div></section>').join('') + '<p class="nota">Puedes decirlo con tus palabras. Para un correo, cópialo y pégalo abajo. Los Word, PDF, Excel, PowerPoint, correos y fotos, con el clip o soltándolos en cualquier sitio. Con Ctrl + Alt + espacio me llamas desde otro programa.</p>';
   d.querySelectorAll('[data-ej]').forEach(b => { b.onclick = () => mandarla(b.textContent); });
 };
 const llano = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:«»"]/g, '').replace(/\s+/g, ' ').trim();

@@ -22,9 +22,9 @@ if "--instalar" in sys.argv:
     print(e)
     for k in nube.CUALES:
         assert e[k]["instalado"] and not e[k]["lista"], k
-        for foto in ("", "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="):
+        for foto, red in (("", False), ("/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==", False), ("", True)):
             try:
-                n.pedir(k, "Contesta breve.", "hola, señor", 0, foto)
+                n.pedir(k, "Contesta breve.", "hola, señor", 0, foto, red=red)
                 raise AssertionError("ha contestado sin cuenta")
             except nube.Error as x:
                 print(k, "sin cuenta:", x)

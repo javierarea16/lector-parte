@@ -47,7 +47,7 @@ function medir() {
   pinta();
 }
 /* ---------- la tira de abajo ---------- */
-const TIRA = [['memoria', 'Memoria'], ['pendientes', 'Pendientes'], ['guia', 'Guía'], ['haciendo', 'Actividad'], ['avisos', 'Avisos'], ['consumo', 'Consumo'], ['pc', 'Este PC'], ['ejemplos', 'Qué puedo pedir'], ['ajustes', 'Ajustes']];
+const TIRA = [['memoria', 'Memoria'], ['pendientes', 'Pendientes'], ['guia', 'Guía'], ['boletines', 'BOE y BOD'], ['haciendo', 'Actividad'], ['avisos', 'Avisos'], ['consumo', 'Consumo'], ['pc', 'Este PC'], ['sinred', 'Sin internet'], ['ejemplos', 'Qué puedo pedir'], ['ajustes', 'Ajustes']];
 const DENTRO = ['memoria', 'haciendo', 'consumo', 'pc'];
 function tira() {
   const d = $('#bajo'); d.hidden = false;

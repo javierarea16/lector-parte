@@ -61,6 +61,7 @@ class Conectores:
     def __init__(self, carpeta, av, bajar=avisos.bajar, pedir=_json, mia=None):
         self.mia = mia                                       # la agenda de este PC (agenda.py)
         self.f, self.av, self.bajar, self.pedir = carpeta / "conexiones.dat", av, bajar, pedir
+        self.mas, self.ultimo, self.viejo = None, carpeta / "ultimo.json", {}      # frases de más para el resumen; lo último que se trajo, para cuando no hay internet
         self.cerrojo, self.visto, self.llegan, self.codigo, self.fallo, self.hilo = threading.RLock(), {}, [], "", "", None
         try:
             self.d = json.loads(_dpapi(self.f.read_bytes(), False))
@@ -108,6 +109,7 @@ class Conectores:
         with self.cerrojo:
             self.d[que], self.fallo = v, ""
             self.visto.clear()
+            self._olvida()
             if que == "telegram":
                 self.codigo = "%06d" % secrets.randbelow(10**6)
             self._salva()
@@ -119,6 +121,7 @@ class Conectores:
         with self.cerrojo:
             self.d.pop(que, None)
             self.visto.clear()
+            self._olvida()
             self._salva()
         return self.estado()
 
@@ -140,6 +143,45 @@ class Conectores:
         with self.cerrojo:
             self.visto[clave] = time.monotonic(), v
         return v
+
+    def _ultimo(self, clave, f):
+        """Como _guardado, pero lo último que llegó se queda en el disco. Sin internet se da eso, y self.viejo dice de cuándo es."""
+        try:
+            v = self._guardado(clave, f)
+            self.viejo.pop(clave, None)
+        except Error:
+            try:
+                x = json.loads(self.ultimo.read_text("utf-8"))[clave]
+            except (OSError, ValueError, KeyError):
+                raise
+            self.viejo[clave] = dt.datetime.fromtimestamp(x["cuando"])
+            return x["que"]
+        with self.cerrojo:
+            if self.visto[clave][0] != self.viejo.get("_" + clave):          # recién traído
+                self.viejo["_" + clave] = self.visto[clave][0]
+                try:
+                    d = json.loads(self.ultimo.read_text("utf-8"))
+                except (OSError, ValueError):
+                    d = {}
+                try:
+                    self.ultimo.parent.mkdir(parents=True, exist_ok=True)
+                    self.ultimo.write_text(json.dumps({**d, clave: {"cuando": time.time(), "que": v}}, ensure_ascii=False), "utf-8")
+                except OSError:
+                    pass
+        return v
+
+    def _olvida(self):
+        """Al cambiar de ciudad o de periódico, lo guardado era de lo otro."""
+        self.viejo.clear()
+        self.ultimo.unlink(missing_ok=True)
+
+    def _de_cuando(self, clave):
+        """« Es del lunes a las 8:10, no tengo internet.», o nada si es de ahora."""
+        c = self.viejo.get(clave)
+        if not c:
+            return ""
+        n = (dt.date.today() - c.date()).days
+        return " No hay internet: es lo que miré %s a las %d:%02d." % ("hoy" if n == 0 else "ayer" if n == 1 else "el %d de %s" % (c.day, avisos.MESES[c.month - 1]), c.hour, c.minute)
 
     # ------------------------------------------------------------ calendario
     def _agenda(self, url, desde, hasta):
@@ -209,20 +251,23 @@ class Conectores:
         u = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({"latitude": s["lat"], "longitude": s["lon"], "current": "temperature_2m,weather_code", "timezone": "auto", "forecast_days": 7,
                                                                                 "hourly": "temperature_2m,precipitation_probability,weather_code",
                                                                                 "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"})
-        return s, self._guardado("tiempo", lambda: self._red(u))
+        return s, self._ultimo("tiempo", lambda: self._red(u))
 
     def horas(self, n=9):
         """Las próximas horas, para el dibujo pequeño de la pantalla: [{hora, t, ll, cod}], y si va a llover."""
         s, d = self._tiempo()
-        h, ahora = d["hourly"], d["current"].get("time") or dt.datetime.now().strftime("%Y-%m-%dT%H:%M")
-        i = next((k for k, x in enumerate(h["time"]) if x[:13] >= ahora[:13]), 0)
+        h, ahora = d["hourly"], "" if "tiempo" in self.viejo else d["current"].get("time")
+        ahora = ahora or dt.datetime.now().strftime("%Y-%m-%dT%H:%M")
+        i = next((k for k, x in enumerate(h["time"]) if x[:13] >= ahora[:13]), None)
+        if i is None:
+            raise Error("No hay internet, y la previsión que guardé ya no llega hasta hoy.")
         l = [{"hora": int(h["time"][k][11:13]), "t": round(h["temperature_2m"][k]), "ll": h["precipitation_probability"][k] or 0, "cod": h["weather_code"][k] or 0} for k in range(i, min(i + n, len(h["time"])))]
         # un código de lluvia con poca probabilidad no es noticia; a partir del 40 %, sí
         moja = next((x for x in l if x["ll"] >= 40), None)
         luz = lambda x: "a la una" if x["hora"] % 24 == 1 else "a las %d" % x["hora"]
         nieva = moja and 71 <= moja["cod"] <= 77
         di = ("%s ahora, un %d %%" % ("Nieve" if nieva else "Lluvia", moja["ll"]) if moja is l[0] else "%s %s, un %d %%" % ("Nieve" if nieva else "Lluvia", luz(moja), moja["ll"])) if moja else "Sin lluvia en %d horas" % len(l)
-        return {"sitio": s["nombre"], "ahora": round(d["current"]["temperature_2m"]), "cod": d["current"]["weather_code"], "es": TIEMPO.get(d["current"]["weather_code"], "variable"), "horas": l, "di": di}
+        return {"sitio": s["nombre"], "ahora": l[0]["t"] if "tiempo" in self.viejo else round(d["current"]["temperature_2m"]), "cod": (c := l[0]["cod"] if "tiempo" in self.viejo else d["current"]["weather_code"]), "es": TIEMPO.get(c, "variable"), "horas": l, "di": di + (". Previsto " + self.viejo["tiempo"].strftime("el %d/%m a las %H:%M") if "tiempo" in self.viejo else "")}
 
     def decir_tiempo(self, frase=""):
         s, d = self._tiempo()
@@ -236,13 +281,18 @@ class Conectores:
             i = (avisos.DIAS.index(m[1]) - dt.date.today().weekday()) % 7
             cual = "el " + avisos.DICHOS[avisos.DIAS.index(m[1])]
         q = d["daily"]
+        if "tiempo" in self.viejo and q.get("time"):         # la previsión guardada empieza el día en que se trajo
+            dia = (dt.date.today() + dt.timedelta(days=i)).isoformat()
+            if dia not in q["time"]:
+                raise Error("No hay internet, y la previsión que guardé no llega a ese día.")
+            i = q["time"].index(dia)
         ll = q["precipitation_probability_max"][i]
         return "En %s, %s %s, entre %d y %d grados%s.%s" % (s["nombre"], cual, TIEMPO.get(q["weather_code"][i], "variable"), round(q["temperature_2m_min"][i]), round(q["temperature_2m_max"][i]),
-                                                              ", con un %d %% de probabilidad de lluvia" % ll if ll and ll >= 20 else "", " Ahora hay %d." % round(d["current"]["temperature_2m"]) if i == 0 else "")
+                                                              ", con un %d %% de probabilidad de lluvia" % ll if ll and ll >= 20 else "", self._de_cuando("tiempo") or (" Ahora hay %d." % round(d["current"]["temperature_2m"]) if i == 0 else ""))
 
     # ------------------------------------------------------------ titulares
     def _titulares(self, url):
-        b = self._guardado(("rss", url), lambda: self.bajar(url))
+        b = self._ultimo("rss " + url, lambda: self.bajar(url).decode("latin-1")).encode("latin-1")
         if b"<!ENTITY" in b[:5000]:
             raise Error("Esas noticias no las puedo leer.")
         try:
@@ -257,6 +307,9 @@ class Conectores:
 
     def titulares(self, n=5):
         return self._titulares(self.d.get("noticias") or NOTICIAS)[:n]
+
+    def nota_titulares(self):
+        return self._de_cuando("rss " + (self.d.get("noticias") or NOTICIAS)).strip()
 
     # ------------------------------------------------------------ resumen de la mañana
     def resumen(self):
@@ -284,10 +337,16 @@ class Conectores:
         if r:
             t.append(("Hoy tengo que recordarte: " if len(r) > 1 else "Hoy tengo que recordarte una cosa: ") + "; ".join(x["texto"] + (dt.datetime.fromtimestamp(x["cuando"]).strftime(" a las %H:%M")) for x in r[:8]) + ".")
         try:
-            t.append("Titulares: " + ". ".join(x.rstrip(".") for x in self.titulares(3)) + ".")
+            x = "Titulares: " + ". ".join(x.rstrip(".") for x in self.titulares(3)) + "."
+            if not any(k.startswith("rss ") for k in self.viejo):            # los de otro día no son noticia
+                t.append(x)
         except Error:
             pass
-        return " ".join(t)
+        try:
+            t.append(self.mas() if self.mas else "")
+        except Exception:
+            pass
+        return " ".join(x for x in t if x)
 
     # ------------------------------------------------------------ Notion
     def notion(self, mem):

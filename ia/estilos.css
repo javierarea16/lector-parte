@@ -184,3 +184,6 @@ textarea.corto { min-height: 62px; }
 @media (prefers-reduced-motion: reduce) { #chat, #sube svg { transition: none; } } @media print { #chat, #deshacer { display: none !important; } }
 #campo button::before { content: ""; position: absolute; left: 50%; top: 100%; width: var(--an); height: var(--al); transform: translateX(-50%); } #campo .fg::before { top: auto; bottom: 100%; }
 #campo button { background: none; border-color: transparent; } #campo button:hover, #campo button:focus-visible { background: none; border-color: transparent; } #campo button:hover b, #campo button:focus-visible b { color: #fff; text-shadow: 0 0 12px rgba(var(--c),.9); } #campo button:focus-visible b { text-decoration: underline; text-underline-offset: 4px; }
+/* boletines y «Sin internet» */
+.bole { padding: 12px 0; border-top: 1px solid rgba(255,255,255,.09); } .bole p { margin: 0; overflow-wrap: anywhere; } .bole b { font-weight: 500; } .bole .acciones { margin-top: 8px; }
+.luz { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 9px; background: #5b4a45; } .luz.on { background: #ff8a3d; box-shadow: 0 0 8px rgba(255,120,40,.7); }
