@@ -32,12 +32,17 @@ CLAUDE = [("haiku", "low"), ("sonnet", "medium"), ("opus", "high")]
 CHATGPT = ["low", "medium", "high"]
 PLAZO = [90, 240, 420]
 PLAZO_RED = 900
+GUARDIA = 600                      # segundos que espera un Claude ya arrancado; después se cierra para devolver la memoria
 
 
 class Error(Exception):
     def __init__(self, t, limite=False):
         super().__init__(t)
         self.limite = limite
+
+
+class Mudo(Error):
+    """El programa se ha cerrado sin decir nada."""
 
 
 def entorno():
@@ -47,7 +52,9 @@ def entorno():
 
 class Nube:
     def __init__(self, fichero=None):
-        self.vacia, self.sabe, self.cerrojo, self.gasto, self.fichero = None, {}, threading.Lock(), {}, fichero
+        self.vacia, self.sabe, self.gasto, self.fichero = None, {}, {}, fichero
+        self.cerrojo = threading.BoundedSemaphore(2)      # una misión por detrás no hace esperar a la persona
+        self.listos, self.mano, self.cerrada = {}, threading.Lock(), False
         try:
             self.gasto = json.loads(fichero.read_text("utf-8")) if fichero else {}
         except (OSError, ValueError):
@@ -126,6 +133,7 @@ class Nube:
         return {}
 
     def salir(self, cual):
+        self.parar(False)
         exe = self._exe(cual)
         if exe:
             self._corre([exe, *CUALES[cual]["salir"]], plazo=60)
@@ -201,14 +209,76 @@ class Nube:
             raise Error("%s no ha contestado nada. Pídelo de otra forma." % c["nombre"])
         return r.strip()
 
-    def _claude(self, exe, todo, n, imagen, va=None, red=False):
+    def _args(self, exe, n, red):
         modelo, esfuerzo = CLAUDE[n]
-        args = [exe, "-p", "--tools", "WebSearch,WebFetch" if red else "", *(["--allowedTools", "WebSearch,WebFetch"] if red else []), "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", modelo, "--effort", esfuerzo, "--system-prompt", AVISO_RED if red else AVISO, "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
-        if imagen:
-            args += ["--input-format", "stream-json"]
-            todo = json.dumps({"type": "user", "message": {"role": "user", "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": imagen}}, {"type": "text", "text": todo}]}}) + "\n"
-        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self._sitio(), env=entorno(), creationflags=OCULTO)
+        return [exe, "-p", "--tools", "WebSearch,WebFetch" if red else "", *(["--allowedTools", "WebSearch,WebFetch"] if red else []), "--safe-mode", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--model", modelo, "--effort", esfuerzo, "--system-prompt", AVISO_RED if red else AVISO, "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--input-format", "stream-json"]
+
+    def _abre(self, exe, n, red):
+        return subprocess.Popen(self._args(exe, n, red), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self._sitio(), env=entorno(), creationflags=OCULTO)
+
+    def calentar(self, n=0):
+        """Deja un Claude arrancado y callado, esperando la próxima pregunta. No gasta nada del plan hasta que se le pregunta.
+        Cada uno contesta una sola vez y se cierra: así nunca junta lo de dos temas."""
+        exe, n = self._exe("claude"), min(2, max(0, int(n)))
+        if not exe or not (self.sabe.get("claude") or {}).get("lista"):
+            return
+        with self.mano:
+            v = self.listos.get(n)
+            if self.cerrada or (v and v[0].poll() is None):
+                return
+            try:
+                p = self._abre(exe, n, False)
+            except OSError:
+                return
+            r = threading.Timer(GUARDIA, self._jubila, (n, p))
+            r.daemon = True
+            self.listos[n] = (p, r)
+            r.start()
+            sobra = [self.listos.pop(k) for k in list(self.listos)[:-2]]      # dos como mucho: cada uno ocupa memoria
+        for p, r in sobra:
+            r.cancel()
+            _mata(p)
+
+    def _jubila(self, n, p):
+        with self.mano:
+            if not self.listos.get(n) or self.listos[n][0] is not p:
+                return
+            del self.listos[n]
+        _mata(p)
+        p.wait()
+
+    def _coge(self, n):
+        with self.mano:
+            v = self.listos.pop(n, None)
+        if not v:
+            return None
+        v[1].cancel()
+        return v[0] if v[0].poll() is None else None
+
+    def parar(self, del_todo=True):
+        with self.mano:
+            l, self.listos, self.cerrada = list(self.listos.values()), {}, del_todo
+        for p, r in l:
+            r.cancel()
+            _mata(p)
+
+    def _claude(self, exe, todo, n, imagen, va=None, red=False):
+        p = None if red else self._coge(n)
+        if p:
+            try:
+                return self._habla(p, todo, n, imagen, va, red)
+            except Mudo:
+                pass                                         # el que esperaba se había quedado tonto: se empieza de cero
+            finally:
+                threading.Thread(target=self.calentar, args=(n,), daemon=True).start()
+        try:
+            return self._habla(self._abre(exe, n, red), todo, n, imagen, va, red)
+        finally:
+            if not red:
+                threading.Thread(target=self.calentar, args=(n,), daemon=True).start()
+
+    def _habla(self, p, todo, n, imagen, va, red):
+        todo = json.dumps({"type": "user", "message": {"role": "user", "content": ([{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": imagen}}] if imagen else []) + [{"type": "text", "text": todo}]}}) + "\n"
         tarde, malo, van, raras, visto = [], [], "", [], 0
         reloj = threading.Timer(PLAZO_RED if red else PLAZO[n], lambda: (tarde.append(1), _mata(p)))
         reloj.start()
@@ -245,7 +315,10 @@ class Nube:
             lee.join(5)
             if tarde:
                 raise Error("ha tardado demasiado.", True)
-            raise fallo((malo[0].decode("utf-8", "replace") if malo else "") or "".join(raras))
+            porque = (malo[0].decode("utf-8", "replace") if malo else "") or "".join(raras)
+            if not porque.strip() and not van:
+                raise Mudo("se ha cerrado sin contestar.")
+            raise fallo(porque)
         finally:
             reloj.cancel()
             _mata(p)

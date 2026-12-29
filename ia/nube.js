@@ -35,6 +35,10 @@ api.pintar = async function (donde, aviso, alAcabar) {
   const mira = async () => { pon(true); const antes = JSON.stringify(api.estado); try { await api.orden({ que: 'estado' }); } catch (e) { aviso(e.message, true); } if (!donde.isConnected) return; pon(false); if (JSON.stringify(api.estado) !== antes) alAcabar(); };
   if (api.estado.claude) pon(false); else await mira();
 };
+let templado = 0;
+/** Tener a Claude arrancado antes de que se le pregunte. cuanto() → el nivel que se va a usar, o -1 si no toca. */
+api.cuanto = () => -1;
+api.templa = () => { const n = api.pc && api.lista('claude') ? api.cuanto() : -1; if (n < 0 || Date.now() - templado < 60000) return; templado = Date.now(); api.orden({ que: 'calentar', nivel: n }).catch(() => {}); };
 api.inicio = api.pc ? api.orden({ que: 'estado' }).catch(() => {}) : Promise.resolve();
 return api;
 })();

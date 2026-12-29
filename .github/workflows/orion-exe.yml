@@ -25,6 +25,7 @@ jobs:
         run: |
           python pc/prueba_equipo.py
           python pc/prueba_reglas.py
+          python pc/prueba_siempre.py
           python pc/prueba_arranque.py
           python pc/prueba_memoria.py
           python pc/prueba_avisos.py

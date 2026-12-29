@@ -118,7 +118,7 @@ async function correr(c, pedir, buenas, paso, vivo) {
       .filter(x => { const k = x.en + '|' + x.buscar.toLowerCase() + '|' + (x.carpeta || ''); return !yaVisto.has(k) && yaVisto.add(k); }).slice(0, 4);
     if (!l.length || van < 1) { if (van < 1) break; van = 0; }
     else {
-      van--; paso('Mirando en ' + [...new Set(l.map(x => ({ boe: 'el BOE', calendario: 'tu calendario', memoria: 'la memoria', wikipedia: 'la Wikipedia', tiempo: 'el tiempo', noticias: 'las noticias', unidad: 'la web de la unidad' })[x.en] || x.en))].join(', ').replace(/, ([^,]*)$/, ' y $1'));
+      van--; paso('Mirando en ' + [...new Set(l.map(x => ({ boe: 'el BOE', leyes: 'las leyes de Defensa', calendario: 'tu calendario', memoria: 'la memoria', wikipedia: 'la Wikipedia', tiempo: 'el tiempo', noticias: 'las noticias', unidad: 'la web de la unidad' })[x.en] || x.en))].join(', ').replace(/, ([^,]*)$/, ' y $1'));
       const usado = hallado ? hallado.reduce((a, x) => a + x.texto.length, 0) : 0;
       const hs = await Promise.all(l.map(x => (x.en === 'memoria' ? c.consulta({ buscar: x.buscar, carpeta: String(x.carpeta || ''), entero: x.entero === true, usado }) : c.mira.ve(x)).catch(e => ({ di: e.message }))));
       if (!vivo()) return null;

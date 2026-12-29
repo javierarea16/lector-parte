@@ -50,6 +50,8 @@ async function velocidad() {
 /** Toda pregunta a la IA pasa por aquí. Si el trabajo lleva algo de una carpeta privada (S.privado), solo puede contestar la de este PC. */
 const pedirIA = (...a) => soloPC() || S.privado ? LOCAL.pedir(...a) : aInternet(...a);
 const aInternet = tapada((sis, txt, json, im, nivel, va) => IAS[aj.ia].pedir(aj.ia === 'todas' ? aj.claves : aj.claves[aj.ia], aj.modelo, sis, txt, json, im, false, nivel, va));
+NUBE.cuanto = () => soloPC() || S.privado || !['claude', 'todas'].includes(aj.ia) ? -1 : aj.ia === 'todas' && aj.claves.gemini ? 1 : aj.modelo === 'listo' ? 2 : aj.modelo === 'rapido' ? 0 : 0;
+NUBE.inicio.then(() => setTimeout(NUBE.templa, 4000));
 const sinIA = () => decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : aj.ia === 'gemini' ? 'Para eso necesito conectarme a una IA. Pega aquí la clave.' : 'Para eso necesito conectarme a una IA. Conéctala aquí abajo.', () => {});
 if (!IAS[aj.ia].modelos.some(m => m[0] === aj.modelo)) aj.modelo = IAS[aj.ia].modelos[0][0];
 const VACIO = { paso: 1, enc: null, adj: [], res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false, privado: false, fuentes: [], tema: '' };
@@ -200,7 +202,7 @@ function escucharSiempre(si) {
   const b = document.getElementById('siempre'); aj.siempre = si; guardar(localStorage, 'ia_ajustes', aj);
   b.classList.toggle('on', si); b.setAttribute('aria-pressed', si); manos = false; VOZ.dejar();
   if (!si) { ventana = 0; VOZ.apagar(); }
-  else VOZ.siempre(oirFrase, () => !hablando && !VOZ.oyendo(), () => { if (llamado()) { vozHasta = Date.now() + 900; ESCENA.golpe(); situar(); setTimeout(situar, 950); } }, e => { escucharSiempre(false); brindis(e, true); });
+  else VOZ.siempre(oirFrase, () => !hablando && !VOZ.oyendo(), () => { NUBE.templa(); if (llamado()) { vozHasta = Date.now() + 900; ESCENA.golpe(); situar(); setTimeout(situar, 950); } }, e => { escucharSiempre(false); brindis(e, true); });
   situar();
 }
 if (VOZ.pc) {
@@ -221,7 +223,7 @@ function callar() { VOZ.callar(); hablando = false; situar(); }
 function escuchar() {
   if (!VOZ.puedeOir) return decir('Este navegador no reconoce la voz. Escríbeme, o usa el micrófono del teclado.');
   if (!aj.avisoVoz) { aj.avisoVoz = true; guardar(localStorage, 'ia_ajustes', aj); if (!VOZ.pc) brindis('Tu voz puede pasar por Apple o Google: no digas datos reales.'); }
-  hablando = false;
+  hablando = false; NUBE.templa();
   VOZ.oir(t => { yo.textContent = t; ESCENA.golpe(); }, (t, error) => {
     situar();
     if (error) { manos = false; return decir(error); }
@@ -549,6 +551,7 @@ function sitiosDe(deLejos) {
   const s = {}; if (!VOZ.pc) return null;
   if (navigator.onLine && buscadores().length) s.internet = 'noticias, precios, horarios, normas, personas públicas, productos, cualquier cosa actual o que haya que comprobar';
   s.boe = 'el Boletín Oficial del Estado de los últimos días. En "buscar", palabras clave, o «hoy», «ayer» o un día para ver qué trae';
+  if (VOZ.pc) s.leyes = 'las leyes y normas de Defensa y de la administración militar, enteras: derechos, deberes, vacaciones, permisos, retribuciones, disciplina, destinos. En "buscar", palabras que aparecerían en el artículo';
   if (CASA.wiki || navigator.onLine) s.wikipedia = 'historia, biografías, geografía, ciencia, conceptos';
   if (aj.micalendario !== false) s.calendario = 'las citas y recordatorios de la persona. En "buscar", el día o los días: «mañana», «el viernes», «esta semana»';
   s.tiempo = 'la previsión en su ciudad. En "buscar", el día'; s.noticias = 'los titulares de hoy';
@@ -563,6 +566,11 @@ async function mirarEn(x, sola) {
     return uno('Internet, buscando «' + x.buscar + '»', r.texto + (r.fuentes.length ? '\nPáginas: ' + r.fuentes.slice(0, 6).map(f => f[0]).join('; ') : ''), r.fuentes[0] ? r.fuentes[0][0] : '', { enlaces: r.fuentes.slice(0, 5) });
   }
   if (x.en === 'boe') return { trozos: await CASA.paraIA(x.buscar) };
+  if (x.en === 'leyes') {
+    const r = await MEMORIA.orden({ que: 'consultar', buscar: x.buscar, carpeta: 'Normativa', dentro: false, tope: 14000 }).catch(() => null);
+    if (r && r.trozos.length) return { trozos: r.trozos.map(trozo) };
+    return { di: (await CASA.leyes()) ? 'En las leyes de Defensa guardadas no sale eso con esas palabras.' : 'Las leyes de Defensa se están descargando ahora. Dentro de un rato se podrán consultar.' };
+  }
   if (x.en === 'wikipedia') return { trozos: await CASA.enciclopedia(x.buscar) };
   if (x.en === 'calendario') { const r = await CAMPO.orden({ que: 'agenda', frase: 'qué tengo ' + x.buscar }); return uno('Su calendario, ' + x.buscar, r.fuera || r.di, 'tu calendario'); }
   if (x.en === 'tiempo') return uno('Previsión del tiempo', (await CAMPO.orden({ que: 'tiempo', frase: 'qué tiempo hace ' + x.buscar })).di);
@@ -919,9 +927,12 @@ function ajustes() {
     '<section class="bloque">' + (VOZ.pc ? '<label class="casilla" style="margin-top:0"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Manejar el ordenador sin preguntar antes de cada tarea</span></label>' : '') + '<label class="casilla"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Orión hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
     '</section><section class="bloque"><p class="et" style="margin-top:0">Datos privados</p><label class="casilla" style="margin-top:0"><input type="checkbox" id="tap"' + (aj.tapar === 'solo' ? ' checked' : '') + '><span>Ocultarlos siempre, sin preguntarme</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="mic"' + (aj.micalendario !== false ? ' checked' : '') + '><span>Que la IA de internet pueda mirar mi calendario cuando le haga falta</span></label>' : '') + '<p class="nota">Antes de enviar algo a internet busco nombres, DNI, teléfonos, correos, direcciones, matrículas y cuentas. Los ocultos viajan como una marca y los vuelvo a poner aquí. Algo se me puede escapar: si hay una palabra que no debe salir nunca, di «oculta siempre» y la palabra.</p>' + (aj.ocultar || []).map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-oc="' + i + '">Quitar</button></div>').join('') +
     (VOZ.pc ? '</section><section class="bloque"><p class="et" style="margin-top:0">Mi horario</p><div class="mem-b" style="margin:0"><input class="cj" type="time" id="hde" aria-label="Desde" value="' + ((aj.horario || [])[0] || '') + '"><input class="cj" type="time" id="hha" aria-label="Hasta" value="' + ((aj.horario || [])[1] || '') + '"></div><p class="nota">Fuera de esas horas solo te digo lo urgente. También puedes decirme «estoy libre» o «estoy de servicio». Los recordatorios que pongas tú suenan siempre.</p>' : '') +
+    (VOZ.pc ? '</section><section class="bloque" id="sie" hidden><p class="et" style="margin-top:0">Siempre de guardia</p><label class="casilla" style="margin-top:0"><input type="checkbox" id="arr"><span>Abrir Orión al iniciar sesión en Windows</span></label><label class="casilla"><input type="checkbox" id="des"><span>Que el PC no se duerma mientras esté enchufado y Orión abierto</span></label><p class="nota">Para dejarlo en casa y hablarle desde el móvil por Telegram. La pantalla se apaga como siempre. Deja la tapa abierta: al cerrarla, Windows suele suspenderlo.</p>' : '') +
     '</section><section class="bloque"><p class="et" style="margin-top:0">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section><section class="bloque"><p class="et" style="margin-top:0">Tus modelos</p>' + Object.keys(aj.modelos || {}).map(k => '<div class="lin"><span style="flex:1">' + esc(k.replace(/^./, c => c.toUpperCase())) + '</span><button class="b sec mini" data-omo="' + esc(k) + '">Olvidar</button></div>').join('') + '<p class="nota">Adjunta un documento tuyo, mejor en blanco o con datos cambiados, y di «guárdalo como mi modelo de parte de novedades». Después los escribo igual.</p></section>', 'Ajustes', ['Volver', volver]);
   if (VOZ.pc) $('#dir').onchange = () => { aj.directo = $('#dir').checked; guardar(localStorage, 'ia_ajustes', aj); };
   if (VOZ.pc) $('#muj').onchange = () => { aj.mujer = VOZ.mujer = $('#muj').checked; guardar(localStorage, 'ia_ajustes', aj); };
+  if (VOZ.pc) CAMPO.orden({ que: 'siempre' }).then(x => { const d = $('#sie'); if (!d || !x.puede) return; d.hidden = false; $('#arr').checked = x.arranque || x.acceso; $('#arr').disabled = x.acceso && !x.arranque; $('#des').checked = x.despierto;
+    const pon = (c, k, si) => { c.onchange = () => CAMPO.orden({ que: 'siempre_poner', [k]: c.checked }).then(() => brindis(c.checked ? si : 'Quitado')).catch(e => { c.checked = !c.checked; brindis(e.message, true); }); }; pon($('#arr'), 'arranque', 'Me abriré al iniciar sesión'); pon($('#des'), 'despierto', 'No dejaré que el PC se duerma mientras esté enchufado'); }).catch(() => {});
   if (VOZ.pc) $('#mic').onchange = () => { aj.micalendario = $('#mic').checked; guardar(localStorage, 'ia_ajustes', aj); };
   $('#tap').onchange = () => { aj.tapar = $('#tap').checked ? 'solo' : ''; guardar(localStorage, 'ia_ajustes', aj); };
   const horas = () => { const a = $('#hde').value, b = $('#hha').value; aj.horario = a && b ? [a, b] : null; guardar(localStorage, 'ia_ajustes', aj); pintarTurno(); }; if (VOZ.pc) $('#hde').onchange = $('#hha').onchange = horas;
@@ -1106,7 +1117,7 @@ if (VOZ.pc) {
     brindis(t); decir(t, undefined, r.casa); CAMPO.orden({ que: 'responder', texto: r.fuera || t }).catch(() => {});
     if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Orión', { body: t });
   };
-  MISIONES.arranca();
+  MISIONES.arranca(); caja.addEventListener('input', () => NUBE.templa()); setTimeout(() => { if (navigator.onLine && !aj.leyes) CASA.leyes().then(() => { aj.leyes = 1; guardar(localStorage, 'ia_ajustes', aj); }).catch(() => {}); }, 90000);
   setInterval(torre, 4000); setTimeout(torre, 1500);
   const mirar = () => { if (!document.hidden) equipo({ que: 'salud' }).then(ESCENA.salud).catch(() => {}); };
   mirar(); setTimeout(mirar, 1500); setInterval(mirar, 6000);

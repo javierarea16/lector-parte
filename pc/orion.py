@@ -53,6 +53,7 @@ try:
     import nube
     import reglas
     import salud
+    import siempre
     import sitio
     import tecla
     import voz_pc
@@ -63,7 +64,7 @@ except BaseException:
     arranque.fallo()
     raise
 
-VERSION = "3.7"
+VERSION = "3.8"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -105,11 +106,12 @@ fuera.mas = bole.para_resumen
 fuera.unir_web(web_unica.direccion(BASE))
 enciclopedia = wiki.Wiki(RAIZ / "Datos" / "wiki.json", RAIZ)
 copias = copia.Copia(RAIZ)
+guardia = siempre.Siempre(RAIZ / "Datos" / "siempre.json", sys.executable if getattr(sys, "frozen", False) else "")
 
 
 def soltar():
     """Antes de actualizar: que no quede nada usando los archivos del programa."""
-    for x in (local, significado):
+    for x in (local, significado, nubes):
         try:
             x.parar()
         except Exception:
@@ -350,6 +352,10 @@ def orden_campo(d):
         return fuera.con_web(fuera.resumen(), que)
     if que == "notion":
         return fuera.notion(mem)
+    if que == "siempre":
+        return guardia.estado()
+    if que == "siempre_poner":
+        return guardia.poner(d.get("arranque"), d.get("despierto"))
     if que == "misiones":
         try:
             return {"lista": json.loads((RAIZ / "Datos" / "misiones.json").read_text("utf-8"))}
@@ -430,6 +436,9 @@ def orden_nube(d, va=None):
         return nubes.limites()
     if que == "estado":
         return nubes.estado(bool(d.get("nuevo", True)))
+    if que == "calentar":
+        threading.Thread(target=nubes.calentar, args=(int(d.get("nivel") or 0),), daemon=True).start()
+        return {}
     if cual not in nube.CUALES:
         raise nube.Error("No conozco esa IA.")
     if que == "pedir":
@@ -828,6 +837,7 @@ def main():
         fuera.atender()
         bole.velar()
         copias.velar()
+        guardia.velar()
         if recuperado:
             av.saltan.append({"texto": recuperado, "accion": "", "tarde": "", "web": ""})
         tecla.velar()

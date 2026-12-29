@@ -37,7 +37,12 @@ MISIONES: QUE TRABAJE SOLO
 - Si se cierra, o se gasta el límite gratis, sigue después donde iba. Están en "Misiones", abajo, y guardadas en este PC.
 - No envía, borra, paga ni maneja programas por su cuenta: eso te lo deja preparado. Los datos privados que reconoce van siempre ocultos y los trozos donde pone que es reservado no se usan. Lo delicado, mejor en una carpeta privada: ahí no mira. Puede equivocarse: mira las fuentes antes de decidir algo importante.
 
+SIEMPRE DE GUARDIA
+- En Ajustes, "Siempre de guardia": abrir Orión al iniciar sesión en Windows y que el PC no se duerma mientras esté enchufado. Así lo dejas en casa y le hablas desde el móvil por Telegram. Deja la tapa abierta.
+
 CÓMO PIENSA
+- Con Claude conectado, lo deja arrancado mientras escribes o hablas para contestar antes. No gasta de tu plan hasta que preguntas. Se cierra solo a los diez minutos.
+- Las leyes de Defensa que publica el BOE se descargan solas la primera vez y las consulta cuando hacen falta.
 - Lo sencillo lo contesta deprisa. En lo difícil piensa más, mira en varios sitios a la vez y repasa la respuesta, así que tarda más.
 - Puede mirar tu calendario si le hace falta para contestarte; ese texto va a la IA de internet con los datos privados ocultos. Se quita en Ajustes, Datos privados.
 - "¿Por qué vas lento?" te dice cuánto tarda en oírte y en pensar, y qué lo frena.

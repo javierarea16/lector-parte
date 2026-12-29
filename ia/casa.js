@@ -101,6 +101,8 @@ api.paraIA = async function (q) {
   for (const x of r.lista.slice(0, 10)) { const e = !dia && out.length < 3 ? await di({ que: 'boe_leer', id: x.id }).catch(() => null) : null; out.push({ clave: x.id, titulo: 'BOE del ' + x.dicho + (x.depto ? ', ' + x.depto : ''), de: 'BOE del ' + x.dicho, texto: x.titulo + (e ? '\n' + e.texto.slice(0, 7000) : ''), enlaces: [['BOE del ' + x.dicho + ', ' + x.id, 'https://www.boe.es/diario_boe/txt.php?id=' + x.id]] }); }
   return out;
 };
+/** ¿Están ya las leyes de Defensa en este PC? Si no, las pide al BOE (son públicas). */
+api.leyes = async () => { const n = (await di({ que: 'estado' })).boletines.normas; if (n.hay.length) return true; if (!n.bajando) await di({ que: 'normas' }); return false; };
 api.enciclopedia = async function (q) {
   const r = await di(api.wiki ? { que: 'wiki', texto: q, tope: 9000 } : { que: 'wiki_red', texto: q });
   return r.lista.slice(0, 3).map(x => ({ clave: 'w' + x.titulo, titulo: 'Wikipedia' + (r.fecha ? ' de ' + r.fecha : '') + ' / ' + x.titulo, de: '«' + x.titulo + '», en la Wikipedia', texto: x.texto }));
