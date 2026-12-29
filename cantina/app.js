@@ -72,6 +72,7 @@ async function api(accion, datos, silencioso, antes) {
     respondido = true;
     if (!j.ok) {
       if (j.error === 'SESION') { cerrarSesionLocal(); throw new Error('Tu sesión ha caducado; vuelve a entrar'); }
+      if (UNICA && /desactivada$/.test(j.error)) { localStorage.removeItem(K_COPIA); location.replace(UNICA.inicio); }      // el administrador la ha quitado
       throw new Error(j.error);
     }
     if (antes) antes();

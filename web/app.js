@@ -87,7 +87,7 @@ function carga() {
   if (S.ocupado && !b) { b = document.createElement('div'); b.className = 'cargando'; document.body.appendChild(b); }
   if (!S.ocupado && b) b.remove();
 }
-function fuera() { S.token = ''; S.d = null; S.sello = 0; S.resu = {}; S.sel = ''; S.dep = ''; S.pedido = 0; ['web_token', 'web_puente', 'web_copia', 'web_cantina_copia', 'web_veh_copia', 'cantina_fotos'].forEach(k => localStorage.removeItem(k)); cerrar(); pintar(); }
+function fuera() { S.token = ''; S.d = null; S.sello = 0; S.resu = {}; S.sel = ''; S.dep = ''; S.pedido = 0; S.simB = S.simC = null; S.simT = S.simP = ''; ['web_token', 'web_puente', 'web_copia', 'web_cantina_copia', 'web_veh_copia', 'cantina_fotos'].forEach(k => localStorage.removeItem(k)); cerrar(); pintar(); }
 function brindis(t, mal) {
   document.querySelectorAll('.brindis').forEach(x => x.remove());
   const b = document.createElement('div'); b.className = 'brindis' + (mal ? ' mal' : ''); b.textContent = t; document.body.appendChild(b);
@@ -140,7 +140,7 @@ function paginas() {
   if (S.d.ordenanza) p.push(['ordenanza', 'Ordenanza']);
   if (puede('fichas_ver')) p.push(['personal', 'Personal'], ['dias', 'Días libres'], ['caduca', 'Caducidades']);
   if (puede('serv_ver')) p.push(['recuento', 'Recuento']);
-  p.push(['cantina', 'Cantina']);
+  if (!S.d.sinCantina) p.push(['cantina', 'Cantina']);
   if (puede('veh_ver')) p.push(['vehiculos', 'Vehículos']);
   if (puede('serv_editar') || puede('fichas_editar')) p.push(['qr', 'Pasar datos']);
   if (admin()) p.push(['usuarios', 'Usuarios']);
@@ -231,7 +231,7 @@ async function traerResumenes() {
   if (Date.now() - S.pedido < 120000) return;
   S.pedido = Date.now();
   const quien = S.token;
-  await Promise.all(['cantina'].concat(puede('veh_ver') ? ['vehiculos'] : []).map(async k => {
+  await Promise.all((S.d && S.d.sinCantina ? [] : ['cantina']).concat(puede('veh_ver') ? ['vehiculos'] : []).map(async k => {
     try {
       const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'datos', token: quien, sec: k }) });
       const j = await r.json();
@@ -285,7 +285,7 @@ function vInicio() {
   if (av.length) a += '<div class="bloque"><h2>Avisos</h2>' + av.map(x => '<div class="aviso">' + punto(x[0]) + '<span>' + h(x[1]) + '</span></div>').join('') + '</div>';
   const secc = (k, tit, sub, c, ico) => { const d = '<span class="ic">' + (ico || ICON[k]) + '</span><span><b>' + tit + '</b><small>' + h(sub) + '</small></span>'; return ENLACE[k] ? '<a class="secc" style="--c:' + c + '" href="' + ENLACE[k] + '">' + d + '</a>' : '<button class="secc" style="--c:' + c + '" data-pest="' + k + '">' + d + '</button>'; };
   const v = S.resu.vehiculos;
-  a += '<div class="secciones">' + secc('cantina', 'Cantina', textoCantina(), '#b5c24a', '<img src="../cantina/logo-mini.webp" alt="">') +
+  a += '<div class="secciones">' + (S.d.sinCantina ? '' : secc('cantina', 'Cantina', textoCantina(), '#b5c24a', '<img src="../cantina/logo-mini.webp" alt="">')) +
     (puede('veh_ver') ? secc('vehiculos', 'Vehículos', v ? v.op + ' de ' + v.total + ' operativos' : 'Estado y kilómetros', '#4d8bff') : '');
   if (puede('serv_ver')) a += secc('servicios', 'Servicios', hay ? plural(new Set(deHoy().map(s => s[0])).size, 'persona hoy', 'personas hoy') : 'Sin datos todavía', '#2fd27a');
   if (puede('fichas_ver')) {
@@ -462,8 +462,37 @@ const simClave = () => S.sim + ' ' + simQuien();
 function simBorrador(s) {
   S.simB = S.simB || {}; S.simC = S.simC || {};
   const k = simClave();
-  if (!S.simC[k]) { S.simB[k] = {}; ((S.simP ? s.dias && s.dias[S.simP] : s.mios) || []).forEach(d => { S.simB[k][d] = 1; }); }
+  if (!S.simC[k]) S.simB[k] = Object.assign({}, (S.simP ? s.liga && s.liga[S.simP] : s.mios) || {});
   return S.simB[k];
+}
+/** De qué puede gastar: [[código, días]…], o null si el programa todavía no lo manda. */
+const simSaldo = s => (S.simP ? s.saldos && s.saldos[S.simP] : s.saldo) || null;
+const simVale = (c, f) => { const m = /^(?:AP|PO)(\d\d)$/.exec(c), a = m && 2000 + +m[1], y = +f.slice(0, 4); return !m || y === a || (y === a + 1 && f.slice(5, 7) === '01'); };
+const simCuantos = (b, c) => Object.keys(b).filter(f => b[f] === c).length;
+/** Cada día laborable se descuenta de algo que tenga: se respeta lo elegido y lo demás se reparte por orden. Igual que en el motor. */
+function simLiga(mapa, saldo) {
+  const queda = {}, out = {}, fs = Object.keys(mapa).sort();
+  (saldo || []).forEach(x => { queda[x[0]] = x[1]; });
+  fs.forEach(f => { out[f] = ''; });
+  [1, 0].forEach(eleg => fs.forEach(f => {
+    if (out[f] || finde(f)) return;
+    const c = (eleg ? [mapa[f]] : Object.keys(queda)).find(x => x && queda[x] > 0 && simVale(x, f));
+    if (c) { out[f] = c; queda[c]--; }
+  }));
+  return out;
+}
+function simPon(m) { S.simB[simClave()] = simLiga(m, simSaldo(simActual())); S.simC[simClave()] = 1; }
+/** Días laborables que no salen de nada que tenga. */
+const simSueltos = (m, saldo) => saldo ? Object.keys(m || {}).filter(f => !m[f] && !finde(f)).sort() : [];
+function simDia(d) {
+  const s = simActual(), b = Object.assign({}, simBorrador(s)), c = S.simT || '';
+  if (d in b && c && b[d] !== c && !finde(d)) {
+    if (!simVale(c, d)) return brindis('Los ' + c + ' no valen para ese día', true);
+    const hay = (simSaldo(s).find(x => x[0] === c) || [0, 0])[1], ya = Object.keys(b).filter(f => b[f] === c).sort();
+    if (ya.length >= hay) b[ya.pop()] = '';           // no quedan: se suelta el último que lo tenía
+    b[d] = c;
+  } else if (d in b) delete b[d]; else b[d] = c;
+  simPon(b); pintar();
 }
 const simRango = s => { const r = []; for (let d = s.d1; d <= s.d2; d = suma(d, 1)) r.push(d); return r; };
 /** Cómo queda: por cada día laborable, qué parte de la unidad y de cada departamento se queda. */
@@ -484,7 +513,7 @@ function vSim() {
   const l = S.d.simulacros, jefe = jefeSim();
   if (!simActual()) S.sim = l.length === 1 && S.sim === undefined ? l[0].id : '';
   const s = simActual();
-  if (!s) return (jefe ? '<div class="acciones" style="margin:0 0 16px"><button class="b azul" data-acc="simNueva">Nueva simulación</button></div>' : '') + (l.map(x => { const e = simEstado(x); return '<div class="bloque" data-acc="sim" data-id="' + x.id + '" style="cursor:pointer"><div class="fila"><b class="crece">' + h(x.nombre) + '</b><span class="est ' + e[0] + '">' + e[1] + '</span></div><div class="dim peq">Del ' + corta(x.d1) + ' al ' + corta(x.d2) + (S.d.ficha ? ' · ' + (x.mios ? plural(x.mios.length, 'día mandado', 'días mandados') : 'no has mandado nada') : '') + '</div></div>'; }).join('') || '<div class="vacio">No hay ninguna simulación.' + (jefe ? ' Crea una y cada uno pondrá sus días desde el móvil.' : '') + '</div>');
+  if (!s) return (jefe ? '<div class="acciones" style="margin:0 0 16px"><button class="b azul" data-acc="simNueva">Nueva simulación</button></div>' : '') + (l.map(x => { const e = simEstado(x); return '<div class="bloque" data-acc="sim" data-id="' + x.id + '" style="cursor:pointer"><div class="fila"><b class="crece">' + h(x.nombre) + '</b><span class="est ' + e[0] + '">' + e[1] + '</span></div><div class="dim peq">Del ' + corta(x.d1) + ' al ' + corta(x.d2) + (S.d.ficha ? ' · ' + (x.mios ? plural(Object.keys(x.mios).length, 'día mandado', 'días mandados') : 'no has mandado nada') : '') + '</div></div>'; }).join('') || '<div class="vacio">No hay ninguna simulación.' + (jefe ? ' Crea una y cada uno pondrá sus días desde el móvil.' : '') + '</div>');
   const e = simEstado(s), yo = simQuien(), b = yo ? simBorrador(s) : {}, tocado = S.simC && S.simC[simClave()], puedo = yo && (!s.cerrada || jefe);
   let t = '<div class="bloque"><div class="fila"><b class="crece">' + h(s.nombre) + '</b><span class="est ' + e[0] + '">' + e[1] + '</span></div><div class="dim peq">Del ' + corta(s.d1) + ' al ' + corta(s.d2) + '. Tiene que quedarse al menos el ' + s.min + ' %.</div>' +
     (l.length > 1 || jefe ? '<button class="chip" style="margin-top:10px" data-acc="simLista">Ver todas</button>' : '') + '</div>';
@@ -501,8 +530,10 @@ function vSim() {
 function simMando(s) {
   const faltan = S.d.gente.filter(g => !s.dias[g[0]]), f = (k, v, t, et, c) => '<button class="b ' + c + '" data-acc="simFase" data-k="' + k + '" data-v="' + v + '" data-t="' + t + '">' + et + '</button>';
   const av = Object.keys(s.avisos || {}).filter(id => s.avisos[id][0] !== 'puesto');
+  const mal = S.d.gente.map(g => [g, simSueltos(s.liga[g[0]], s.saldos[g[0]]).length]).filter(x => x[1]);
   return '<div class="bloque"><h2>Oficina<span class="der">' + (S.d.gente.length - faltan.length) + ' de ' + S.d.gente.length + ' han mandado</span></h2>' +
     (faltan.length ? '<p class="peq dim" style="margin-top:0">Faltan: ' + h(faltan.map(g => g[2]).join(', ')) + '</p>' : '') +
+    (mal.length ? '<div class="aviso">' + punto('warn') + '<span>Han puesto más días de los que les quedan:</span></div><div class="elige">' + mal.map(x => '<button class="chip" data-acc="simPer" data-p="' + x[0][0] + '">' + h(x[0][2]) + ' · ' + x[1] + ' sin ligar</button>').join('') + '</div>' : '') +
     av.map(id => '<div class="lin" style="flex-wrap:wrap"><button class="crece" style="all:unset;cursor:pointer;flex:1" data-acc="simPer" data-p="' + id + '">' + h(quien(id)[2]) + '<div class="peq dim">' + h(s.avisos[id][1]) + '</div></button><span class="est ' + (s.avisos[id][0] === 'pide' ? 'CONDICIONAL">TIENE QUE CAMBIAR' : 'OPERATIVO">YA LO HA CAMBIADO') + '</span><button class="chip" data-acc="simQuita" data-p="' + id + '">Quitar</button></div>').join('') +
     '<div class="acciones" style="margin-top:' + (av.length ? 12 : 0) + 'px">' + (s.abierta ? f('abierta', '', 'Ahora cada uno ve solo lo suyo', 'Ocultar a los demás', 'sec') : f('abierta', '1', 'Ya lo ven todos', 'Que todos lo vean', 'azul')) + (s.cerrada ? f('cerrada', '', 'Abierta otra vez', 'Dejar que cambien', 'sec') : f('cerrada', '1', 'Cerrada', 'Cerrar', 'sec')) + '</div>' +
     '<div class="elige" style="margin-top:12px"><button class="chip" data-acc="simEditar">Cambiar fechas o porcentaje</button><button class="chip" data-acc="simBorra">Borrar</button></div></div>';
@@ -515,49 +546,59 @@ function simResultado(s, ev, tocado) {
     (mal.length ? '<details><summary>' + plural(mal.length, 'día que no cuadra', 'días que no cuadran') + '</summary>' + mal.map(d => '<div class="lin"><span class="peq" style="width:88px">' + dl(d) + '</span><span class="crece peq">' + ev.dia[d].g.map(g => h(g[0]) + ' ' + Math.floor(g[1]) + ' %').join(' · ') + '</span></div>').join('') + '</details>' : '') + '</div>';
 }
 function simCalendario(s, b, ev, puedo, tocado) {
-  const n = Object.keys(b).length, q = S.simP ? quien(S.simP)[2] : '';
+  const n = Object.keys(b).length, q = S.simP ? quien(S.simP)[2] : '', sal = simSaldo(s), mal = new Set(simSueltos(b, sal));
+  if (S.simT && !(sal || []).some(x => x[0] === S.simT)) S.simT = '';
   let t = '<div class="bloque" id="simCal"><h2>' + (q ? 'Días de ' + h(q) : 'Tus días') + '<span class="der">' + plural(n, 'día', 'días') + '</span></h2>', mes = '';
   if (puedo) t += '<div class="elige" style="margin:0 0 4px"><button class="chip" data-acc="simTramo">Poner un tramo</button>' + (n ? '<button class="chip" data-acc="simMover">Mover</button><button class="chip" data-acc="simVaciar">Quitar todos</button>' : '') + (q ? '<button class="chip" data-acc="simAvisa">Pedir que lo cambie</button>' : '') + (q && S.d.ficha ? '<button class="chip" data-acc="simPer" data-p="' + S.d.ficha.id + '">Volver a los míos</button>' : '') + '</div>';
+  if (puedo && sal) t += '<p class="dim peq" style="margin:10px 0 0">' + (sal.length ? 'De qué se descuentan. Elige uno y toca los días, o deja que se repartan solos.' : 'No ' + (q ? 'le' : 'te') + ' quedan días de ningún tipo.') + '</p><div class="elige">' + (sal.length ? '<button class="chip' + (S.simT ? '' : ' on') + '" data-acc="simTipo" data-c="">Automático</button>' : '') + sal.map(x => { const k = x[1] - simCuantos(b, x[0]); return '<button class="chip' + (S.simT === x[0] ? ' on' : '') + '" data-acc="simTipo" data-c="' + h(x[0]) + '">' + h(x[0]) + ' · ' + plural(k, 'queda', 'quedan') + '</button>'; }).join('') + '</div>';
+  if (puedo && !sal) t += '<p class="dim peq">El programa todavía no ha mandado cuántos días ' + (q ? 'le' : 'te') + ' quedan, así que no se descuentan de nada.</p>';
   simRango(s).forEach(d => {
     if (d.slice(0, 7) !== mes) { t += (mes ? '</div>' : '') + '<div class="mesn">' + MESES[aFecha(d).getMonth()] + '</div><div class="cal">' + ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => '<small>' + x + '</small>').join(''); mes = d.slice(0, 7); t += '<span></span>'.repeat((aFecha(d).getDay() + 6) % 7); }
-    t += '<button' + (puedo ? ' data-acc="simDia" data-d="' + d + '"' : ' disabled') + ' class="' + (b[d] ? 'on ' : '') + (finde(d) ? 'fd' : '') + '">' + aFecha(d).getDate() + (ev && ev.dia[d] ? '<i style="background:var(--' + ev.dia[d].n + ')"></i>' : '') + '</button>';
+    t += '<button' + (puedo ? ' data-acc="simDia" data-d="' + d + '"' : ' disabled') + ' class="' + (d in b ? 'on ' : '') + (mal.has(d) ? 'sl ' : '') + (finde(d) ? 'fd' : '') + '">' + aFecha(d).getDate() + (b[d] ? '<em>' + h(b[d].slice(0, 5)) + '</em>' : '') + (ev && ev.dia[d] ? '<i style="background:var(--' + ev.dia[d].n + ')"></i>' : '') + '</button>';
   });
+  if (mal.size) t += '</div><div class="aviso" style="margin-top:12px">' + punto('warn') + '<span>' + plural(mal.size, 'día laborable no sale', 'días laborables no salen') + ' de nada que ' + (q ? 'tenga' : 'tengas') + ' (con borde rojo). ' + (q ? '' : 'Puedes mandarlo igualmente; la oficina lo verá.') + '</span></div><div>';
   return t + '</div>' + (s.cerrada && !puedo ? '<p class="peq dim">La oficina ya la ha cerrado.</p>' : '') + (puedo ? '<div class="acciones"><button class="b azul" data-acc="simMandar">' + (q ? 'Guardar' : tocado || !s.mios ? 'Mandar a la oficina' : 'Mandado') + '</button></div>' + (tocado ? '<p class="peq" style="color:var(--warn);margin:8px 0 0">Hay cambios sin mandar.</p>' : '') : '') + '</div>';
 }
 function simTabla(s, ev, dias) {
   const ds = simRango(s), en = {}, jefe = jefeSim(); s.deps.forEach(g => g[1].forEach(id => { en[id] = en[id] || g[0]; }));
-  const fila = g => { const x = new Set(dias[g[0]] || []), no = !(s.clase[g[0]] === 1 || (s.cabos1 && s.clase[g[0]] === 2)); return '<tr><td class="nom' + (no ? ' dim' : '') + '"' + (jefe ? ' data-acc="simPer" data-p="' + g[0] + '" style="cursor:pointer"' : '') + '>' + h(g[2]) + (dias[g[0]] ? '' : ' <span class="dim">?</span>') + (jefe && s.avisos[g[0]] && s.avisos[g[0]][0] === 'pide' ? ' <span style="color:var(--bad)">●</span>' : '') + '</td>' + ds.map(d => '<td class="' + (x.has(d) ? no ? 'va no' : 'va' : finde(d) ? 'fd' : '') + '"></td>').join('') + '</tr>'; };
+  const fila = g => { const x = new Set(dias[g[0]] || []), m = g[0] === simQuien() ? simBorrador(s) : jefe ? s.liga[g[0]] : null, mal = new Set(simSueltos(m, jefe ? s.saldos[g[0]] : s.saldo)), no = !(s.clase[g[0]] === 1 || (s.cabos1 && s.clase[g[0]] === 2)); return '<tr><td class="nom' + (no ? ' dim' : '') + '"' + (jefe ? ' data-acc="simPer" data-p="' + g[0] + '" style="cursor:pointer"' : '') + '>' + h(g[2]) + (dias[g[0]] ? '' : ' <span class="dim">?</span>') + (jefe && s.avisos[g[0]] && s.avisos[g[0]][0] === 'pide' ? ' <span style="color:var(--bad)">●</span>' : '') + '</td>' + ds.map(d => '<td class="' + (x.has(d) ? (no ? 'va no' : 'va') + (mal.has(d) ? ' sl' : '') : finde(d) ? 'fd' : '') + '"></td>').join('') + '</tr>'; };
   const gr = {}; S.d.gente.forEach(g => { (gr[en[g[0]] || 'Sin departamento'] = gr[en[g[0]] || 'Sin departamento'] || []).push(g); });
   return '<h2 class="titulo">Todos</h2><div class="semana sim" data-k="sim' + s.id + '"><table><tr><th class="nom"></th>' + ds.map(d => '<th class="' + (d === S.d.hoy ? 'hoy' : '') + '">' + aFecha(d).getDate() + '<br><small>' + (aFecha(d).getDate() === 1 || d === s.d1 ? MESES[aFecha(d).getMonth()].slice(0, 3) : DIAS[aFecha(d).getDay()][0].toUpperCase()) + '</small></th>').join('') + '</tr><tr><td class="nom"><b>Se queda</b></td>' + ds.map((d, i) => { const k = ev.lab.indexOf(d), g = ev.grupos[0]; return k < 0 || !g ? '<td class="fd"></td>' : '<td class="pcd" style="color:var(--' + ev.dia[d].n + ')">' + Math.floor(g.pct[k]) + '</td>'; }).join('') + '</tr>' +
-    Object.keys(gr).sort((a, b) => (a === 'Sin departamento') - (b === 'Sin departamento') || a.localeCompare(b)).map(k => '<tr class="gr"><td class="nom">' + h(k) + '</td><td colspan="' + ds.length + '"></td></tr>' + gr[k].map(fila).join('')).join('') + '</table></div><p class="dim peq">El color del porcentaje es el del departamento que peor está ese día. En gris, los que no cuentan. Con «?», los que no han mandado nada.' + (jefe ? ' El punto rojo es a quien le has pedido que cambie. Toca un nombre para cambiar sus días o pedírselo.' : '') + '</p>';
+    Object.keys(gr).sort((a, b) => (a === 'Sin departamento') - (b === 'Sin departamento') || a.localeCompare(b)).map(k => '<tr class="gr"><td class="nom">' + h(k) + '</td><td colspan="' + ds.length + '"></td></tr>' + gr[k].map(fila).join('')).join('') + '</table></div><p class="dim peq">El color del porcentaje es el del departamento que peor está ese día. En gris, los que no cuentan. Con «?», los que no han mandado nada.' + (jefe ? ' Con borde rojo, los días que no salen de nada que tenga. El punto rojo es a quien le has pedido que cambie. Toca un nombre para cambiar sus días o pedírselo.' : '') + '</p>';
 }
 function simTramo() {
   const s = simActual(), lim = 'type="date" required min="' + s.d1 + '" max="' + s.d2 + '"';
   const hj = hoja('<h3>Poner un tramo</h3><form><div class="dos"><div>' + campo('d1', 'Desde', '', lim) + '</div><div>' + campo('d2', 'Hasta', '', lim) + '</div></div><div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Poner</button></div></form>');
   alGuardar(hj, async f => {
     const a = f.d1.value, z = f.d2.value; if (z < a) return brindis('La segunda fecha va después de la primera', true);
-    const b = simBorrador(s); for (let d = a; d <= z && d <= s.d2; d = suma(d, 1)) if (d >= s.d1) b[d] = 1;
-    S.simC[simClave()] = 1; cerrar(); pintar();
+    const b = Object.assign({}, simBorrador(s)); for (let d = a; d <= z && d <= s.d2; d = suma(d, 1)) if (d >= s.d1 && !(d in b)) b[d] = S.simT || '';
+    simPon(b); cerrar(); pintar();
   });
 }
 /** Los días seguidos que hay puestos: [primero, último] */
 function simTramos(b) { const t = []; Object.keys(b).sort().forEach(d => { const u = t[t.length - 1]; if (u && suma(u[1], 1) === d) u[1] = d; else t.push([d, d]); }); return t; }
 function simMover() {
-  const s = simActual(), b = simBorrador(s), t = simTramos(b);
+  const s = simActual(), b = Object.assign({}, simBorrador(s)), t = simTramos(b);
   const hj = hoja('<h3>Mover días</h3><form><label class="et">Cuáles</label><select class="campo" name="t">' + t.map((x, i) => '<option value="' + i + '">' + (x[0] === x[1] ? dl(x[0]) : dl(x[0]) + ' al ' + dl(x[1])) + '</option>').join('') + '</select>' + campo('d', 'Que empiecen el', '', 'type="date" required min="' + s.d1 + '" max="' + s.d2 + '"') + '<div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Mover</button></div></form>');
   alGuardar(hj, async f => {
     const x = t[+f.t.value], n = Math.round((aFecha(x[1]) - aFecha(x[0])) / 864e5); if (suma(f.d.value, n) > s.d2) return brindis('No caben: se salen de la simulación', true);
-    for (let i = 0; i <= n; i++) delete b[suma(x[0], i)];
-    for (let i = 0; i <= n; i++) b[suma(f.d.value, i)] = 1;
-    S.simC[simClave()] = 1; cerrar(); pintar();
+    const era = []; for (let i = 0; i <= n; i++) { era.push(b[suma(x[0], i)]); delete b[suma(x[0], i)]; }
+    era.forEach((c, i) => { b[suma(f.d.value, i)] = c; });
+    simPon(b); cerrar(); pintar();
   });
 }
 function simAvisa() {
   const p = S.simP, hj = hoja('<h3>Pedir a ' + h(quien(p)[2]) + ' que lo cambie</h3><form>' + campo('x', 'Motivo (si quieres ponerlo)', '', 'maxlength="200"') + '<p class="dim peq">Le saldrá en rojo al entrar en la web.</p><div class="acciones"><button type="button" class="b sec" data-cerrar>Cancelar</button><button class="b azul">Avisar</button></div></form>');
   alGuardar(hj, async f => { await hacer('simAviso', { id: S.sim, personaId: p, texto: f.x.value }); cerrar(); pintar(); brindis('Avisado'); });
 }
-async function simMandar() {
-  const s = simActual(), k = simClave(), p = { id: s.id, fechas: Object.keys(simBorrador(s)) };
+function simMandar() {
+  const s = simActual(), n = simSueltos(simBorrador(s), simSaldo(s)).length;
+  if (!n) return simManda();
+  const hj = hoja('<h3>Hay ' + plural(n, 'día sin ligar', 'días sin ligar') + '</h3><form><p>' + (S.simP ? 'Son más días de los que le quedan.' : 'Son más días de los que te quedan. Puedes mandarlo igualmente: a la oficina también le saldrá el aviso.') + '</p><div class="acciones"><button type="button" class="b sec" data-cerrar>Volver</button><button class="b azul">' + (S.simP ? 'Guardar igualmente' : 'Mandar igualmente') + '</button></div></form>');
+  alGuardar(hj, async () => { cerrar(); await simManda(); });
+}
+async function simManda() {
+  const s = simActual(), k = simClave(), p = { id: s.id, fechas: simBorrador(s) };
   if (S.simP) p.personaId = S.simP;
   try { await hacer('simDias', p); S.simC[k] = 0; pintar(); brindis(S.simP ? 'Guardado' : 'Mandado a la oficina'); } catch (e) {}
 }
@@ -846,7 +887,8 @@ function vUsuarios() {
   const sin = S.d.gs.t ? us.filter(u => u.activo && !u.personaId).length : 0;
   return '<div class="acciones" style="margin:0 0 12px"><button class="b sec" data-acc="nuevoU">Nuevo usuario</button></div>' + (sin ? '<p class="peq" style="color:var(--warn)">' + sin + ' sin unir a su ficha: no ven sus servicios ni sus días.</p>' : '') +
     '<div class="bloque">' + us.map(u => '<div class="lin" data-usu="' + u.id + '" style="cursor:pointer' + (u.activo ? '' : ';opacity:.5') + '">' + cara(u) + '<div class="crece"><b>' + h(u.nombre) + '</b><div class="dim peq">' + h(u.usuario) + ' · ' + (u.rol === 'admin' ? 'administrador' : h(u.permisos.map(p => CORTO[p]).join(', ') || 'cantina y su ficha')) + (u.activo ? '' : ' · desactivado') + (S.d.gs.t && u.activo && !u.personaId ? ' · <span style="color:var(--warn)">sin ficha</span>' : '') + '</div></div><span class="dim">›</span></div>').join('') +
-    '</div><p class="dim peq">Todos tienen la cantina y ven su propia ficha, sin poder cambiarla.</p>';
+    '</div><p class="dim peq">' + (S.d.sinCantina ? 'Todos ven' : 'Todos tienen la cantina y ven') + ' su propia ficha.</p>' +
+    '<div class="bloque"><h2>Cantina<span class="der">' + (S.d.sinCantina ? 'desactivada' : 'activada') + '</span></h2><p class="dim peq" style="margin-top:0">' + (S.d.sinCantina ? 'Nadie la ve ni puede entrar. Las cuentas y los productos siguen guardados.' : 'La ven todos los usuarios. Al desactivarla desaparece para todos, sin borrar nada.') + '</p><div class="acciones"><button class="b ' + (S.d.sinCantina ? 'azul' : 'sec') + '" data-acc="cantinaSi" data-si="' + (S.d.sinCantina ? 1 : '') + '">' + (S.d.sinCantina ? 'Activar la cantina' : 'Desactivar la cantina') + '</button></div></div>';
 }
 function formUsuario(u) {
   const n = u || { nombre: '', usuario: '', permisos: [], rol: 'usuario', activo: true, personaId: '', cumple: '' };
@@ -893,8 +935,9 @@ const ACC = {
   todos: () => { S.todos = true; pintar(); },
   recargar: () => api('datos').then(() => { S.pedido = 0; traerResumenes(); pintar(); brindis('Actualizado'); }).catch(() => {}),
   vista: d => { S.vista = d.v; pintar(); }, orde: d => { S.orde = d.d; pintar(); }, dep: d => { S.dep = d.d; pintar(); }, mover: d => { S.dia = suma(S.dia, +d.n); pintar(); }, hoy: () => { S.dia = S.d.hoy; pintar(); },
+  cantinaSi: d => { hacer('cantinaSi', { si: !!d.si }).then(() => { S.pedido = 0; pintar(); brindis(d.si ? 'Cantina activada' : 'Cantina desactivada'); }).catch(() => {}); },
   sim: d => { S.sim = d.id; S.simP = ''; S.pest = 'simulador'; pintar(); scrollTo(0, 0); }, simLista: () => { S.sim = ''; pintar(); }, simNueva: () => simFicha(), simEditar: () => simFicha(simActual()),
-  simDia: d => { const b = simBorrador(simActual()); if (b[d.d]) delete b[d.d]; else b[d.d] = 1; S.simC[simClave()] = 1; pintar(); }, simTramo: simTramo, simVaciar: () => { S.simB[simClave()] = {}; S.simC[simClave()] = 1; pintar(); },
+  simDia: d => simDia(d.d), simTipo: d => { S.simT = d.c; pintar(); }, simTramo: simTramo, simVaciar: () => { simPon({}); pintar(); },
   simMandar: simMandar, simMover: simMover, simAvisa: simAvisa, simQuita: d => { hacer('simAviso', { id: S.sim, personaId: d.p, quitar: true }).then(() => { pintar(); brindis('Quitado'); }).catch(() => {}); },
   simVisto: () => { hacer('simVisto', { id: S.sim }).then(pintar).catch(() => {}); }, simFase: d => simHacer('simFase', { [d.k]: d.v === '1' }, d.t), simBorra: simBorra,
   simPer: d => { S.simP = d.p === (S.d.ficha && S.d.ficha.id) ? '' : d.p; pintar(); const c = document.getElementById('simCal'); if (c) c.scrollIntoView({ block: 'start' }); },
