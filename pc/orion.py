@@ -62,7 +62,7 @@ except BaseException:
     arranque.fallo()
     raise
 
-VERSION = "3.5.1"
+VERSION = "3.5.2"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -575,6 +575,8 @@ def ya_abierto(puerto):
         return False
     if "jarvis" in d:                # el programa de antes de cambiar de nombre usa el mismo puerto
         raise RuntimeError("Jarvis, la versión anterior, está abierto. Ciérralo y vuelve a abrir Orión.")
+    if d.get("orion", VERSION) != VERSION:       # si no, se usaría esa sin decir nada y parecería que esta no hace nada
+        raise RuntimeError("Hay otra versión de Orión en marcha, la %s, aunque no se vea.\n\nPulsa Ctrl + Mayús + Esc, elige cada Orion.exe y dale a «Finalizar tarea». Después abre este otra vez." % str(d["orion"])[:12])
     return "orion" in d
 
 
@@ -633,7 +635,7 @@ def se_ve():
     def mira(h, _):
         t = ctypes.create_unicode_buffer(200)
         u.GetWindowTextW(h, t, 200)
-        if t.value.startswith("Orión · Encargos") and u.IsWindowVisible(h):
+        if t.value.startswith("Orión · Encargos") and not re.search("Microsoft|Google", t.value) and u.IsWindowVisible(h):
             r, tapada = w.RECT(), ctypes.c_int(0)
             u.GetWindowRect(h, ctypes.byref(r))
             ctypes.windll.dwmapi.DwmGetWindowAttribute(w.HWND(h), 14, ctypes.byref(tapada), 4)
@@ -644,17 +646,18 @@ def se_ve():
     return bool(hay)
 
 
-def espera_ventana(plazo):
+def espera_ventana(plazo, ajena=False):
     fin = time.monotonic() + plazo
     while time.monotonic() < fin:
-        if pagina_vista.is_set() and se_ve():
+        if (ajena or pagina_vista.is_set()) and se_ve():
             return True
         time.sleep(.5)
     return False
 
 
-def vigilar_ventana(direccion, ventana, plazo=30):
-    """Si la ventana no llega a verse, se prueba de otra forma, y la que va bien se usa desde entonces. Lo último, el navegador de siempre."""
+def vigilar_ventana(direccion, ventana, plazo=30, ajena=False):
+    """Si la ventana no llega a verse, se prueba de otra forma, y la que va bien se usa desde entonces. Lo último, el navegador de siempre.
+    ajena: la página la sirve otro Orión que ya estaba abierto, así que aquí no se sabe si se ha cargado."""
     global de_repuesto
     forma = forma_buena()
     formas = [forma] + [f for f in FORMAS if f != forma and navegador(f.split()[0])]
@@ -669,7 +672,7 @@ def vigilar_ventana(direccion, ventana, plazo=30):
             except (OSError, subprocess.TimeoutExpired):
                 pass
             ventana = abrir_ventana(direccion, f)
-        if espera_ventana(plazo if not i else plazo * .7):
+        if espera_ventana(plazo if not i else plazo * .7, ajena):
             arranque.paso("La ventana se ve.")
             try:
                 (CARPETA / "ventana.txt").write_text(f, encoding="utf-8")
@@ -687,6 +690,8 @@ def vigilar_ventana(direccion, ventana, plazo=30):
         webbrowser.open(direccion)
     except Exception:
         arranque.fallo()
+    if ajena:
+        return
     if pagina_vista.wait(plazo):
         arranque.paso("Se ha cargado en el navegador de siempre.")
         return
@@ -814,6 +819,8 @@ def main():
         if ventana:
             threading.Thread(target=vigilar_ventana, args=("http://127.0.0.1:%d/ia/" % puerto, ventana), daemon=True).start()
         esperar_cierre(ventana)
+    elif ventana:
+        vigilar_ventana("http://127.0.0.1:%d/ia/" % puerto, ventana, ajena=True)
     return 0
 
 

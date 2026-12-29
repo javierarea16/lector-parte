@@ -60,6 +60,42 @@ va = "chrome propia"
 orion.pagina_vista.clear()
 orion.vigilar_ventana("http://x/ia/", V(), .1)
 assert formas == ["chrome propia"] and orion.forma_buena() == "chrome propia"
+orion.pagina_vista.clear()                                     # ya estaba abierto: no sabe si la página carga, solo mira si se ve
+formas.clear()
+abiertas.clear()
+orion.se_ve = lambda: bool(formas)
+orion.vigilar_ventana("http://x/ia/", V(), .1, ajena=True)
+assert len(formas) == 1 and not abiertas
+orion.se_ve = lambda: False
+n = len(dicho)
+orion.vigilar_ventana("http://x/ia/", V(), .1, ajena=True)
+assert abiertas == ["http://x/ia/"] and len(dicho) == n
+# otra versión en marcha: se dice, en vez de usarla sin más
+import http.server  # noqa: E402
+import threading  # noqa: E402
+
+
+class S(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(('{"orion": "%s"}' % S.v).encode())
+
+    def log_message(self, *_):
+        pass
+
+
+s = http.server.HTTPServer(("127.0.0.1", 0), S)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+S.v = orion.VERSION
+assert orion.ya_abierto(s.server_port)
+S.v = "3.0"
+try:
+    orion.ya_abierto(s.server_port)
+    raise AssertionError("no avisa")
+except RuntimeError as e:
+    assert "la 3.0" in str(e) and "Finalizar tarea" in str(e)
+s.shutdown()
 t = (Path(d) / "arranque.txt").read_text(encoding="utf-8")
-assert "Tampoco" in t and t.count("La ventana se ve.") == 3, t
+assert "Tampoco" in t and t.count("La ventana se ve.") == 4, t
 print("arranque: bien")
