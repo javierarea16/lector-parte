@@ -62,6 +62,17 @@ class Wiki:
                 pass
         return max(l, key=lambda x: x.stat().st_size, default=None)
 
+    def _viene(self):
+        """¿La está bajando otro programa a uno de esos sitios? Así no se descarga dos veces."""
+        import time
+        for s in self._sitios():
+            try:
+                if any(time.time() - x.stat().st_mtime < 3600 for p in ("wikipedia_es*.zim.par*", "*/wikipedia_es*.zim.par*", "*/*/wikipedia_es*.zim.par*") for x in s.glob(p)):
+                    return True
+            except OSError:
+                pass
+        return False
+
     def _zim(self):
         d = self.donde()
         if not d:
@@ -89,7 +100,7 @@ class Wiki:
 
     def estado(self):
         d = self.donde()
-        return {"lista": bool(d) and not self.bajando, "ruta": str(d or ""), "gb": round(d.stat().st_size / 1e9, 1) if d else 0, "fecha": self.fecha() if d else "", "bajando": self.bajando, "van": self.van, "total": self.total, "fallo": self.fallo,
+        return {"lista": bool(d) and not self.bajando, "ruta": str(d or ""), "gb": round(d.stat().st_size / 1e9, 1) if d else 0, "fecha": self.fecha() if d else "", "bajando": self.bajando, "viene": not self.bajando and self._viene(), "van": self.van, "total": self.total, "fallo": self.fallo,
                 "cuales": [{"cual": k, "es": v[1], "gb": v[2]} for k, v in CUALES.items()]}
 
     # ------------------------------------------------------------ buscar

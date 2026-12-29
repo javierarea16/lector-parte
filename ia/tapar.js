@@ -29,7 +29,7 @@ api.nuevo = () => { mapa = {}; claves = {}; no = new Set(); };
 /** Lo que se sabe de antemano: los contactos y lo que la persona ha pedido ocultar siempre. */
 api.conoce = (contactos, ocultar) => {
   siempre = (ocultar || []).filter(x => limpio(x).length > 1);
-  gente = [...new Set(contactos.map(c => c.nombre).filter(n => limpio(n).length > 2))].sort((a, b) => b.length - a.length);
+  if (contactos) gente = [...new Set(contactos.map(c => c.nombre).filter(n => limpio(n).length > 2))].sort((a, b) => b.length - a.length);
 };
 const persona = t => {                                 // «Figueroa» y «Ana Figueroa» son la misma marca
   const n = limpio(t);

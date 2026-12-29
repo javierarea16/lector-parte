@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     except wiki.Error:
         pass
     (tmp / "e" / "Orion-sin-internet" / "zim").mkdir(parents=True)
+    (tmp / "e" / "Orion-sin-internet" / "zim" / "wikipedia_es_all_nopic_2026-10.zim.parte").write_bytes(b"x")
+    assert w.estado()["viene"] and not w.estado()["lista"]
     f = tmp / "e" / "Orion-sin-internet" / "zim" / "wikipedia_es_top_nopic_2026-10.zim"
     with Creator(str(f)).config_indexing(True, "spa") as c:
         c.set_mainpath("Moncayo")

@@ -10,6 +10,7 @@ const fecha = d => { const x = new Date(d + 'T12:00'), h = new Date(); h.setHour
 api.fecha = fecha;
 /** Se cargan al abrir y cada vez que cambian: el filtro de datos privados necesita los nombres. */
 api.cargar = async function () {
+  TAPAR.conoce(null, api.ocultar ? api.ocultar() : []);            // lo que se oculta siempre vale desde ya, sin esperar a que cargue la guía
   if (!pc) return;
   try { [api.contactos, api.abiertos] = [(await di({ que: 'contactos' })).contactos, (await di({ que: 'asuntos' })).asuntos]; } catch (e) { return; }
   TAPAR.conoce(api.contactos, api.ocultar ? api.ocultar() : []); const n = $('#t-pend'); if (n) { n.textContent = api.abiertos.length || ''; n.hidden = !api.abiertos.length; }
