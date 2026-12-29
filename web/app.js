@@ -57,11 +57,11 @@ const ICON = {
 async function api(accion, datos, callado) {
   S.ocupado++; carga();
   try {
-    let j;
+    let j, llega = false;
     try {
       const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ accion: accion, token: S.token, sec: 'web' }, datos || {})) });
-      j = await r.json();
-    } catch (e) { throw new Error('Sin conexión con el servidor'); }
+      llega = true; j = await r.json();
+    } catch (e) { throw new Error(llega ? 'La hoja de Google da un error. Avisa al administrador.' : 'Sin conexión con el servidor'); }
     if (!j.ok) {
       if (j.error === 'SESION') { fuera(); throw new Error('La sesión ha caducado; vuelve a entrar'); }
       throw new Error(j.error);
@@ -166,7 +166,7 @@ async function entrada() {
   const caja = document.getElementById('form');
   if (!API) { caja.textContent = 'Falta conectar la web con su hoja de Google.'; return; }
   let hay;
-  try { hay = (await api('hola', {}, true)).hayUsuarios; } catch (e) { caja.textContent = 'No se puede conectar. Revisa la conexión.'; return; }
+  try { hay = (await api('hola', {}, true)).hayUsuarios; } catch (e) { caja.textContent = e.message + (/Google/.test(e.message) ? '' : '. Revisa la conexión.'); return; }
   if (!hay) { caja.textContent = 'Todavía no hay usuarios. En la hoja de Google: menú Web › Traer datos de las webs antiguas.'; return; }
   caja.className = '';
   caja.innerHTML = '<form>' + campo('usuario', 'Usuario', '', 'autocomplete="username" autocapitalize="none" required') + campo('clave', 'Contraseña', '', 'type="password" autocomplete="current-password" required') +
@@ -263,9 +263,9 @@ function vInicio() {
   let a = '', b = '';
   if (S.d.yo.debeCambiar) a += '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>Tienes una contraseña provisional. Cámbiala en «Mi cuenta».</span></div></div>';
   if (f) a += heroe(f);
-  if (f && S.d.ordenanza && !puede('serv_ver')) {
+  if (S.d.ordenanza) {
     const o = S.d.ordenanza[S.d.ordenanza.length - 1];
-    a += '<button class="secc sola" style="--c:' + COLOR.ordenanza + '" data-pest="ordenanza"><span class="ic">' + ICON.ordenanza + '</span><span><b>Lista de ordenanza</b><small>' + (o.fecha === S.d.hoy ? 'Hoy' : 'Mañana') + ' estás de Estado Mayor: ' + plural(o.lista.length, 'persona', 'personas') + ' en la primera formación</small></span></button>';
+    a += '<button class="secc sola" style="--c:' + COLOR.ordenanza + '" data-pest="ordenanza"><span class="ic">' + ICON.ordenanza + '</span><span><b>Lista de ordenanza</b><small>' + (o.fecha === S.d.hoy ? 'Hoy' : 'Mañana') + (f && f.servicios.some(s => s[0] === o.fecha && norma(s[1]) === 'ESTADO MAYOR') ? ' estás de Estado Mayor' : '') + ': ' + plural(o.lista.length, 'persona', 'personas') + ' en la primera formación</small></span></button>';
   }
   const av = f ? avisosDe(f) : [];
   if (distinta()) av.unshift(['warn', AVISO_CA]);
@@ -292,9 +292,37 @@ function vInicio() {
       return '<div class="serv"><div class="dia' + (finde(t.d1) ? ' finde' : '') + '"><small>' + DIAS[d.getDay()].slice(0, 3) + '</small><b>' + d.getDate() + '</b><small>' + MESES[d.getMonth()].slice(0, 3) + '</small></div><div class="crece"><span class="cod" style="' + pinta(t.c) + '">' + h(t.c) + '</span>' +
         (t.d2 !== t.d1 ? '<div class="dim peq" style="margin-top:3px">hasta el ' + h(largo(t.d2).toLowerCase()) + '</div>' : '') + '</div><span class="dim peq">' + (n <= 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días') + '</span></div>';
     }).join('') + (!S.todos && ts.length > 7 ? '<div class="acciones"><button class="b sec" data-acc="todos">Ver todos</button></div>' : '') : '<div class="vacio">No tienes servicios puestos.</div>') + '</div>' +
-      bloqueDias(f) + bloqueCaduca(f) + '<div class="bloque"><h2>Mi ficha</h2>' + datosFicha(f) + '</div><p class="dim peq">Datos de Gestión de servicios del ' + fmtHora(S.d.gs.t) + '. Si algo está mal, avisa al administrador.</p>';
+      bloqueDias(f) + bloqueCaduca(f) + '<div class="bloque"><h2>Mi ficha</h2>' + datosFicha(f) + (S.d.misDatos ? '<div class="acciones"><button class="b azul" data-acc="misDatos">Cambiar mis datos</button></div>' + (f.cambiado || Object.values(S.d.misDatos).some(Boolean) ? '<p class="peq dim" style="margin-bottom:0">Tienes cambios guardados que la oficina todavía no ha pasado al programa.</p>' : '') : '') + '</div><p class="dim peq">Datos de Gestión de servicios del ' + fmtHora(S.d.gs.t) + '.</p>';
   }
   return '<div class="ini"><div>' + a + '</div><div>' + b + '</div></div>';
+}
+/** Cada uno cambia lo suyo. Los días libres no están aquí: los lleva la oficina. */
+const MIS = [['telefono', 'Teléfono', 'type="tel" maxlength="20"'], ['telefono2', 'Teléfono 2', 'type="tel" maxlength="20"'], ['direccion', 'Dirección de casa', 'maxlength="100"'], ['origen', 'Lugar de origen', 'maxlength="60"'],
+  ['nacimiento', 'Fecha de nacimiento', 'type="date"'], ['ingreso', 'Ingreso en la Policía Militar', 'type="date"'], ['ingreso_ejercito', 'Ingreso en el Ejército', 'type="date"'],
+  ['estudios', 'Nivel de estudios', ['Sin estudios', 'Educación Primaria', 'ESO / Graduado Escolar', 'Bachillerato', 'FP Básica', 'FP Grado Medio (Técnico)', 'FP Grado Superior (Técnico Superior)', 'Grado universitario', 'Máster', 'Doctorado', 'Otro']],
+  ['seguro', 'Seguro médico', ['ISFAS', 'Seguridad Social', 'Adeslas', 'Asisa', 'Sanitas', 'DKV', 'Mapfre', 'Muface', 'Otro']], ['sangre', 'Grupo sanguíneo', ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Desconocido']]];
+const nombreDato = k => k.startsWith('carne:') ? 'Carné ' + k.slice(6) : (MIS.find(m => m[0] === k) || [0, k])[1];
+function misDatos() {
+  const f = S.d.ficha, d = S.d.misDatos, mias = (f.deps || '').split('|');
+  const op = (l, v) => '<option value="">Sin cambiar</option>' + l.map(x => '<option' + (x === v ? ' selected' : '') + '>' + h(x) + '</option>').join('');
+  const tiene = {}; f.caduca.filter(c => c[0].startsWith('Carné ')).forEach(c => { tiene[c[0].slice(6)] = c[1]; });
+  Object.keys(d).forEach(k => { if (k.startsWith('carne:') && d[k]) tiene[k.slice(6)] = d[k]; });
+  const resto = ['B', 'A2', 'A1', 'A', 'C1', 'C', 'C+E', 'D'].filter(x => !tiene[x]);
+  const hj = hoja('<h3>Cambiar mis datos</h3><form><p class="dim peq">Los días libres no se cambian aquí: los lleva la oficina.</p>' +
+    campo('rango', 'Empleo', f.rango, 'maxlength="20"') + campo('nombre', 'Nombre completo', f.nombre, 'required maxlength="80"') + campo('alias', 'Nombre corto', f.alias, 'maxlength="40"') +
+    '<label class="et">Departamentos</label><div class="casillas">' + (S.d.deps || []).map(x => '<label><input type="checkbox" name="deps" value="' + h(x) + '"' + (mias.includes(x) ? ' checked' : '') + '>' + h(x) + '</label>').join('') + '</div>' +
+    '<div class="bloque" style="margin:18px 0 0"><h2>Datos personales</h2><p class="dim peq" style="margin:0">Por seguridad la web no enseña lo que ya tiene el programa. Rellena solo lo que quieras cambiar; lo que dejes vacío se queda como está. Lo que escribas va cifrado y se borra de la web cuando la oficina lo pasa.</p>' +
+    MIS.map(m => Array.isArray(m[2]) ? '<label class="et">' + m[1] + '</label><select class="campo" name="' + m[0] + '">' + op(m[2], d[m[0]]) + '</select>' : campo(m[0], m[1], d[m[0]] || '', m[2])).join('') + '</div>' +
+    '<div class="bloque" style="margin:14px 0 0"><h2>Carnés: hasta cuándo valen</h2>' + Object.keys(tiene).map(t => campo('carne:' + t, 'Carné ' + t, tiene[t], 'type="date" data-era="' + h(tiene[t]) + '"')).join('') +
+    (resto.length ? '<label class="et">Añadir otro</label><div class="fila"><select class="campo" name="otro" style="flex:0 0 40%"><option value="">Carné…</option>' + resto.map(x => '<option>' + x + '</option>').join('') + '</select><input class="campo" type="date" name="otroF"></div>' : '') + '</div>' + BOTONES + '</form>');
+  alGuardar(hj, async x => {
+    const datos = {};
+    MIS.forEach(m => { const v = x[m[0]].value.trim(); if (v && v !== d[m[0]]) datos[m[0]] = v; });
+    x.querySelectorAll('[data-era]').forEach(c => { if (c.value && c.value !== c.dataset.era) datos[c.name] = c.value; });
+    if (x.otro && x.otro.value) { if (!x.otroF.value) { brindis('Pon hasta cuándo vale el carné ' + x.otro.value, true); return; } datos['carne:' + x.otro.value] = x.otroF.value; }
+    await hacer('misDatos', { datos: datos, ficha: { rango: x.rango.value, nombre: x.nombre.value, alias: x.alias.value, deps: [...x.querySelectorAll('[name=deps]:checked')].map(c => c.value) } });
+    cerrar(); pintar(); brindis('Guardado. Falta que la oficina lo pase al programa');
+  });
 }
 function datosFicha(f) {
   return '<div class="datos"><div class="dato"><small>Empleo</small><b>' + (h(f.rango) || '—') + '</b></div><div class="dato"><small>Nombre corto</small><b>' + (h(f.alias) || '—') + '</b></div></div>' +
@@ -551,14 +579,14 @@ async function verCambios() {
   const ET = { rango: 'empleo', nombre: 'nombre', alias: 'nombre corto', deps: 'departamentos' };
   const v = x => (x || 'nada').split('|').join(', ');
   hoja('<h3>Cambios sin pasar</h3>' + d.C.map(c => '<div class="lin"><div class="crece"><b>' + h(n(c[0])) + '</b><div class="dim peq">' + h(largo(c[1])) + '</div></div><span class="peq">' + h(v(c[4])) + ' → <b>' + h(v(c[3])) + '</b></span></div>').join('') +
-    d.P.map(p => Object.keys(p[1]).map(k => '<div class="lin"><div class="crece"><b>' + h(n(p[0])) + '</b><div class="dim peq">' + ET[k] + '</div></div><span class="peq">' + h(v(p[1][k][0])) + ' → <b>' + h(v(p[1][k][1])) + '</b></span></div>').join('')).join('') +
+    d.P.map(p => Object.keys(p[1]).map(k => '<div class="lin"><div class="crece"><b>' + h(n(p[0])) + '</b><div class="dim peq">' + h(ET[k] || nombreDato(k.slice(3))) + '</div></div><span class="peq">' + (ET[k] ? h(v(p[1][k][0])) + ' → ' : '') + '<b>' + h(v(p[1][k][1])) + '</b></span></div>').join('')).join('') +
     '<div class="acciones"><button class="b sec" data-cerrar>Cerrar</button></div>');
 }
 
 /* ---------------- usuarios ---------------- */
 const PERM = [['serv_ver', 'Ver los servicios de todos'], ['serv_editar', 'Cambiar servicios y pasar datos'], ['fichas_ver', 'Ver las fichas de todos'], ['fichas_editar', 'Cambiar fichas'],
-  ['veh_ver', 'Ver vehículos'], ['veh_editar', 'Cambiar vehículos'], ['cantina_admin', 'Administrar la cantina (cobrar, productos, compras)']];
-const CORTO = { serv_ver: 've servicios', serv_editar: 'servicios', fichas_ver: 've fichas', fichas_editar: 'fichas', veh_ver: 've vehículos', veh_editar: 'vehículos', cantina_admin: 'cantina' };
+  ['veh_ver', 'Ver vehículos'], ['veh_editar', 'Cambiar vehículos'], ['orden_ver', 'Ver siempre la lista de ordenanza (la oficina y los mandos ya la ven)'], ['cantina_admin', 'Administrar la cantina (cobrar, productos, compras)']];
+const CORTO = { orden_ver: 've ordenanza', serv_ver: 've servicios', serv_editar: 'servicios', fichas_ver: 've fichas', fichas_editar: 'fichas', veh_ver: 've vehículos', veh_editar: 'vehículos', cantina_admin: 'cantina' };
 function vUsuarios() {
   const us = S.d.usuarios.slice().sort((a, b) => b.activo - a.activo || a.nombre.localeCompare(b.nombre, 'es'));
   const sin = S.d.gs.t ? us.filter(u => u.activo && !u.personaId).length : 0;
@@ -611,7 +639,7 @@ const ACC = {
   todos: () => { S.todos = true; pintar(); },
   recargar: () => api('datos').then(() => { S.pedido = 0; traerResumenes(); pintar(); brindis('Actualizado'); }).catch(() => {}),
   vista: d => { S.vista = d.v; pintar(); }, orde: d => { S.orde = d.d; pintar(); }, dep: d => { S.dep = d.d; pintar(); }, mover: d => { S.dia = suma(S.dia, +d.n); pintar(); }, hoy: () => { S.dia = S.d.hoy; pintar(); },
-  leer: leer, sacar: sacar, verCambios: verCambios, nuevoU: () => formUsuario(), clave: clave, verClave: verClave, sacarU: sacarU,
+  misDatos: misDatos, leer: leer, sacar: sacar, verCambios: verCambios, nuevoU: () => formUsuario(), clave: clave, verClave: verClave, sacarU: sacarU,
   puente: () => { const p = guardadoEM(); if (p) puente(p); }, borrarPuente: () => { localStorage.removeItem('web_puente'); pintar(); },
   salir: () => { api('salir', {}, true).catch(() => {}).then(fuera); }
 };
