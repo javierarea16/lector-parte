@@ -5,6 +5,8 @@ carpeta del programa ni sirven en otro PC. El calendario se lee aquí y no se ma
 import base64
 import ctypes
 import datetime as dt
+import email.utils
+import html
 import json
 import os
 import re
@@ -24,6 +26,11 @@ TIEMPO = {0: "despejado", 1: "casi despejado", 2: "con algunas nubes", 3: "nubla
           57: "con llovizna helada", 61: "con lluvia débil", 63: "con lluvia", 65: "con lluvia fuerte", 66: "con lluvia helada", 67: "con lluvia helada", 71: "con nieve débil", 73: "con nieve", 75: "con mucha nieve", 77: "con nieve",
           80: "con chubascos", 81: "con chubascos", 82: "con chubascos fuertes", 85: "con chubascos de nieve", 86: "con chubascos de nieve", 95: "con tormenta", 96: "con tormenta y granizo", 99: "con tormenta y granizo"}
 NOTICIAS = "https://e00-elmundo.uecdn.es/rss/portada.xml"
+OFICIALES = {                                    # canales que publican ellos mismos: nombre, dirección
+    "defensa": ("el Ministerio de Defensa", "https://www.defensa.gob.es/comun/rssChannel/rssNotasPrensa.xml"),
+    "ejercito": ("el Ejército de Tierra", "https://ejercito.defensa.gob.es/rss/canalrss.xml"),
+    "isfas": ("el ISFAS", "https://www.defensa.gob.es/isfas/_config_/rssnoticias.xml"),
+}
 GUARDA = 600                                                 # segundos que vale lo ya bajado
 NOTION = {"Notion-Version": "2026-03-11"}
 
@@ -291,7 +298,7 @@ class Conectores:
                                                               ", con un %d %% de probabilidad de lluvia" % ll if ll and ll >= 20 else "", self._de_cuando("tiempo") or (" Ahora hay %d." % round(d["current"]["temperature_2m"]) if i == 0 else ""))
 
     # ------------------------------------------------------------ titulares
-    def _titulares(self, url):
+    def _titulares(self, url, dias=False):
         b = self._ultimo("rss " + url, lambda: self.bajar(url).decode("latin-1")).encode("latin-1")
         if b"<!ENTITY" in b[:5000]:
             raise Error("Esas noticias no las puedo leer.")
@@ -299,11 +306,43 @@ class Conectores:
             r = ET.fromstring(b)
         except ET.ParseError:
             raise Error("Eso no es una lista de noticias RSS.") from None
+        if dias:
+            return self._con_dia(r)
         l = [re.sub(r"<[^>]+>|\s+", " ", (x.findtext("title") or x.findtext("{http://www.w3.org/2005/Atom}title") or "")).strip() for x in r.iter() if x.tag.rsplit("}", 1)[-1] in ("item", "entry")]
         l = [x[:200] for x in l if x]
         if not l:
             raise Error("No encuentro titulares ahí.")
         return l
+
+    @staticmethod
+    def _con_dia(r):
+        """Avisos de un organismo: publica de tarde en tarde, así que cada uno va con su día, el más nuevo primero."""
+        l = []
+        for x in r.iter():
+            if x.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
+                continue
+            c = {}
+            for y in x:
+                c.setdefault(y.tag.rsplit("}", 1)[-1], (y.text or y.get("href") or "").strip())
+            f = c.get("pubDate") or c.get("published") or c.get("date") or c.get("updated") or ""
+            try:
+                d = (dt.datetime.fromisoformat(f.replace("Z", "+00:00")) if re.match(r"\d{4}-", f) else email.utils.parsedate_to_datetime(f)).date()
+            except (ValueError, TypeError, IndexError):
+                d = None
+            t = re.sub(r"<[^>]+>|\s+", " ", html.unescape(c.get("title", ""))).strip()[:200]
+            u = c.get("link", "")
+            if t:
+                l.append({"titulo": t, "dia": d.isoformat() if d else "", "dicho": "%d de %s" % (d.day, avisos.MESES[d.month - 1]) if d else "", "url": u if u.startswith("https://") else ""})
+        if not l:
+            raise Error("No encuentro noticias ahí.")
+        return sorted(l, key=lambda x: x["dia"], reverse=True)
+
+    def oficiales(self, cual, n=6):
+        if cual not in OFICIALES:
+            raise Error("De ese organismo no tengo noticias.")
+        q, u = OFICIALES[cual]
+        l = self._titulares(u, True)[:n]
+        return {"de": q, "lista": l, "nota": self._de_cuando("rss " + u).strip()}
 
     def titulares(self, n=5):
         return self._titulares(self.d.get("noticias") or NOTICIAS)[:n]

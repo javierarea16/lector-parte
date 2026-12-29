@@ -325,6 +325,8 @@ def orden_campo(d):
         return mia.iniciativa(solo_urge=d.get("urge") is True)
     if que == "noticias":
         return {"titulares": fuera.titulares(6), "nota": fuera.nota_titulares()}
+    if que == "oficiales":
+        return fuera.oficiales(t("cual"))
     if que == "resumen":
         return {"di": fuera.resumen()}
     if que == "notion":

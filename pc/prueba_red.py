@@ -4,6 +4,7 @@ from pathlib import Path
 
 import avisos
 import boletines
+import conectores
 import memoria
 import wiki
 
@@ -29,5 +30,21 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     for v in wiki.CUALES.values():
         print("Wikipedia:", w._ultima(v[0]))
     print([x["titulo"] for x in w.en_red("altura del Moncayo")])
+    c = conectores.Conectores(tmp / "c", avisos.Avisos(tmp / "a2.json"))
+    for k in conectores.OFICIALES:
+        try:
+            print(k, c.oficiales(k)["lista"][:2])
+        except Exception as e:
+            print(k, "FALLA", repr(e))
+    import re, time, urllib.request
+    for u, p in (("https://www.boe.es/buscar/act.php?id=BOE-A-1983-31306", r"Artículo (?:30[1-5]|trescientos (?:uno|cinco))"), ("https://www.boe.es/buscar/act.php?id=BOE-A-1999-19159", r"Artículo [47]\."), ("https://www.boe.es/eli/es/rd/1999/09/17/1465/con", r"Artículo [47]\.")):
+        try:
+            t = re.sub(r"<[^>]+>|\s+", " ", urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read().decode("utf-8", "replace"))
+            t = re.sub(r" +", " ", t)
+            for m in list(re.finditer(p, t))[-6:]:
+                print("NORMA", t[m.start():m.start() + 1100])
+        except Exception as e:
+            print(u, repr(e))
+        time.sleep(3)
     b.cerrar()
     mem.cerrar()

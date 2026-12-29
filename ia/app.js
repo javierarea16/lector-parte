@@ -27,6 +27,7 @@ if (aj.serie !== 4) { if (aj.ia === PRIMERA) aj.modelo = IAS[PRIMERA].modelos[0]
 const hay = k => IAS[k].puede ? IAS[k].puede(aj.claves) : !!aj.claves[k];
 const conIA = () => LOCAL.lista || (aj.ia !== 'local' && hay(aj.ia)), sinRed = () => VOZ.pc && !navigator.onLine && LOCAL.lista, soloPC = () => aj.ia === 'local' || !hay(aj.ia) || sinRed();
 const quien = () => ({ gemini: 'la IA de Google', claude: 'Claude', chatgpt: 'ChatGPT', todas: 'las IA de internet' })[aj.ia] || 'la IA de este PC';
+MODELOS.mios = () => aj.modelos || {};
 /** Lo que sale a internet va sin los datos privados que se reconocen; al volver, cada marca vuelve a ser su dato. Quien lo usa no se entera. */
 const tapada = f => async (sis, txt, json, im, nivel, va) => {
   txt = TAPAR.limpiar(txt); sis = sis.replace(/(Cosas que la persona te ha pedido recordar:\n)((?:- .*\n?)+)/, (m, a, b) => a + TAPAR.limpiar(b));
@@ -599,6 +600,12 @@ function orden(t, porVoz, sinCampo) {
     aj.gustos = aj.gustos.concat(g[1].replace(/\.$/, '')).slice(-20); guardar(localStorage, 'ia_ajustes', aj);
     return decir('Apuntado. Lo tendré en cuenta siempre.');
   }
+  const mo = MODELOS.guardar(t);
+  if (mo) {
+    const x = (materialAdj() || S.res || '').slice(0, 9000); if (!x.trim()) return decir('Adjúntame primero el documento y dime otra vez que lo guarde como modelo.');
+    aj.modelos = Object.assign({}, aj.modelos, { [mo]: x }); const l = Object.keys(aj.modelos); if (l.length > 15) delete aj.modelos[l[0]]; guardar(localStorage, 'ia_ajustes', aj); S.adj.forEach(a => { a.leido = true; }); pintarAdj();
+    return decir('Guardado como tu modelo de ' + mo + '. Cuando me pidas uno, lo haré igual.');
+  }
   const oc = VOZ.pc && t.match(/^oculta siempre (?:el |la |los |las |a )?(.+?)[.\s]*$/i);
   if (oc) { aj.ocultar = [...new Set((aj.ocultar || []).concat(oc[1]))].slice(-60); guardar(localStorage, 'ia_ajustes', aj); GUIA.cargar(); return decir('Hecho. «' + oc[1] + '» no saldrá nunca a internet.'); }
   if (VOZ.pc && /^(?:(?:estoy|ya estoy|me quedo) (?:libre|fuera de servicio|de descanso|saliente)|no me molestes|salgo de servicio|he terminado el (?:turno|servicio))$/.test(llano)) return turnoDe('libre');
@@ -630,7 +637,7 @@ async function trabajar(t, delMaterial) {
   if (trabajando) return;
   if (!conIA()) { ajustes(); return sinIA(); }
   const suelto = !S.enc || !S.enc.id, nuevos = S.adj.some(a => !a.leido), adj = suelto ? materialAdj() : '', enVista = S.paso === 3;
-  const antes = turno; if (!await permiso([t, adj, suelto ? '' : S.enc.texto, S.charla.map(x => x.t).join('\n')].join('\n'))) return; if (antes !== turno && trabajando) return;
+  const antes = turno; if (!await permiso([t, adj, MODELOS.texto(t), suelto ? '' : S.enc.texto, S.charla.map(x => x.t).join('\n')].join('\n'))) return; if (antes !== turno && trabajando) return;
   const mio = ++turno, vivo = () => mio === turno, fotos = suelto ? S.adj.filter(a => a.img).map(a => ({ tipo: a.tipo, datos: a.img })) : [];
   trabajando = true; yo.textContent = t; situar('Pensando'); bloquear(true); S.adj.forEach(a => { a.leido = true; }); pintarAdj();
   let ficha = null, gente = ''; if (VOZ.pc && !delMaterial) [ficha, gente] = await Promise.all([MEMORIA.orden({ que: 'ficha' }).catch(() => null), GUIA.paraIA(t + '\n' + adj)]);
@@ -653,7 +660,7 @@ async function trabajar(t, delMaterial) {
   const dice = x => { trabajando = false; if (!habla || !habla.vale()) return decir(x); apunta(x); el.textContent = x; situar(); habla.acaba(x); };
   try {
     const r = await AGENTE.correr({
-      titulo: suelto ? '' : S.enc.titulo, material: suelto ? adj : S.enc.texto, doc, charla: previa, orden: t, gustos: aj.gustos, gente, hoy: hoyEs(), fotos: fotos.length, va, aprendido: proponer1, revisores: revisan, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial && !adj, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adj || !VOZ.pc ? null : adelantarMemoria,
+      titulo: suelto ? '' : S.enc.titulo, material: suelto ? adj : S.enc.texto, doc, charla: previa, orden: t, gustos: aj.gustos, gente, hoy: hoyEs(), fotos: fotos.length, va, modelo: MODELOS.para(t), ejemplo: MODELOS.texto(t), aprendido: proponer1, revisores: revisan, yaPregunto: S.pregunto, equipo: VOZ.pc && !delMaterial && !adj, redacta: !todo || !!(LOCAL.estado && LOCAL.estado.vram >= 3.5), consulta: consultarMemoria, adelanta: adj || !VOZ.pc ? null : adelantarMemoria,
       memoria: ficha && ficha.hay ? { carpetas: todo ? ficha.todas : ficha.carpetas, mas: !todo && ficha.todas.length > ficha.carpetas.length } : null,
       pide: suelto ? '' : [(TIPOS[S.enc.tipo] || TIPOS.LIBRE)[1], S.enc.pide].filter(Boolean).join('\n')
     }, (sis, txt, nivel, va) => pedirIA(sis.replace(/Orión/g, nombre()), txt, true, fotos.length ? fotos : '', nivel, va), buenas, x => { if (vivo()) situar(x); }, vivo);
@@ -800,13 +807,14 @@ function ajustes() {
     '<section class="bloque">' + (VOZ.pc ? '<label class="casilla" style="margin-top:0"><input type="checkbox" id="dir"' + (aj.directo ? ' checked' : '') + '><span>Manejar el ordenador sin preguntar antes de cada tarea</span></label>' : '') + '<label class="casilla"><input type="checkbox" id="hab"' + (aj.habla ? ' checked' : '') + '><span>Que Orión hable en voz alta</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="muj"' + (aj.mujer ? ' checked' : '') + '><span>Con voz de mujer</span></label>' : '') + (VOZ.sinVoz() ? '<p class="nota">Este equipo no tiene ninguna voz en español. En Windows se añade en Configuración, Hora e idioma, Voz.</p>' : '') +
     '</section><section class="bloque"><p class="et" style="margin-top:0">Datos privados</p><label class="casilla" style="margin-top:0"><input type="checkbox" id="tap"' + (aj.tapar === 'solo' ? ' checked' : '') + '><span>Ocultarlos siempre, sin preguntarme</span></label><p class="nota">Antes de enviar algo a internet busco nombres, DNI, teléfonos, correos, direcciones, matrículas y cuentas. Los ocultos viajan como una marca y los vuelvo a poner aquí. Algo se me puede escapar: si hay una palabra que no debe salir nunca, di «oculta siempre» y la palabra.</p>' + (aj.ocultar || []).map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-oc="' + i + '">Quitar</button></div>').join('') +
     (VOZ.pc ? '</section><section class="bloque"><p class="et" style="margin-top:0">Mi horario</p><div class="mem-b" style="margin:0"><input class="cj" type="time" id="hde" aria-label="Desde" value="' + ((aj.horario || [])[0] || '') + '"><input class="cj" type="time" id="hha" aria-label="Hasta" value="' + ((aj.horario || [])[1] || '') + '"></div><p class="nota">Fuera de esas horas solo te digo lo urgente. También puedes decirme «estoy libre» o «estoy de servicio». Los recordatorios que pongas tú suenan siempre.</p>' : '') +
-    '</section><section class="bloque"><p class="et" style="margin-top:0">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section>', 'Ajustes', ['Volver', volver]);
+    '</section><section class="bloque"><p class="et" style="margin-top:0">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section><section class="bloque"><p class="et" style="margin-top:0">Tus modelos</p>' + Object.keys(aj.modelos || {}).map(k => '<div class="lin"><span style="flex:1">' + esc(k.replace(/^./, c => c.toUpperCase())) + '</span><button class="b sec mini" data-omo="' + esc(k) + '">Olvidar</button></div>').join('') + '<p class="nota">Adjunta un documento tuyo, mejor en blanco o con datos cambiados, y di «guárdalo como mi modelo de parte de novedades». Después los escribo igual.</p></section>', 'Ajustes', ['Volver', volver]);
   if (VOZ.pc) $('#dir').onchange = () => { aj.directo = $('#dir').checked; guardar(localStorage, 'ia_ajustes', aj); };
   if (VOZ.pc) $('#muj').onchange = () => { aj.mujer = VOZ.mujer = $('#muj').checked; guardar(localStorage, 'ia_ajustes', aj); };
   $('#tap').onchange = () => { aj.tapar = $('#tap').checked ? 'solo' : ''; guardar(localStorage, 'ia_ajustes', aj); };
   const horas = () => { const a = $('#hde').value, b = $('#hha').value; aj.horario = a && b ? [a, b] : null; guardar(localStorage, 'ia_ajustes', aj); pintarTurno(); }; if (VOZ.pc) $('#hde').onchange = $('#hha').onchange = horas;
   raiz.querySelectorAll('[data-oc]').forEach(b => b.onclick = () => { aj.ocultar.splice(+b.dataset.oc, 1); guardar(localStorage, 'ia_ajustes', aj); GUIA.cargar(); S.paso = paso; ajustes(); });
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
+  raiz.querySelectorAll('[data-omo]').forEach(b => b.onclick = () => { delete aj.modelos[b.dataset.omo]; guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
   if (VOZ.pc) { const d = document.createElement('div'); $('.cuerpo').insertBefore(d, $('[data-atras]')); ajustesEquipo(d);
     const otra = () => { if (S.paso === 0 && IAS[aj.ia].cuenta) { S.paso = paso; ajustes(); } };
@@ -854,7 +862,7 @@ async function movil(t) {
   if (y) return (await y) || 'Hecho.';
   if (!conIA()) return 'No tengo ninguna IA conectada. Conéctala en el PC.';
   const f = await MEMORIA.orden({ que: 'ficha' }).catch(() => null), previa = charlaMovil.slice(-8);
-  const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, hoy: hoyEs(), gente: await GUIA.paraIA(t), yaPregunto: false, equipo: false, redacta: true,
+  const r = await AGENTE.correr({ titulo: '', material: '', doc: '', pide: '', charla: previa, orden: t, gustos: aj.gustos, modelo: MODELOS.para(t), ejemplo: MODELOS.texto(t), hoy: hoyEs(), gente: await GUIA.paraIA(t), yaPregunto: false, equipo: false, redacta: true,
     memoria: f && f.carpetas.length ? { carpetas: f.carpetas, mas: false } : null,
     consulta: async d => { const x = await MEMORIA.orden({ que: 'consultar', buscar: d.buscar, carpeta: d.carpeta, entero: d.entero, dentro: false, tope: soloPC() ? 5000 : 20000 }); return x.trozos.length ? { trozos: x.trozos.map(trozo), cortado: x.cortado } : { di: 'En lo que puedo leer desde aquí no encuentro nada sobre eso.' }; } },
   (s, x, n) => (soloPC() ? LOCAL.pedir : aInternet)(s.replace(/Orión/g, nombre()), x, true, '', n), REVISION.marcas(t), () => {}, () => true);

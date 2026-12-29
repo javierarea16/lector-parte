@@ -105,6 +105,13 @@ BOE Y BOD
 - El BOD lo descargas tú. Orión lo recoge de Descargas, lo guarda en la carpeta privada "BOD", busca tus palabras y dice la página. No sale de este PC.
 - "Leyes y normas de Defensa" descarga los códigos que publica el BOE. No son la versión oficial de cada ley, sino recopilaciones: mira su fecha.
 
+DOCUMENTOS OFICIALES
+Conoce el orden de un oficio, un informe, una nota interior, una solicitud y un acta, según las leyes generales de la Administración. Es orientativo: Defensa no publica un formato propio que se pueda comprobar.
+Lo que manda es tu modelo. Adjunta uno tuyo, mejor en blanco o con datos cambiados, y di "guárdalo como mi modelo de parte de novedades". Después pide "hazme el parte de novedades" y lo escribe igual. Se quitan en Ajustes, "Tus modelos". Si usas una IA de internet, el modelo le llega con los datos privados ocultos.
+
+NOTICIAS OFICIALES
+"noticias de Defensa", "noticias del Ejército" y "noticias del ISFAS": lo último que publican ellos, con su fecha.
+
 INVESTIGAR
 "investiga qué ayudas hay para cambiar las ventanas" escribe un informe con sus fuentes y lo guarda en "Investigaciones". Con Claude o ChatGPT conectados busca en toda la web y tarda unos minutos; gasta de tu plan. Sin ellos usa la Wikipedia y el BOE. Abre las fuentes antes de fiarte.
 

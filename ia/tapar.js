@@ -50,6 +50,13 @@ function cambia(x, re, tipo, vale) {
   const l = [...x].map(c => c.length > 1 ? '  ' : llano(c).slice(0, 1) || c).join('');   // mismo largo que el original, también con emojis
   let out = '', i = 0; for (const m of l.matchAll(re)) { const o = x.slice(m.index, m.index + m[0].length); if (vale && !vale(o)) continue; out += x.slice(i, m.index) + marca(tipo, o); i = m.index + m[0].length; } return out + x.slice(i);
 }
+/** «Salida de Ana Figueroa»: el nombre no siempre es la primera palabra con mayúscula → dónde empieza, o -1. */
+const LLEVA = /^(?:hospital|clinica|calle|avenida|avda|plaza|paseo|colegio|instituto|universidad|parque|centro|cuartel|acuartelamiento|base|fundacion|premio|teatro|estadio)$/;
+function nombreEn(m, a) {
+  if (PILA.has(limpio(a))) return 0; if (LLEVA.test(limpio(a))) return -1;
+  for (const w of m.matchAll(/ (?:(?:de |del |de la |de los )?)(\S+)(?= \S)/g)) if (PILA.has(limpio(w[1]))) return w.index + w[0].length - w[1].length;
+  return -1;
+}
 const libre = d => !no.has(limpio(d));
 /** Texto → texto con marcas. Se puede repetir sobre un texto ya limpio. */
 api.limpiar = function (t) {
@@ -60,7 +67,7 @@ api.limpiar = function (t) {
   for (const [tipo, re] of REGLAS) t = entre(t, x => x.replace(re, m => libre(m) && m.trim() ? marca(tipo, m) + (m.match(/\s+$/) || [''])[0] : m));
   for (const g of gente) if (libre(g)) t = entre(t, x => cambia(x, suelta(g), 'PERSONA', o => / /.test(o.trim()) || o[0] !== o[0].toLowerCase()));
   t = entre(t, x => x.replace(TRATO, (m, n) => libre(n) && !CORRIENTE.has(limpio(n.split(' ')[0])) ? m.slice(0, m.length - n.length) + marca('PERSONA', n) : m));
-  t = entre(t, x => x.replace(PROPIO, (m, a) => PILA.has(limpio(a)) && !SITIOS.test(llano(m)) && libre(m) ? marca('PERSONA', m) : m));
+  t = entre(t, x => x.replace(PROPIO, (m, a) => { const i = nombreEn(m, a), n = m.slice(i); return i >= 0 && !SITIOS.test(llano(n)) && libre(n) ? m.slice(0, i) + marca('PERSONA', n) : m; }));
   // un nombre descubierto en una frase se quita también en las demás, aunque vaya solo
   for (const k of Object.keys(claves)) if (k.startsWith('PERSONA=')) for (const w of [k.slice(8), ...k.slice(8).split(' ').filter(w => w.length > 2 && !CORRIENTE.has(w))]) if (libre(w)) t = entre(t, x => cambia(x, suelta(w), 'PERSONA', o => o[0] !== o[0].toLowerCase()));
   for (const m of Object.keys(mapa)) if (mapa[m] === '[[' + m + ']]') delete mapa[m];

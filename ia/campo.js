@@ -75,6 +75,10 @@ const YA = [
   [/^(?:limpia el (?:pc|ordenador|disco)|libera (?:espacio|sitio)|haz sitio(?: en el disco)?)$/, async () => { await ya('limpieza'); return 'Te abro la limpieza de Windows, que es la segura. Tú eliges qué quitar.'; }],
   [re('(?:que (?:tengo|hay)|tengo algo|que me toca|mi agenda|agenda|calendario|mira (?:el|mi) calendario|que (?:citas|reuniones) tengo)(?: en (?:el|mi) calendario)?(?: (?:para |de )?(' + DIA + '))?(?: en (?:el|mi) calendario)?'), async m => (await api.orden({ que: 'agenda', frase: m[1] || 'hoy' })).di],
   [re('(?:que tiempo (?:hace|hara|va a hacer|hay)|como (?:esta|estara) el tiempo|el tiempo|va a llover|llueve|llovera|hace frio|que temperatura (?:hace|hay|hara))(?: (?:para |de )?' + DIA + ')?'), async m => (await api.orden({ que: 'tiempo', frase: m[0] })).di],
+  [/^(?:(?:que |dime |leeme |ponme |ensename |hay )?(?:las |los )?(?:noticias|titulares|novedades|notas de prensa)(?: hay)?(?: nuevas)?|que (?:hay|cuenta|dice)(?: de nuevo)?) (?:del?|en|sobre)?(?: ?el| ?la)? ?(?:ministerio de )?(defensa|ejercito(?: de tierra)?|isfas)(?: hoy)?$/, async m => {
+    const r = await api.orden({ que: 'oficiales', cual: m[1].split(' ')[0] }), l = r.lista; api.lista('Noticias de ' + r.de.replace(/^el /, ''), l.map(x => [x.titulo, x.dicho]));
+    return 'Lo último que publica ' + r.de + (l[0].dicho ? ' es del ' + l[0].dicho : '') + ': ' + l[0].titulo.replace(/\.$/, '') + '.' + (r.nota ? ' ' + r.nota : '');
+  }],
   [/^(?:noticias|titulares|las noticias|que noticias hay|dime las noticias|leeme las noticias|ponme las noticias)(?: de hoy)?$/, async () => { const r = await api.orden({ que: 'noticias' }), l = r.titulares; api.lista('Titulares', l.map(x => [x, ''])); return l.slice(0, 3).join('. ') + '.' + (r.nota ? ' ' + r.nota : ''); }],
   [/^(?:buenos dias|(?:dame |hazme )?(?:el )?resumen (?:de la manana|del dia|de hoy)|ponme al dia)$/, async () => (await api.orden({ que: 'resumen' })).di],
   [/^(?:mis |ver |que |ensename (?:los |mis )?|abre (?:la )?)?(?:avisos|recordatorios|torre)(?: tengo| hay)?$/, () => { api.abrir(); return ''; }],
@@ -128,8 +132,8 @@ YA.push(
 );
 api.antes = l => YA.unshift(...l);
 /** Para pulsar y no tener que adivinar qué se le puede pedir. */
-const EJEMPLOS = [['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']],
-  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias']], ['Boletines y saber', ['¿Qué hay hoy en el BOE?', 'Avísame si en el BOE sale policía militar', 'Busca ayudas de vivienda en el BOE', 'Investiga qué ayudas hay para cambiar las ventanas de casa', '¿Qué funciona sin internet?', 'Haz una copia de seguridad']],
+const EJEMPLOS = [['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Redacta un oficio para pedir material de pintura', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']],
+  ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias', 'Noticias de Defensa']], ['Boletines y saber', ['¿Qué hay hoy en el BOE?', 'Avísame si en el BOE sale policía militar', 'Busca ayudas de vivienda en el BOE', 'Investiga qué ayudas hay para cambiar las ventanas de casa', '¿Qué funciona sin internet?', 'Haz una copia de seguridad']],
   ['En el PC', ['Abre YouTube', 'Busca recetas de lentejas en internet', 'Pon el volumen al 30', '¿Cómo está el ordenador?', 'Vigila la carpeta Descargas', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
   ['Quién piensa', ['Usa Gemini', 'Alterna entre las tres', 'Trabaja sin internet', 'Aprende mi voz']]];
 api.pintarEjemplos = function (d, mandarla) {

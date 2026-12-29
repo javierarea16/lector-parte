@@ -20,7 +20,15 @@ RSS = "<rss><channel><title>Diario</title><item><title>Uno &amp; medio</title></
 mandado, CLAVE = [], "123456:" + "a" * 35
 
 
+ATOM = ('<?xml version="1.0" encoding="ISO-8859-1"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Vieja</title><updated>2026-10-26T07:21:00Z</updated></entry>'
+        '<entry><title>Nueva unidad en Aragón</title><link href="https://x.es/1"/><published>2026-12-22T11:24:00Z</published></entry></feed>').encode("latin-1")
+
+
 def bajar(u, *a):
+    if "ejercito" in u or "isfas" in u:
+        return ATOM
+    if "defensa.gob" in u:
+        return b"<rss><channel><item><title>Una</title><pubDate>Tue, 29 Dec 2026 00:00:00 +0100</pubDate></item><item><title>Sin fecha</title><pubDate>x</pubDate></item></channel></rss>"
     return ICS if "cal" in u else RSS if "rss" in u or "elmundo" in u else b"<html>nada</html>"
 
 
@@ -84,6 +92,10 @@ with tempfile.TemporaryDirectory() as t:
     import sys
     if sys.platform == "win32":
         assert CLAVE.encode() not in (t / "conf/conexiones.dat").read_bytes()
+    o = c.oficiales("ejercito")
+    assert o["lista"][0] == {"titulo": "Nueva unidad en Aragón", "dia": "2026-12-22", "dicho": "22 de diciembre", "url": "https://x.es/1"} and o["lista"][1]["titulo"] == "Vieja", o
+    o = c.oficiales("defensa")["lista"]
+    assert o[0]["dia"] == "2026-12-29" and o[1] == {"titulo": "Sin fecha", "dia": "", "dicho": "", "url": ""}, o
     c.quitar("telegram")
     c.poner("notion", "x")
     mem = memoria.Memoria(t / "mem", t / "m.db")
