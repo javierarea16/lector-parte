@@ -9,7 +9,7 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.0';
+const VERSION = '1.1';
 const DIAS_SESION = 60;
 
 // Todo el mundo tiene la cantina y su propia ficha. Lo demás, con permiso. El administrador lo tiene todo.
@@ -876,7 +876,7 @@ const WEB = (function () {
       out.ficha.servicios = ss.filter(function (s) { return s.personaId === mia.id && s.fecha >= hoy && s.codigo; })
         .map(function (s) { return [s.fecha, s.codigo, +s.slot]; }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[2] - b[2]; });
     }
-    if (mia || ve) out.tipos = json(ajuste_('gs_tipos', ''), []);
+    if (mia || ve) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
     if (ve) {
       const desde = sumarDias_(hoy, -7);
       out.servicios = ss.filter(function (s) { return s.fecha >= desde && (s.codigo || s.cambiado); }).map(function (s) {
@@ -1050,6 +1050,7 @@ const WEB = (function () {
     CACHE_.Servicios = { filas: quedan, nuevas: [], sucias: [], base: 2, reescribir: true };
 
     ponerAjuste_('gs_tipos', JSON.stringify(d.S || []));
+    if (d.F) ponerAjuste_('gs_festivos', JSON.stringify(d.F));      // [[fecha, nombre]], desde la 4.6 del programa
     ponerAjuste_('gs_deps', JSON.stringify(deps));
     ponerAjuste_('gs_eventos', JSON.stringify(d.E || []));
     ponerAjuste_('gs_n', String(n)); ponerAjuste_('gs_t', String(d.t || '')); ponerAjuste_('gs_d2', String(d.d2 || ''));
@@ -1966,12 +1967,12 @@ const CANTINA = (function () {
 
   /** Todo lo necesario para importarlo en Gestión de servicios (sin contraseñas). */
   function exportar_(p, yo) {
-    const quitar = { hash: 1, sal: 1, permisos: 1, personaId: 1 };
+    const deUsuario = ['id', 'usuario', 'nombre', 'rol', 'activo', 'cumple', 'creado'];      // nada de contraseñas ni permisos
     const t = {};
     ['Usuarios', 'Productos', 'Compras', 'Consumos', 'Listas', 'Cargos', 'Pagos', 'Invitaciones', 'Cierres', 'Gastos', 'Peticiones'].forEach(function (n) {
       t[n] = leer_(n).map(function (f) {
         const o = {};
-        Object.keys(f).forEach(function (k) { if (!quitar[k]) o[k] = f[k]; });
+        (n === 'Usuarios' ? deUsuario : Object.keys(f)).forEach(function (k) { o[k] = f[k]; });
         return o;
       });
     });

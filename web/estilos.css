@@ -22,6 +22,8 @@
 .semana th:first-child { z-index: 3; }
 .semana td { border-top: 1px solid #141a30; height: 34px; padding: 2px; text-align: center; }
 .semana .c { display: block; border-radius: 3px; padding: 5px 2px; font-weight: 600; font-size: 10.5px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 76px; margin: 1px auto; }
+.semana th.finde, .serv .dia.finde, .serv .dia.finde small { color: #ffd84a; }
+.semana td.finde { background: rgba(255, 216, 74, .09); }
 .semana td[data-celda] { cursor: pointer; }
 .pend { outline: 1.5px dashed var(--warn); outline-offset: -1px; }
 .choque { outline: 2px solid var(--bad); outline-offset: -1px; }
