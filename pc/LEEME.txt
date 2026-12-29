@@ -8,6 +8,9 @@ INSTALAR
 
 Hace falta Windows 10 u 11 de 64 bits con Microsoft Edge o Google Chrome.
 
+SI NO SALE LA VENTANA
+Espera un minuto y medio: si su ventana no sale, Orión se abre en tu navegador. También puedes escribir ahí http://127.0.0.1:47615/ia/ con Orión abierto. Lo que ha pasado queda apuntado en "arranque.txt", junto a Orion.exe: solo versiones, pasos y errores. No se envía a nadie.
+
 SI TENÍAS JARVIS
 Orión es Jarvis con otro nombre y otra cara. Cierra Jarvis y descomprime Orión en su propia carpeta: la clave de Google y los ajustes pasan solos la primera vez que lo abres. Cuando veas que todo va bien, puedes borrar la carpeta de Jarvis.
 

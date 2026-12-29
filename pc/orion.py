@@ -35,27 +35,34 @@ if len(sys.argv) == 4 and sys.argv[1] == "--poner":        # antes de cargar lo 
         ctypes.windll.user32.MessageBoxW(None, _t, "Orión", 0x10)
     os._exit(1 if _t else 0)
 
-import agenda
-import chats
-import avisos
-import boletines
-import conectores
-import copia
-import equipo
-import ia_local
-import diario
-import memoria
-import sentido
-import nube
-import reglas
-import salud
-import sitio
-import tecla
-import voz_pc
-import wiki
-import ya
+import arranque
+if len(sys.argv) == 1 or "--seguir" in sys.argv:
+    arranque.empezar()
+try:
+    import agenda
+    import chats
+    import avisos
+    import boletines
+    import conectores
+    import copia
+    import equipo
+    import ia_local
+    import diario
+    import memoria
+    import sentido
+    import nube
+    import reglas
+    import salud
+    import sitio
+    import tecla
+    import voz_pc
+    import wiki
+    import ya
+except BaseException:
+    arranque.fallo()
+    raise
 
-VERSION = "3.5"
+VERSION = "3.5.1"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -65,6 +72,7 @@ MAX_SONIDO, MAX_IA = 1_000_000, 8_000_000
 
 ultimo_aviso = time.monotonic()
 cerrojo = threading.Lock()
+pagina_vista = threading.Event()      # algún navegador ha cargado la página de verdad
 oidos = {}                           # id -> frase que se está oyendo
 voz = voz_pc.Voz(MODELO, CARPETA / "mi_voz.npy")
 control = None                       # se carga al usarlo
@@ -504,6 +512,8 @@ class Servidor(SimpleHTTPRequestHandler):
         elif ruta == "/api/tecla":                           # espera a que se pulse la tecla de llamar, desde cualquier programa
             self.json(tecla.espera(int(parse_qs(urlsplit(self.path).query).get("n", ["0"])[0] or 0)))
         elif ruta.startswith(CARPETAS_WEB) and ".." not in ruta and "%" not in ruta:
+            if ruta == "/ia/app.js":
+                pagina_vista.set()
             super().do_GET()
         else:
             self.send_error(404)
@@ -583,6 +593,9 @@ def arrancar():
     raise RuntimeError("No se ha podido abrir ningún puerto en este PC.")
 
 
+de_repuesto = False
+
+
 def navegador():
     for raiz in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
         for exe in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
@@ -592,8 +605,29 @@ def navegador():
     return None
 
 
+def vigilar_ventana(direccion, plazo=45):
+    """Si la ventana no llega a cargar la página, se abre en el navegador de siempre; y si tampoco, se dice dónde está."""
+    global de_repuesto
+    if pagina_vista.wait(plazo):
+        arranque.paso("La página se ha cargado.")
+        return
+    arranque.paso("La ventana no ha cargado la página en %d s. Se abre en el navegador de siempre." % plazo)
+    de_repuesto = True
+    import webbrowser
+    try:
+        webbrowser.open(direccion)
+    except Exception:
+        arranque.fallo()
+    if pagina_vista.wait(plazo):
+        arranque.paso("Se ha cargado en el navegador de siempre.")
+        return
+    arranque.paso("Tampoco se ha cargado ahí.")
+    aviso("Orión está en marcha, pero su ventana no sale.\n\nAbre tu navegador y escribe:\n%s\n\nLo que ha pasado está apuntado en:\n%s" % (direccion, arranque.sitio or "ningún sitio, no he podido escribirlo"))
+
+
 def abrir_ventana(direccion):
     exe = navegador()
+    arranque.paso("Ventana con %s" % (exe or "el navegador de siempre: no encuentro Edge ni Chrome"))
     if not exe:
         import webbrowser
         webbrowser.open(direccion)
@@ -610,7 +644,8 @@ def esperar_cierre(ventana):
     inicio = time.monotonic()
     if ventana:
         ventana.wait()
-        if time.monotonic() - inicio > 15:
+        arranque.paso("La ventana se ha cerrado, código %s." % ventana.returncode)
+        if time.monotonic() - inicio > 15 and not de_repuesto:
             return
     # La ventana la lleva otro proceso: se sigue mientras la página dé señales (en segundo plano avisa cada minuto)
     ultimo_aviso = time.monotonic()
@@ -674,7 +709,9 @@ def main():
             t, malo = traceback.format_exc(), 1
         salida.write_text(t, encoding="utf-8")
         return malo
+    arranque.paso("Orión %s. Memoria y datos en %s" % (VERSION, "la carpeta del programa" if RAIZ != CARPETA else "la carpeta del usuario"))
     servidor, puerto = arrancar()
+    arranque.paso("Puerto %d%s" % (puerto, "" if servidor else ", ya estaba abierto"))
     if "--servir" in sys.argv:
         while servidor:
             time.sleep(3600)
@@ -701,6 +738,8 @@ def main():
     else:
         ventana = abrir_ventana("http://127.0.0.1:%d/ia/" % puerto)
     if servidor:
+        if not pagina_vista.is_set():
+            threading.Thread(target=vigilar_ventana, args=("http://127.0.0.1:%d/ia/" % puerto,), daemon=True).start()
         esperar_cierre(ventana)
     return 0
 
@@ -709,5 +748,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as e:
+        arranque.fallo()
         aviso("No se ha podido abrir Orión.\n\n%s" % e)
         sys.exit(1)

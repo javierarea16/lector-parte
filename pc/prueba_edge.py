@@ -80,6 +80,9 @@ time.sleep(20)
 assert v.poll() is None, "se ha cerrado solo"
 mios = subprocess.run(["powershell", "-c", "Get-CimInstance Win32_Process -Filter \"name='msedge.exe'\" | ? { $_.CommandLine -like '*Orion*navegador*' } | % ProcessId"], capture_output=True, text=True).stdout.split()
 assert mios, "no hay ventana"
+t = Path("dist/Orion/arranque.txt").read_text(encoding="utf-8")
+print(t)
+assert "La página se ha cargado." in t and "FALLO" not in t
 for x in mios:
     subprocess.run(["taskkill", "/PID", x], capture_output=True)
 if not esperar(lambda: v.poll() is not None, 25):

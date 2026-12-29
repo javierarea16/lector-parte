@@ -25,6 +25,7 @@ jobs:
         run: |
           python pc/prueba_equipo.py
           python pc/prueba_reglas.py
+          python pc/prueba_arranque.py
           python pc/prueba_memoria.py
           python pc/prueba_avisos.py
           python pc/prueba_conectores.py
@@ -118,6 +119,7 @@ jobs:
         run: |
           $v = python -c "import re;print(re.search(r'VERSION = \x22([^\x22]+)', open('pc/orion.py',encoding='utf-8').read()).group(1))"
           foreach ($n in 'Memoria','Datos','IA') { if (Test-Path dist\Orion\$n) { Remove-Item -Recurse -Force dist\Orion\$n } }   # lo que han dejado las pruebas
+          Remove-Item -Force -ErrorAction SilentlyContinue dist\Orion\arranque.txt
           Copy-Item pc\LEEME.txt dist\Orion\
           Compress-Archive dist\Orion "Orion_v$v.zip"
           "v=$v" >> $env:GITHUB_OUTPUT
