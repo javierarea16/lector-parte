@@ -47,7 +47,7 @@ const entre = (t, f) => { let out = '', i = 0; for (const m of t.matchAll(MARCA)
 const suelta = r => new RegExp(NO + limpio(r).split(' ').map(p => p.replace(/[^a-z0-9]/g, '\\$&')).join('[\\s.,\\-]+') + SI, 'g');
 /** Busca en el texto sin tildes ni mayúsculas, y corta en el original. */
 function cambia(x, re, tipo, vale) {
-  const l = [...x].map(c => llano(c).slice(0, 1) || c).join(''); if (l.length !== x.length) return x;
+  const l = [...x].map(c => c.length > 1 ? '  ' : llano(c).slice(0, 1) || c).join('');   // mismo largo que el original, también con emojis
   let out = '', i = 0; for (const m of l.matchAll(re)) { const o = x.slice(m.index, m.index + m[0].length); if (vale && !vale(o)) continue; out += x.slice(i, m.index) + marca(tipo, o); i = m.index + m[0].length; } return out + x.slice(i);
 }
 const libre = d => !no.has(limpio(d));

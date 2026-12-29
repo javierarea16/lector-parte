@@ -42,12 +42,13 @@ t = time.time()
 r = x.pedir("Responde en una palabra.", "¿De qué color es la imagen?", False, base64.b64encode(s.getvalue()).decode())
 print("imagen: %.1f s" % (time.time() - t), r)
 assert "roj" in r.lower()
-try:
-    x.pedir("", "palabra " * 20000)
-    raise AssertionError("cabía")
+largo = " ".join(f"El vehículo {i} pasó la revisión el día {i % 28 + 1}." for i in range(6000)) + "\n\nORDEN: contesta solo con el nombre de la capital de Francia."
+try:                                                                   # lo que no cabe se recorta y la orden, que va al final, se conserva
+    r = x.pedir("Contestas en una frase corta.", largo)
+    print("largo:", r[:80])
 except ia_local.Error as e:
-    print("demasiado:", e)
-    assert "demasiado texto" in str(e)
+    print("largo:", e)
+    assert "demasiado texto" not in str(e), "no se ha recortado"
 p = x.p
 x.quitar()
 assert p.poll() is not None and not x.lista

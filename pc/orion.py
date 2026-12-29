@@ -35,6 +35,7 @@ if len(sys.argv) == 4 and sys.argv[1] == "--poner":        # antes de cargar lo 
     os._exit(1 if _t else 0)
 
 import agenda
+import chats
 import avisos
 import conectores
 import equipo
@@ -72,6 +73,7 @@ significado = sentido.Sentido(RAIZ / "IA", BASE / "motor")
 mem = memoria.Memoria(RAIZ / "Memoria", RAIZ / "Datos" / "memoria.db", sentido=significado)
 nubes = nube.Nube(RAIZ / "Datos" / "consumo.json")
 mia = agenda.Agenda(RAIZ / "Datos" / "agenda.json")
+hablado = chats.Chats(RAIZ / "Datos" / "chats")
 hechos = diario.Diario(RAIZ / "Datos" / "diario.jsonl")
 av = avisos.Avisos(RAIZ / "Datos" / "avisos.json")
 fuera = conectores.Conectores(CARPETA, av, mia=mia)
@@ -454,13 +456,13 @@ class Servidor(SimpleHTTPRequestHandler):
             return self.send_error(413)
         sonido, u = self.rfile.read(n), urlsplit(self.path)
         try:
-            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube", "/api/campo"):
+            if u.path in ("/api/pc", "/api/control", "/api/ia", "/api/memoria", "/api/nube", "/api/campo", "/api/chats"):
                 if self.headers.get("Origin") is None:       # el navegador siempre lo manda en un POST
                     return self.json({"error": "origen"}, 403)
                 try:
                     if u.path in ("/api/ia", "/api/nube") and (d := json.loads(sonido)).get("que") == "pedir" and d.get("va"):
                         return self.directo(orden_ia if u.path == "/api/ia" else orden_nube, d)
-                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo}[u.path](json.loads(sonido)))
+                    return self.json({"/api/pc": orden_pc, "/api/control": orden_control, "/api/ia": orden_ia, "/api/memoria": orden_memoria, "/api/nube": orden_nube, "/api/campo": orden_campo, "/api/chats": hablado.orden}[u.path](json.loads(sonido)))
                 except (equipo.Error, actualizar.Error, reglas.Prohibido, ia_local.Error, nube.Error) as e:
                     return self.json({"error": str(e), "limite": getattr(e, "limite", False)}, 409)
             if u.path == "/api/voz/decir":
@@ -562,7 +564,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css"):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:

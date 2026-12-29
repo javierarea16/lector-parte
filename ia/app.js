@@ -37,7 +37,7 @@ const pedirIA = (...a) => soloPC() || S.privado ? LOCAL.pedir(...a) : aInternet(
 const aInternet = tapada((sis, txt, json, im, nivel, va) => IAS[aj.ia].pedir(aj.ia === 'todas' ? aj.claves : aj.claves[aj.ia], aj.modelo, sis, txt, json, im, false, nivel, va));
 const sinIA = () => decir(aj.ia === 'local' ? 'La IA de este PC no está instalada. Instálala aquí abajo.' : aj.ia === 'gemini' ? 'Para eso necesito conectarme a una IA. Pega aquí la clave.' : 'Para eso necesito conectarme a una IA. Conéctala aquí abajo.', () => {});
 if (!IAS[aj.ia].modelos.some(m => m[0] === aj.modelo)) aj.modelo = IAS[aj.ia].modelos[0][0];
-const VACIO = { paso: 1, enc: null, adj: [], res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false, privado: false, fuentes: [] };
+const VACIO = { paso: 1, enc: null, adj: [], res: '', avisos: [], charla: [], cambios: [], pregunto: false, ok: false, privado: false, fuentes: [], tema: '' };
 const APARTE = ['archivos', 'memoria', 'torre', 'lista', 'ejemplos', 'guia', 'pendientes'];
 let vista = '';                                      // en el paso 1: '' esfera, 'leer' cámara, 'pegar' texto
 let S = Object.assign({}, VACIO, leer(sessionStorage, 'ia_encargo', {}));
@@ -133,11 +133,11 @@ function marco(html, titulo, atras) {
 }
 function pintar() {
   turno++; trabajando = false; if (parar) { parar(); parar = null; }
-  if (!S.enc && S.paso > 1) S = Object.assign({}, VACIO);
+  if (!S.enc && S.paso > 1) S = Object.assign({}, VACIO, { charla: S.charla, tema: S.tema, privado: S.privado });
   if (S.paso === 1 && !vista) inicio(); else [null, leerEncargo, revisar, resultado, devolver][S.paso]();
   situar();
 }
-const ver = v => { if (S.enc && APARTE.includes(v) && !apartado) apartado = S.paso || pasoPrevio; vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
+const ver = v => { CHATS.cierra(); if (S.enc && APARTE.includes(v) && !apartado) apartado = S.paso || pasoPrevio; vista = v; S.paso = 1; pintar(); scrollTo(0, 0); };
 
 /* ---------- Orión: lo que dice, lo que oye y lo que hace ---------- */
 const yo = document.getElementById('yo'), el = document.getElementById('el'), sit = document.getElementById('situacion'), caja = document.getElementById('orden'), mic = document.getElementById('mic');
@@ -149,6 +149,7 @@ function situar(t) {
   if (trabajando && t) pasoIA = t; if (trabajando) ESCENA.paso(t);
   if (trabajando !== antesTrabajaba) { if (trabajando) { ESCENA.empieza(); ESCENA.paso(t); } else ESCENA.fin(); antesTrabajaba = trabajando; }
   sit.textContent = oye ? 'Te escucho' : llamado() ? 'Te sigo escuchando' : hablando ? '' : trabajando ? t || pasoIA || 'Pensando' : VOZ.abierto() && !hablando ? 'Di «' + nombre() + '»' : '';
+  CHATS.estado(trabajando ? sit.textContent || 'Pensando' : '');
   mic.classList.toggle('on', oye); document.getElementById('manda').classList.toggle('parar', trabajando);
   document.getElementById('manda').setAttribute('aria-label', trabajando ? 'Parar' : 'Enviar');
 }
@@ -195,7 +196,9 @@ function decir(t, luegoQue) {
   if (aj.habla && VOZ.puedeHablar && !VOZ.sinVoz()) VOZ.hablar(t, () => ESCENA.golpe(), fin);
   else { ESCENA.golpe(); const mio = el.textContent; setTimeout(() => { if (el.textContent === mio) fin(); }, 1800); }
 }
-const apunta = t => { S.charla = S.charla.concat({ q: 'el', t }).slice(-10); salvar(); };
+/** Un mensaje más: a los últimos, que son los que lee la IA, y a la conversación guardada. Lo de un encargo por QR no se guarda: se va al terminar. */
+const nota = (q, t, doc) => { if (q !== 'doc') S.charla = S.charla.concat({ q, t }).slice(-10); salvar(); CHATS.nota(q, t, { doc, privado: S.privado, guarda: !(S.enc && S.enc.id) }); };
+const apunta = t => nota('el', t);
 const finDe = luegoQue => () => { hablando = false; if (VOZ.abierto() && el.textContent.includes('?')) ventana = Math.max(ventana, Date.now() + 1); situar(); if (luegoQue) luegoQue(); else if (manos) return escuchar(); sigueCharla(); };
 function callar() { VOZ.callar(); hablando = false; situar(); }
 function escuchar() {
@@ -351,7 +354,7 @@ async function manejar(imagen) {
   if (mio !== turno) return;
   if (r.hecho.length) CAMPO.orden({ que: 'hecho', objetivo: o, pasos: r.hecho, bien: !!r.bien }).catch(() => {});
   trabajando = false; bloquear(false); cuenta = r.hecho; guia = []; tiempo = r.tiempo; seguirCon = r.pregunta ? o : '';
-  S.charla = S.charla.concat({ q: 'tu', t: o }).slice(-10);
+  nota('tu', o);
   vista = 'cuenta'; S.paso = 1; pintar(); decir(r.di);
 }
 function verCuenta() {
@@ -538,7 +541,7 @@ const LOCALES = [
   [/^(abre |abrir |ver |ensename )?(los )?ajustes$/, () => ajustes()],
   [/^(abre |abrir |ver |ensename )?(la |mi |tu )?memoria$/, () => { if (!VOZ.pc) return decir('La memoria está en el programa de Windows.'); MEMORIA.busqueda = null; if (S.paso === 0) S.paso = pasoPrevio; ver('memoria'); el.textContent = ''; }],
   [/^(usa |pon |prueba |abre )?(con )?(el |un )?ejemplo$/, () => empezar(Object.assign({}, EJEMPLO))],
-  [/^(terminar?|hemos terminado|borra|borrar|termina y borra|conversacion nueva|nueva conversacion|empezamos de cero|otra cosa)( el| este)?( encargo| trabajo)?$/, () => { if (S.enc || S.charla.length || S.adj.length) terminar(); else decir('No hay nada que borrar.'); }],
+  [/^(terminar?|hemos terminado|borra|borrar|termina y borra|conversacion nueva|nueva conversacion|empezamos de cero|otra cosa)( el| este)?( encargo| trabajo)?$/, m => { if (/borra/.test(m.input) && CHATS.tema && !(S.enc && S.enc.id)) CHATS.borra(CHATS.tema); else if (S.enc || S.charla.length || S.adj.length) terminar(); else decir('No hay nada que borrar.'); }],
   [/^(que recuerdas|que sabes de mi)$/, () => decir(aj.gustos.length ? 'Recuerdo esto: ' + aj.gustos.join('. ') + '.' : 'Todavía no me has pedido que recuerde nada.')],
   [/^(ayuda|que puedes hacer|que sabes hacer|ejemplos)$/, () => { if (VOZ.pc) { verEjemplos(); decir('Toca uno y lo hago.'); } else decir(AYUDA); }]
 ];
@@ -553,8 +556,10 @@ async function lectorUSB(t) {
 }
 function orden(t, porVoz, sinCampo) {
   if (/^\s*PM1 \d+ \d+ /i.test(t)) return lectorUSB(t);
-  callar(); yo.textContent = t; el.textContent = '';
+  callar(); if (CHATS.viejo() && !S.enc && !S.adj.length) { CHATS.limpia(); S.charla = []; S.tema = ''; S.privado = false; TAPAR.nuevo(); }   // tras horas sin hablar empieza un tema nuevo
+  yo.textContent = t; el.textContent = ''; CHATS.pideAlgo(t);
   const llano = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:]/g, '').replace(/^(oye |hola )?(jarvis|orion) /, '').trim();
+  if (CHATS.orden(llano)) { yo.textContent = ''; return sigueCharla(); }
   const ll = llano.match(/^(?:ahora )?(?:llamate|te llamas|te vas a llamar|quiero que te llames) ([a-z]+)$/);
   if (ll && VOZ.pc) {
     if (ll[1].length < 4) return decir('Ese nombre es muy corto y lo oiría por error. Dime uno de cuatro letras o más.');
@@ -593,7 +598,7 @@ function orden(t, porVoz, sinCampo) {
   if (oc) { aj.ocultar = [...new Set((aj.ocultar || []).concat(oc[1]))].slice(-60); guardar(localStorage, 'ia_ajustes', aj); GUIA.cargar(); return decir('Hecho. «' + oc[1] + '» no saldrá nunca a internet.'); }
   if (VOZ.pc && /^(?:(?:estoy|ya estoy|me quedo) (?:libre|fuera de servicio|de descanso|saliente)|no me molestes|salgo de servicio|he terminado el (?:turno|servicio))$/.test(llano)) return turnoDe('libre');
   if (VOZ.pc && /^(?:(?:ya )?estoy de servicio|entro de servicio|(?:ya )?estoy trabajando|vuelvo al (?:trabajo|servicio)|empiezo el (?:turno|servicio)|ya puedes molestarme)$/.test(llano)) return turnoDe('');
-  if (llano.split(' ').length <= 8) for (const [re, f] of LOCALES) if (re.test(llano)) return f();
+  if (llano.split(' ').length <= 8) for (const [re, f] of LOCALES) if (re.test(llano)) return f(re.exec(llano));
   if (VOZ.pc && ordenPC(t)) return;
   trabajar(t);
 }
@@ -608,8 +613,8 @@ async function trabajar(t, delMaterial) {
   let ficha = null, gente = ''; if (VOZ.pc && !delMaterial) [ficha, gente] = await Promise.all([MEMORIA.orden({ que: 'ficha' }).catch(() => null), GUIA.paraIA(t + '\n' + adj)]);
   if (!vivo()) return;
   const todo = soloPC() || S.privado;
-  const previa = S.charla.filter((x, i) => i || x.q === 'tu');
-  S.charla = S.charla.concat({ q: 'tu', t }).slice(-10); salvar();
+  const previa = S.charla.filter((x, i) => i || x.q === 'tu').map((x, i, l) => i < l.length - 4 && x.t.length > 1500 ? { q: x.q, t: x.t.slice(0, 1500) + ' …' } : x);
+  nota('tu', t + (suelto && nuevos ? '\n📎 ' + S.adj.map(a => a.nombre).join(', ') : ''));
   const buenas = REVISION.marcas((suelto ? adj : origen()) + '\n' + previa.map(x => x.t).join('\n') + '\n' + t);
   // con un correo o un archivo delante no maneja el PC: nada de lo que venga escrito ahí puede acabar en una orden
   // el documento de antes solo cuenta si se está viendo o si se habla de él: con una charla cualquiera solo haría esperar más
@@ -618,7 +623,7 @@ async function trabajar(t, delMaterial) {
   let habla = null; const muda = !(aj.habla && VOZ.puedeHablar && !VOZ.sinVoz());
   const va = (di, d) => {                             // según llega: se lee en pantalla y se oye desde la primera frase
     if (!vivo()) return; if (d) enDirecto(d);
-    if (!di.t) return; el.textContent = di.t + (di.fin ? '' : ' …'); if (muda) return;
+    if (!di.t) return; el.textContent = di.t + (di.fin ? '' : ' …'); CHATS.vivo(el.textContent); if (muda) return;
     if (!habla) { hablando = true; habla = VOZ.boca(() => ESCENA.golpe(), finDe()); situar(); }
     habla.di(di.t + (di.fin ? '\n' : ''));
   };
@@ -636,7 +641,7 @@ async function trabajar(t, delMaterial) {
     if (r.accion === 'ordenador') { trabajando = false; bloquear(false); yo.textContent = t; if (!ordenPC(r.orden)) decir('No he sabido hacerlo. Prueba con «busca» y el nombre del archivo.'); return; }
     if (r.accion === 'documento') {
       if (suelto) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: adj };
-      const di = r.di; trabajando = false; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); S.fuentes = r.fuentes || []; S.paso = 3; salvar(); sinCallar(pintar); scrollTo(0, 0);
+      const di = r.di; trabajando = false; aceptar(r.documento); S.cambios = r.cambios.concat(r.aviso || []); S.fuentes = r.fuentes || []; S.paso = 3; nota('doc', (S.res.match(/^#+\s*(.+)$/m) || [0, 'Documento'])[1].replace(/[*_]/g, '').slice(0, 90), S.res); sinCallar(pintar); scrollTo(0, 0);
       const en = VOZ.pc && dondeGuardar(t); if (en) try { r.di = di.replace(/\s*$/, ' ') + await guardarEn(en); } catch (e) { r.di += ' ' + e.message; }
     } else { if (viendo) { viendo = false; pintar(); } bloquear(false); }
     ultimaFuente = (r.fuentes || []).map(f => rutas[f]).find(Boolean) || ''; yo.textContent = t; dice(r.di + deDonde(r.fuentes)); if (r.apunta && r.apunta.length) GUIA.apuntar(r.apunta, brindis);
@@ -738,13 +743,25 @@ async function devolver() {
   } catch (e) { if (mio === turno) brindis(e.message, true); }
 }
 function terminar() {
-  if (S.res && !confirm('Se borrará el trabajo que tienes abierto. ¿Seguimos?')) return;
+  if (S.res && S.enc && S.enc.id && !confirm('Se borrará el trabajo que tienes abierto. ¿Seguimos?')) return;
   try { sessionStorage.removeItem('ia_encargo'); } catch (e) { /* nada guardado */ }
-  TAPAR.nuevo(); vistos.clear(); luego = []; S = Object.assign({}, VACIO); pintarAdj(); vista = ''; apartado = 0; objetivo = ''; seguirCon = ''; cuenta = []; yo.textContent = ''; el.textContent = ''; callar(); pintar(); scrollTo(0, 0);
+  TAPAR.nuevo(); vistos.clear(); luego = []; CHATS.corregido(S.res); CHATS.limpia(); S = Object.assign({}, VACIO); pintarAdj(); vista = ''; apartado = 0; objetivo = ''; seguirCon = ''; cuenta = []; yo.textContent = ''; el.textContent = ''; callar(); pintar(); scrollTo(0, 0);
 }
 
+CHATS.montar({ aviso: brindis, ocupado: () => trabajando, sigue: id => { S.tema = id; salvar(); },
+  privada: () => { S.privado = true; salvar(); if (!LOCAL.lista) brindis('Para hablar en privado hace falta la IA de este PC. Se instala en Ajustes.', true); },
+  nuevo: () => { terminar(); return !S.enc; },
+  documento: t => { CHATS.corregido(S.res); if (!S.enc) S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: '' }; aceptar(t); vista = ''; ir(3); },
+  abrirTema: x => {
+    if (S.enc && S.enc.id) { brindis('Termina antes el encargo que tienes abierto.', true); return false; }
+    terminar(); const d = x.mensajes.filter(m => m.doc).pop();
+    S.charla = x.mensajes.filter(m => m.q !== 'doc').slice(-10).map(m => ({ q: m.q, t: m.t })); S.tema = x.id; S.privado = x.privado;
+    if (d) { S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: '' }; aceptar(d.doc); } salvar(); pintar(); return true;
+  } });
+CHATS.usa(S.tema);
+
 function ajustes() {
-  if (S.paso === 0) return;
+  CHATS.cierra(); if (S.paso === 0) return;
   turno++; trabajando = false; if (parar) { parar(); parar = null; }
   const paso = pasoPrevio = S.paso; S.paso = 0;
   const volver = () => { S.paso = paso; pintar(); };

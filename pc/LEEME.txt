@@ -14,13 +14,32 @@ Orión es Jarvis con otro nombre y otra cara. Cierra Jarvis y descomprime Orión
 LA PANTALLA
 - La hoguera es Orión: se hace enorme cuando te escucha y toma el color de la IA que está pensando. Gemini es azul, Claude naranja, ChatGPT verde y la de este PC, blanca.
 - Cada criatura es una IA. Baila la que trabaja, y cuando Orión contesta bailan todas y el fauno toca la flauta.
-- Las estrellas forman la constelación de Orión. Las de fuera son tus carpetas de memoria con más archivos: tócalas para abrirlas. Al buscar, las chispas van a la carpeta que mira.
-- Cada IA tiene su tienda: toca una para que trabaje esa. "Las tres juntas", en la hoguera, las alterna. Cuando hablas, las criaturas se arrodillan.
-- Los puestos son atajos: el escritorio (documentos), el cofre (memoria), el yunque (manejar el PC) y la torre (avisos).
+- Cada IA tiene su tienda: toca una para que trabaje esa. "Las tres juntas", en la hoguera, las alterna.
+- Abajo, en una tira: Memoria, Pendientes, Guía, Actividad, Avisos, Consumo, Este PC y Ajustes. Arriba a la izquierda, el tiempo de las próximas horas si pones tu ciudad en Ajustes.
 - Al abrirlo es de noche y prende la hoguera. Cualquier orden corta esa entrada.
 - Di "hazme un horario y guárdalo en mi escritorio" y lo deja en Word ahí. También vale con Documentos y Descargas.
 - El botón de la ventanita deja Orión en miniatura, siempre encima de lo demás.
-- En Ajustes puedes quitar que te llame "mi dios". En los documentos nunca lo pone.
+
+LA CONVERSACIÓN ENTERA
+Está cerrada abajo. Pulsa "Conversación", o Ctrl + flecha arriba, y sube entera. Se cierra con Esc.
+- A la izquierda están tus temas y carpetas: crea carpetas, arrastra temas dentro, cámbiales el nombre, fíjalos, búscalos o bórralos. Lo borrado se puede deshacer en el momento, y a los 30 días se elimina del todo.
+- Se guardan solos en este PC, en Datos\chats, sin cifrar. Una carpeta puede ser privada: ahí solo contesta la IA de este PC, y lo que se habló en ella sigue siendo privado aunque lo saques.
+- Al abrir un tema, Orión recuerda sus últimos mensajes. Si pasas tres horas sin hablarle, empieza uno nuevo.
+- También: "abre el chat", "nuevo tema", "abre el tema del taller", "cierra el chat". "Borra" quita el tema abierto.
+- Los encargos por QR no se guardan aquí.
+
+CORREOS Y ARCHIVOS
+- Pega un correo o suelta archivos en cualquier sitio, como en cualquier chat, y pide lo que quieras. No hay que revisar nada antes.
+- Orión dice qué te piden y para cuándo, te propone ponerlo en el calendario, te lo recuerda y te deja la respuesta escrita. No envía nada: lo revisas y lo mandas tú.
+- "Al calendario" lo guarda en Orión y te deja añadirlo a tu calendario.
+
+DATOS PRIVADOS
+Antes de mandar algo a internet busca nombres, teléfonos, DNI, correos y otros datos. Si los hay, te los enseña y eliges: ocultarlos, mandarlo igual o que conteste la IA de este PC. Los ocultos viajan como marcas y Orión los vuelve a poner en la respuesta. Puede escapársele alguno: mira la lista antes de decidir. Las imágenes no se pueden tapar.
+
+LA GUÍA
+Cuando aparece alguien con sus datos, propone agregarlo a "Guía": quién es, dónde trabaja, teléfono, y cómo escribirle ("a Marta escríbele de usted y breve"). Va aprendiendo qué te suele pedir cada uno. Teléfonos, correos y notas de la guía no salen de este PC.
+"Pendientes" lleva lo que debes a cada uno, y te avisa cuando se acerca el plazo.
+"Consumo" enseña lo gastado de cada IA. Claude y ChatGPT dan su límite; Google no lo da, así que de Gemini se cuentan las peticiones hechas desde Orión.
 
 SIN ESPERAR A NINGUNA IA
 - "sube el volumen", "pon el volumen al 30", "pausa la música", "siguiente canción", "baja el brillo", "bloquea el PC", "enséñame el escritorio".
@@ -29,10 +48,10 @@ SIN ESPERAR A NINGUNA IA
 - "Ejemplos", en la pantalla principal, trae frases para pulsar.
 - Rutinas: "crea la rutina trabajo: abre Word, pon el volumen al 20". Luego, "rutina trabajo".
 
-LA TORRE: AVISOS Y VIGILANCIAS
+AVISOS Y VIGILANCIAS
 - "recuérdame mañana a las nueve que llame al taller", "todos los lunes a las 8 recuérdame el parte", "avísame en diez minutos".
 - "vigila la carpeta Descargas", "vigila https://... y avísame si sale plazas". Las páginas las mira cada media hora.
-- "buenos días" cuenta el tiempo, el calendario, los avisos y los titulares. En la torre puedes pedir que lo haga solo cada mañana.
+- "buenos días" cuenta el tiempo, el calendario, los avisos y los titulares. En Avisos puedes pedir que lo haga solo cada mañana.
 - Solo avisa con Orión abierto. Al abrirlo te dice lo que se haya pasado.
 
 EL DIARIO
@@ -51,6 +70,7 @@ Están en Ajustes, y todas son opcionales. Las claves se guardan cifradas con tu
 HABLAR
 - Toca el micrófono y habla, o mantenlo pulsado mientras hablas y suéltalo al acabar.
 - También vale mantener pulsada la barra espaciadora con la casilla de escribir vacía.
+- Ctrl + Alt + Espacio lo llama desde cualquier programa, sin decir su nombre.
 
 ACTUALIZAR
 - Una vez al día mira si hay versión nueva. Si la hay, sale "Versión nueva" en la pantalla principal: pulsa "Actualizar", o di "actualízate". Se descarga, comprueba que ha llegado entera, se cierra y se vuelve a abrir solo.
@@ -62,7 +82,7 @@ Si la pones en otra carpeta, al abrir "Memoria" te ofrece traer la que ya tenía
 
 LA MEMORIA
 Di "abre la memoria" o pulsa "Memoria". Crea una carpeta para cada asunto, escribe qué es y arrastra dentro los archivos: PDF, Word, Excel, texto o imágenes.
-- En la pantalla principal, a la izquierda, tienes tus carpetas. Suelta archivos encima para guardarlos, y toca "Privada" o "Internet" para decidir quién puede leer cada una.
+- En la pantalla principal, "Memoria" enseña tus carpetas. Suelta archivos encima para guardarlos, y toca "Privada" o "Internet" para decidir quién puede leer cada una.
 - Luego pregunta: "¿cuándo acaba la obra?". Busca hasta tres veces, atando cabos, y dice de qué archivo y página sale.
 - "busca plazo en la memoria", "apunta que...", "guarda el documento en la memoria en Obras".
 - Cada carpeta nueva es privada: solo la lee la IA de este PC. Marca "Las IA de internet pueden leer esta carpeta" solo si no hay nada confidencial.
@@ -95,9 +115,9 @@ En Ajustes, "IA dentro de este PC", puedes instalar una que corre en tu ordenado
 
 ESCUCHAR SIEMPRE
 El botón de la oreja, al lado del micrófono, lo deja escuchando hasta que lo vuelvas a pulsar. Encendido se ve en rojo.
-- Solo hace caso si dices "Orión" al principio o al final: "Orión, abre Excel". Lo demás se tira, no se enseña ni se guarda.
+- Di "Orión" una vez y luego habla seguido, sin repetir el nombre. La charla se cierra con "gracias" o "eso es todo", o tras 75 segundos en silencio. Fuera de ella, lo que oye sin su nombre se tira: no se enseña ni se guarda.
 - Todo se transcribe en este PC. La orden que le das sí puede ir, escrita, a la IA de internet que uses.
-- Si dices solo "Orión", contesta y te escucha 8 segundos. "Orión, para" lo corta aunque esté trabajando.
+- "Orión, para" lo corta aunque esté trabajando.
 - Para cambiarle el nombre: "llámate Nova".
 - "aprende mi voz": lees tres frases y, con la oreja encendida, solo te hace caso a ti. Guarda un resumen de tu voz, no el sonido. No es una contraseña: una grabación podría engañarlo.
 

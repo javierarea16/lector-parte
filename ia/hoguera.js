@@ -257,7 +257,7 @@ function llamaSimple(f) {
 function sombra(g, o) { const dx = o.x - cx, l = Math.min(1, Math.abs(dx) / al); g.fillStyle = `rgba(0,0,0,${.34 + lumbre * .22})`; g.beginPath(); g.ellipse(o.x + Math.sign(dx) * o.esc * .16 * l, o.y + o.esc * .005, o.esc * (.20 + .16 * l), o.esc * .045, 0, 0, 7); g.fill(); }
 function chispa(x, y, d, nota) { if (chispas.length < 220) chispas.push({ x, y, x0: x, y0: y, d, nota, v: 0, l: d ? 1.1 + Math.random() * .8 : 1.2 + Math.random() * 1.8, k: Math.random() * 6.3, s: .6 + Math.random() }); }
 function pintar(ahora) {
-  if (!vivo) return; requestAnimationFrame(pintar); if (ahora - antes < (modo !== 'escucha' && modo !== 'habla' && !document.hasFocus() ? 96 : modo === 'reposo' ? 46 : 30)) return;   // con otra ventana delante, a lo mínimo
+  if (!vivo) return; requestAnimationFrame(pintar); if (document.body.classList.contains('chat') && ahora - antes < 700) return; if (ahora - antes < (modo !== 'escucha' && modo !== 'habla' && !document.hasFocus() ? 96 : modo === 'reposo' ? 46 : 30)) return;   // con otra ventana delante, a lo mínimo
  
   const lento = quieto.matches ? .15 : 1, dt = Math.min(.08, (ahora - antes) / 1000); antes = ahora; reloj += dt * lento;
   const k = Math.min(devicePixelRatio || 1, 1.75), w = A.clientWidth, h = A.clientHeight; if (!w || !h || !al) return;
