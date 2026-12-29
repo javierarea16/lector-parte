@@ -106,9 +106,11 @@ for quien, d in TODO.items():
     if quien == "gemini":
         es[(222 - y0) * Z:, (662 - x0) * Z:] = 0
     es[int((d["pie"] + 3 - y0) * Z):] = 0
-    n, l, st, _ = cv2.connectedComponentsWithStats(es)
-    es = np.isin(l, [i for i in range(1, n) if st[i, 4] > 500]).astype(np.float32)
-    A = np.clip(g(es, 1.3) * 1.5 - .35, 0, 1)
+    def limpio(q):
+        n, l, st, _ = cv2.connectedComponentsWithStats(q)
+        return np.clip(g(np.isin(l, [i for i in range(1, n) if st[i, 4] > 500]).astype(np.float32), 1.3) * 1.5 - .35, 0, 1)
+    A = limpio(es)
+    justo = limpio(antes * es) * paso(.07, .15, g(cv2.dilate(im.max(2), np.ones((5, 5))), 1.5)) if d["capa"] else A        # brazos, piernas y cabeza, sin la sombra de la capa alrededor
     piezas = {}
     miembros = np.max([M[k] for k in ("brazoI", "brazoD", "piernaI", "piernaD", "cabeza")], 0)
     hueco = cv2.inpaint((im * 255).astype(np.uint8), (cv2.dilate(miembros * A, np.ones((7, 7))) > .15).astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32) / 255
@@ -116,10 +118,15 @@ for quien, d in TODO.items():
     F = im * (1 - miembros[..., None]) + hueco * miembros[..., None]
     quita = (M["cabeza"] if d["capa"] else np.clip(g(cv2.dilate(miembros, np.ones((13, 13))), 2) * 1.2, 0, 1)) * (1 - M["torso"])
     luz = 1 if d["capa"] else np.maximum(M["torso"], paso(.10, .20, g(cv2.dilate(im.max(2), np.ones((7, 7))), 2)))   # sin capa, lo oscuro es aire
+    if d["capa"]:                                                         # el revés de la capa es negro, y abajo se pierde en la noche
+        claro = paso(.13, .30, g(cv2.dilate(F.max(2), np.ones((5, 5))), 2))
+        F = F * claro[..., None]
+        filas = np.mgrid[0:h, 0:w][0] / Z + y0
+        luz = 1 - paso(d["pie"] - 45, d["pie"] - 8, filas) * (1 - claro)
     piezas["fondo"] = (F, A * (1 - quita) * luz)
     piezas["torso"] = (np.where(M["cabeza"][..., None] > .5, hueco, im), M["torso"] * A)
     for k in ("brazoI", "brazoD", "piernaI", "piernaD", "cabeza"):
-        a = M[k] * A
+        a = M[k] * justo
         if k.startswith("brazo"):                                         # nace blando en el hombro
             hx, hy = d["hu"]["hombro" + k[-1]]
             Y, X = np.mgrid[0:h, 0:w]
