@@ -59,9 +59,12 @@ api.mirarVersion = async () => { try { const v = await version(Date.now() - (+lo
 /** [frase sin tildes ni signos, qué hacer]. Lo que devuelven es lo que se dice. */
 /** Lo que sale de la web de la unidad lleva «casa»: se dice y se enseña aquí, pero ni pasa a la IA de internet ni al móvil. «fuera» es lo mismo sin eso. */
 const deCasa = r => r.casa ? r : r.di;
+/** Tras una respuesta de la web, lo corto sigue con ella: «¿y la siguiente?», «mañana», «¿y de puerta?». */
+let trasWeb = 0;
+const SIGUE = /^(?:y\b.{2,40}|(?:(?:el|la|los|las|de|en|para|a|este|esta|pasado|fin|dia|proxim[oa]) )*(?:ma[nm]a\w{1,3}|hoy|semana|mes|finde|siguiente|lunes|martes|miercoles|jueves|viernes|sabado|domingo|\d{1,2}(?: de [a-z]+)?)(?: que viene| siguiente)?)$/;
 /** Preguntas sobre la web de la unidad (servicios, cantina, vehículos, caducidades). La frase la entiende pc/web_unica.py; null si no iba de eso. */
 async function preguntarWeb(real) {
-  const r = await api.orden({ que: 'preguntar_web', frase: real }); if (!r.di) return null;
+  const r = await api.orden({ que: 'preguntar_web', frase: real }); if (!r.di) return null; trasWeb = Date.now();
   if (r.lista && r.lista.length) api.lista(r.titulo, r.lista); return r;
 }
 const PREGUNTA = /^(?:y )?(?:(?:dime|ensename|mira|sabes|me dices|a ver) )?(?:a |en |de |hasta )?(?:que|quien|quienes|cuando|cuant[oa]s?|cual|cuales|como|donde|tengo|tenemos|estoy|estamos|debo|hay|esta|quedan?|me (?:toca|quedan?|caduca)|(?:el |los |las |la |mis? )?(?:proxim[oa]s?|servicios?|guardias?|cantina|saldo|vehiculos|caducidades|festivos?|eventos|lista de ordenanza|ordenanza|itv|ap|dias libres))\b/;
@@ -150,9 +153,10 @@ api.pintarEjemplos = function (d, mandarla) {
 };
 const llano = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[¿?¡!.,;:«»"]/g, '').replace(/\s+/g, ' ').trim();
 /** → una promesa con lo que hay que decir ('' si nada), o null si la frase no es de estas. */
-api.ya = function (t, movil) {
+api.ya = function (t, movil, yaMirado) {
   if (!pc) return null;
   const real = t.replace(/[¿?¡!]/g, '').replace(/^(?:oye |hola )?(?:ori[oó]n),? /i, '').replace(/[.,\s]+$/, '').replace(/,? por favor$/i, '').trim(), l = llano(real);
+  if (!movil && !yaMirado && Date.now() - trasWeb < 9e5 && SIGUE.test(l)) return preguntarWeb(real).then(r => r || api.ya(t, movil, true));
   for (const [r, f] of YA) { const m = r.exec(l); if (m) { const x = f(m, real); if (x !== null) return Promise.resolve(x); } }
   if (!movil && l.length < 130 && PREGUNTA.test(l)) return preguntarWeb(real);
   return null;

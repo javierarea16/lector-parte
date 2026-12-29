@@ -63,6 +63,7 @@ LA WEB DE LA UNIDAD
 - "¿qué servicio tengo mañana?", "¿cuándo tengo servicio?", "¿quién está de puerta el viernes?", "¿qué tiene Pérez esta semana?".
 - "¿cuánto debo en la cantina?", "¿qué vehículos fallan?", "¿qué vehículos tienen que pasar la ITV?", "¿qué me caduca?", "¿cuántos AP me quedan?", "¿cuándo es el próximo festivo?".
 - Ves lo mismo que te deja ver tu usuario en la web. "buenos días" también cuenta lo tuyo.
+- "¿qué servicios hay esta semana?" son los de todos; "¿qué servicio tengo?", los tuyos. Luego puedes seguir con "¿y la siguiente?", "mañana" o "¿y de puerta?".
 - Contesta Orión en este PC, sin ninguna IA. Lo que sale de la web no va a las IA de internet ni a Telegram.
 - La contraseña no se guarda. El pase de entrada y los últimos datos quedan en este PC, cifrados por Windows, y se borran al desconectar. Sin internet te dice lo último que vio y de cuándo es.
 

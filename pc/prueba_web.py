@@ -98,6 +98,33 @@ with tempfile.TemporaryDirectory() as t:
         "¿Qué vehículos están prestados?": "Moto 2 (ET-9), a Otra, vuelve mañana.",
     }.items():
         assert P(q) == r, (q, P(q), r)
+    # como se habla de verdad: los de todos, con erratas y siguiendo el hilo
+    assert P("QUE SERVICIOS HAY MAÑANA?") == "Mañana: PUERTA, Inventado.", P("QUE SERVICIOS HAY MAÑANA?")
+    assert P("QUIEN TIENE SERVICIO MAÑAMA?") == "Mañana: PUERTA, Inventado.", P("QUIEN TIENE SERVICIO MAÑAMA?")
+    assert P("quien tiene servicio?") == "Hoy no hay nadie de servicio.", P("quien tiene servicio?")
+    assert P("MAÑANA") == "Mañana: PUERTA, Inventado.", P("MAÑANA")
+    assert P("y la siguiente?").startswith("Pasado mañana:") or "ESTADO MAYOR, Ficticia" in P("pasado mañana"), P("pasado mañana")
+    assert P("¿Quién está de puerta mañana?") and P("¿y de estado mayor?") == "Mañana no hay nadie de ESTADO MAYOR.", P("¿y de estado mayor?")
+    assert P("¿Y Ficticia?") == "Ficticia: mañana tiene VACACIONES.", P("¿Y Ficticia?")
+    assert "PUERTA" in P("¿Qué servicio tengo mañana?") and P("¿y pasado mañana?") == "Pasado mañana no tienes nada puesto."
+    # por semanas, con el calendario quieto en un martes
+    from unittest import mock
+    martes, w = dt.date(2026, 12, 29), c.web
+    ds = {"gs": {"t": "2026-12-29T08:00", "d2": "2027-02-28"}, "tipos": WEB["tipos"], "ficha": {"servicios": []}, "personas": WEB["personas"],
+          "servicios": [["1", "2026-12-30", 1, "PUERTA", 0, 0], ["2", "2027-01-05", 1, "GUARDIA SEG.", 0, 0], ["1", "2027-01-13", 1, "PUERTA", 0, 0], ["2", "2026-12-29", 1, "OFICINA", 0, 0]]}
+    with mock.patch.object(w, "hoy", lambda: martes), mock.patch.object(w, "trae", lambda *a: ds):
+        R = lambda q: (w.contestar(q) or {}).get("di")
+        assert R("QUE SERVICIOS HAY ESTA SEMANA?") == "Esta semana: Mañana, PUERTA, Inventado.", R("QUE SERVICIOS HAY ESTA SEMANA?")
+        assert R("Y LA SIGUIENTE?") == "La semana que viene: El martes 5 de enero, GUARDIA SEG., Ficticia.", R("Y LA SIGUIENTE?")
+        w.antes = None
+        R("¿qué servicios hay la semana que viene?")
+        assert R("y la siguiente") == "La semana del 11 de enero: El miércoles 13 de enero, PUERTA, Inventado.", R("y la siguiente")
+        assert R("¿quién está de servicio hoy?") == "Hoy no hay nadie de servicio. Sí hay gente puesta en OFICINA.", R("¿quién está de servicio hoy?")
+        assert "ningún servicio puesto" in R("¿quién está de servicio el 20 de febrero?") and "de hoy" in R("¿quién está de servicio el 20 de febrero?"), R("¿quién está de servicio el 20 de febrero?")
+        assert R("Qué servicios tengo esta semana") == "Esta semana no tienes nada puesto."
+        w.antes = None
+        assert R("mañana") is None and R("y la siguiente?") is None and R("cuéntame algo de mañana") is None
+    w.antes = None
     x = c.preguntar_web("¿Qué vehículos fallan?")
     assert x["casa"] and x["di"] == "Hay 1 de 2 vehículos operativos. Fallan: Furgón 1 (ET-1234), inoperativo, Embrague." and x["lista"] == [["Furgón 1 (ET-1234)", "Inoperativo: Embrague"]], x
     assert "Carné militar caduca" in P("¿Qué me caduca?") and "Reconocimiento" not in P("¿Qué me caduca?") and "Inventado, DNI caducó" in P("¿A quién le caduca algo?")

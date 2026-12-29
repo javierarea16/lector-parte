@@ -3,6 +3,7 @@ La contraseña se usa una vez para entrar y no se guarda; el pase de entrada y l
 Se contesta aquí, sin ninguna IA: los nombres no salen a internet. Al servidor solo se le piden «entrar», «datos» y «salir»."""
 import concurrent.futures
 import datetime as dt
+import difflib
 import hashlib
 import json
 import re
@@ -20,6 +21,12 @@ QUEDA = {"web": ("hoy", "yo", "gs", "ficha", "tipos", "festivos", "ordenanza", "
          "cantina": ("hoy", "cuenta", "proximoCobro"), "vehiculos": ("hoy", "vehiculos", "fallos", "prestamos", "material")}
 INICIO = re.compile(r"^(?:y )?(?:(?:dime|ensename|mira|sabes|me dices|a ver) )?(?:a |en |de |hasta )?(?:que|quien|quienes|cuando|cuant[oa]s?|cual|cuales|como|donde|tengo|tenemos|estoy|estamos|debo|hay|esta|queda|quedan|me (?:toca|queda|quedan|caduca)|"
                     r"(?:el |los |las |la |mis? )?(?:proxim[oa]s?|servicios?|guardias?|cantina|saldo|vehiculos|caducidades|festivos?|eventos|lista de ordenanza|ordenanza|itv|ap|dias libres))\b")
+SEGUIDO = 900                                                # segundos en los que «¿y mañana?» sigue con la pregunta de antes
+CUANDO = re.compile(r"\b(?:pasado manana|manana|hoy|(?:el |este |proximo )*(?:fin de semana|finde)(?: que viene)?|(?:la |esta |de |toda |proxima )*semana(?: que viene| proxima)?|(?:el |este |del |proximo )*mes(?: que viene)?|"
+                    r"(?:el |dia )*\d{1,2}(?: de (?:%s))?|(?:el |este )?(?:%s)(?: que viene)?)\b" % ("|".join(avisos.MESES), "|".join(avisos.DIAS)))
+OTRO = re.compile(r"(?:y )?(?:(?:el|la|los|las|de|en|para|a) )*(?:siguientes?|que vienen?|proxim[oa]s?|otr[oa]|despues)(?: (?:dia|semana|mes))?")
+TODOS = re.compile(r"(?:y )?(?:(?:dime|ensename|mira|sabes|me dices|a ver) )?(?:(?:que|cual|cuales|cuantos) (?:son )?(?:los )?(?:servicios?|guardias?)(?: de \w+)? (?:hay|son|estan|tenemos|se hacen|salen|toca|tocan)\b|(?:los |las )?(?:servicios|guardias) (?:de|para|del|que hay)\b|(?:los |las )?(?:servicios|guardias)$)")
+PALABRAS = ("manana", "semana", "siguiente", "servicio", "servicios", "guardia", "guardias", "quien", "quienes", "cuando", "vacaciones", "proxima", "festivo", *avisos.DIAS)
 N = {i + 1: m for i, m in enumerate(avisos.MESES)}
 
 
@@ -121,6 +128,7 @@ class WebUnica:
         self.url, self.pedir, self.f, self.cifra, self.hoy = url, pedir, archivo, cifra, hoy
         self.token, self.motivo, self.viejo, self.candados = "", "", {}, {s: threading.Lock() for s in SECCIONES}
         self.guarda = threading.Lock()
+        self.antes, self.pone = None, None                   # la última pregunta de días (cuándo, frase, días), para «¿y la siguiente?»; los días ya sabidos de esta
         try:
             self.d = json.loads(cifra(archivo.read_bytes(), False))
         except (OSError, ValueError):
@@ -247,15 +255,75 @@ class WebUnica:
         """→ {di, titulo?, lista?}, o None si la pregunta no va de la web."""
         l = re.sub(r"[^\w ]", " ", llano(frase))
         l = re.sub(r"\s+", " ", l).strip()
-        if not self.token or len(l) > 130 or not INICIO.match(l):
+        if not self.token or len(l) > 130:
+            return None
+        l, self.pone = self._sigue(self._bien(l)), None
+        if isinstance(l, tuple):
+            l, self.pone = l
+        if not INICIO.match(l):
             return None
         for sec, f in (("cantina", self._cantina), ("vehiculos", self._vehiculos), ("web", self._caduca), ("web", self._libres), ("web", self._fiestas), ("web", self._ordenanza), ("web", self._servicios)):
             r = f(l)
             if r:
+                if f in (self._fiestas, self._ordenanza, self._servicios):
+                    self.antes = (time.monotonic(), l, self._dias(l))
                 r = {"di": r} if isinstance(r, str) else r
                 r["di"] = re.sub(r"\.\.+$", ".", r["di"]) + self._de_cuando(sec)
                 return r
         return None
+
+    def _bien(self, l):
+        """Con las erratas de las palabras que importan arregladas («mañama», «servico»). Los nombres de la gente no se tocan."""
+        suyos = {w for p in self._guardadas() for w in re.findall(r"\w+", llano((p.get("nombre") or "") + " " + (p.get("alias") or "")))}
+        def una(w):
+            if len(w) < 5 or w in PALABRAS or w in suyos or w in ("cuanto", "cuantos", "cuanta", "cuantas", "quiere", "quieren", "semanas", "servido", "manzana", "proximo", "proximos", "festivos", "domingos", "sabados"):
+                return w
+            x = difflib.get_close_matches(w, PALABRAS, 1, .82)
+            return x[0] if x and abs(len(x[0]) - len(w)) < 2 else w
+        return " ".join(una(w) for w in l.split())
+
+    def _sigue(self, l):
+        """«¿y la siguiente?», «mañana», «¿y de puerta?», «¿y Pérez?»: lo de antes, cambiando eso. → frase, o (frase, días)."""
+        if not self.antes or time.monotonic() - self.antes[0] > SEGUIDO or len(l) > 45:
+            return l
+        _, vieja, c = self.antes
+        sin = re.sub(r"\s+", " ", CUANDO.sub(" ", vieja)).strip()
+        sin = re.sub(r"(?: (?:de|para|en|el|la|los|a))+$", "", sin)
+        hoy = self.hoy()
+        if OTRO.fullmatch(l):
+            a, b, _ = c or (hoy, hoy, "")
+            if "semana" in l and a == b:
+                a, b = hoy - dt.timedelta(hoy.weekday()), hoy + dt.timedelta(6 - hoy.weekday())
+            if a == b:
+                d = a + dt.timedelta(1)
+                return sin, (d, d, _dicho(d, hoy))
+            if (b - a).days > 6 and b.day > 27 or "mes" in l:
+                a = b + dt.timedelta(1) if b.day > 27 else (a.replace(day=1) + dt.timedelta(32)).replace(day=1)
+                return sin, (a, (a + dt.timedelta(32)).replace(day=1) - dt.timedelta(1), "en " + N[a.month])
+            a = b + dt.timedelta(1 if b.weekday() == 6 else 7 - b.weekday())
+            return sin, (a, a + dt.timedelta(6), "la semana que viene" if 0 < (a - hoy).days <= 7 else "la semana del %d de %s" % (a.day, N[a.month]))
+        if CUANDO.search(l) and re.fullmatch(r"(?:(?:y|a|en|para|de|el|la|los|pero|digo|no) ?)*", re.sub(r"\s+", " ", CUANDO.sub(" ", l)).strip()):
+            return sin + " " + l
+        m = re.fullmatch(r"y (?:(?:el|la|los|las|de|a|en|quien|esta) )*(.+)", l)
+        if m and not CUANDO.search(l):
+            d = (self.d.get("web") or {}).get("que", {})
+            if self._codigos(m[1], d):
+                return ("quien esta de " + m[1], c) if c else "quien esta de " + m[1]
+            if self._gente(m[1], self._guardadas()):
+                return ("que tiene " + m[1], c) if c else "que tiene " + m[1]
+        return l
+
+    def _dias(self, l):
+        return self.pone or dias(l, self.hoy())
+
+    def _vacio(self, d, c):
+        """Por qué puede que no salga nadie: no hay datos de estos días, o están puestos en otra cosa."""
+        ss = [s for s in d.get("servicios") or [] if s[3]]
+        if not any(abs((_f(s[1]) - c[0]).days) <= 7 for s in ss):
+            t = str((d.get("gs") or {}).get("t") or "")[:10]
+            return " De hecho, en la web no hay ningún servicio puesto por esas fechas. Lo último que llegó de Gestión de servicios es %s: vuelve a mandarlo desde allí, con «Enviar a la web»." % ("de " + _dicho(_f(t), self.hoy()).replace("el ", "", 1) if (self.hoy() - _f(t)).days < 2 else "del %d de %s" % (_f(t).day, N[_f(t).month]))
+        o = list(dict.fromkeys(s[3] for s in ss if c[0] <= _f(s[1]) <= c[1]))
+        return " Sí hay gente puesta en " + _y(o[:6]) + "." if o else ""
 
     def _cantina(self, l):
         if not (re.search(r"\bcantina\b", l) and re.search(r"\b(?:debo|deuda|cuenta|saldo|bote|cuanto|pagar|cobr\w+|cantina$)", l) or re.fullmatch(r"(?:cuanto )?(?:dinero )?debo(?: yo)?|(?:cuanto|que) (?:bote|saldo) (?:tengo|me queda)", l)):
@@ -399,7 +467,7 @@ class WebUnica:
     def _fiestas(self, l):
         hoy = self.hoy()
         if re.search(r"\bfestivos?\b|\bfiesta\b", l):
-            c = dias(l, hoy)
+            c = self._dias(l)
             x = [f for f in self.trae("web").get("festivos") or [] if (c[0] <= _f(f[0]) <= c[1] if c else _f(f[0]) >= hoy)]
             if c and not x:
                 return _may(c[2]) + " no hay ningún festivo apuntado."
@@ -408,7 +476,7 @@ class WebUnica:
             d = self.trae("web")
             if "eventos" not in d:
                 return "Tu usuario de la web no puede ver los eventos."
-            c = dias(l, hoy) or (hoy, hoy + dt.timedelta(60), "en los próximos dos meses")
+            c = self._dias(l) or (hoy, hoy + dt.timedelta(60), "en los próximos dos meses")
             x = sorted((e for e in d["eventos"] if _f(e[2]) <= c[1] and _f(e[3] or e[2]) >= c[0]), key=lambda e: e[2])
             return "; ".join(e[0] + ", " + _dicho(_f(e[2]), hoy) + (" hasta " + _dicho(_f(e[3]), hoy) if e[3] and e[3] != e[2] else "") for e in x[:6]) + "." if x else _may(c[2]) + " no hay eventos apuntados en la web."
         return None
@@ -419,7 +487,7 @@ class WebUnica:
         o = self.trae("web").get("ordenanza")
         if not o:
             return None
-        c = dias(l, self.hoy())
+        c = self._dias(l)
         x = next((y for y in o if c and y["fecha"] == c[0].isoformat()), None if c else o[-1])
         if not x:
             return "De ese día no hay lista de ordenanza en la web."
@@ -454,12 +522,14 @@ class WebUnica:
     def _servicios(self, l):
         hoy = self.hoy()
         quien = re.match(r"(?:y )?(?:(?:dime|ensename|mira|sabes|me dices|a ver) )?(?:a )?quien(?:es)? (?:es(?:ta|tan)?|entran?|hay|van?|le toca|tienen?|trabajan?|sale[n]?|libran?|falta[n]?)\b", l)
+        todos = not re.search(r"\b(?:me|mi|mis|tengo|yo|estoy)\b", l) and TODOS.match(l) and not self._gente(l, self._guardadas())
         serv = re.search(r"\b(?:servicios?|guardias?|entro|libro)\b|\bme toca\b", l)
         otro = re.search(r"\b(?:que (?:tiene|le toca|hace)|donde esta|cuando (?:entra|libra|tiene))\b", l) and not re.search(r"\b(?:pendiente|correos?|telefono|debe|cumple\w*|archivos?|carpeta)\b", l) and self._gente(l, self._guardadas())
         if not quien and not otro and not (serv and not re.search(r"\b(?:gestion de|windows|ordenador|internet|google|correo)\b", l)):
             return None
         d = self.trae("web")
-        c = dias(l, hoy)
+        c = self._dias(l)
+        quien = quien or todos and "servicios" in d
         if quien:
             cods = self._codigos(l, d)
             if not cods and not (serv or c and re.search(r"quien(?:es)? (?:hay|entran?|trabajan?|esta|estan)(?: de servicio)? (?:hoy|manana|pasado|el)\b", l)):
@@ -477,17 +547,17 @@ class WebUnica:
                 if s[3] and s[0] in n and c[0] <= _f(s[1]) <= c[1] and (s[3] in cods if cods else self._grupo(s[3], d) == "servicio" or not serv):
                     g.setdefault((s[1], s[3]), []).append(n[s[0]])
             if not g:
-                return _may(c[2]) + " no hay nadie " + ("de " + _y(cods) if cods else "de servicio") + "."
+                return _may(c[2]) + " no hay nadie " + ("de " + _y(cods) if cods else "de servicio") + "." + ("" if cods else self._vacio(d, c))
             o = [t[0] for t in d.get("tipos") or []]
             k = sorted(g, key=lambda x: (x[0], o.index(x[1]) if x[1] in o else 999))
             un = c[0] == c[1]
-            lista = [[x[1] + ("" if un else ", " + _dicho(_f(x[0]), hoy)), _y(g[x])] for x in k]
+            lista = [[x[1] if un else _may(_dicho(_f(x[0]), hoy)) + ", " + x[1], _y(g[x])] for x in k]
             tot = sum(len(v) for v in g.values())
             if len(cods) == 1 and un and tot <= 8:
                 return _may(c[2]) + " de " + cods[0] + ": " + _y(g[k[0]]) + "."
             if tot <= 10:
                 return {"di": _may(c[2]) + ": " + "; ".join(a + ", " + b for a, b in lista) + ".", "titulo": "Servicios", "lista": lista}
-            return {"di": _may(c[2]) + " hay %d personas puestas. Te las enseño." % tot, "titulo": "Servicios, " + c[2], "lista": lista}
+            return {"di": _may(c[2]) + (" hay %d personas puestas. Te las enseño." if un else " hay %d servicios puestos. Te los enseño, día por día.") % tot, "titulo": "Servicios, " + c[2], "lista": lista}
         if not (d.get("gs") or {}).get("t"):
             return "En tu web todavía no están los datos de Gestión de servicios."
         q = self._quien(l, d)
