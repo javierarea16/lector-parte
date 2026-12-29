@@ -9,7 +9,7 @@
  */
 
 const ZONA = 'Europe/Madrid';
-const VERSION = '1.1';
+const VERSION = '1.2';
 const DIAS_SESION = 60;
 
 // Todo el mundo tiene la cantina y su propia ficha. Lo demás, con permiso. El administrador lo tiene todo.
@@ -877,6 +877,9 @@ const WEB = (function () {
         .map(function (s) { return [s.fecha, s.codigo, +s.slot]; }).sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[2] - b[2]; });
     }
     if (mia || ve) { out.tipos = json(ajuste_('gs_tipos', ''), []); out.festivos = json(ajuste_('gs_festivos', ''), []); }
+    // Lista de ordenanza: la ve el cabo de Estado Mayor el día antes y el mismo día, y quien puede ver los servicios.
+    const listas = [hoy, sumarDias_(hoy, 1)].filter(function (f) { return ve || (mia && caboEM(mia, ss, f)); });
+    if (listas.length && ajuste_('gs_t', '')) out.ordenanza = listas.map(function (f) { return { fecha: f, lista: ordenanza(ps, ss, f) }; });
     if (ve) {
       const desde = sumarDias_(hoy, -7);
       out.servicios = ss.filter(function (s) { return s.fecha >= desde && (s.codigo || s.cambiado); }).map(function (s) {
@@ -902,6 +905,32 @@ const WEB = (function () {
       });
     }
     return out;
+  }
+
+  /* ---- lista de ordenanza: quién trabaja ese día y está en la primera formación ---- */
+  function delDia(ss, id, f) {
+    return ss.filter(function (s) { return s.personaId === id && s.fecha === f && s.codigo; })
+      .sort(function (a, b) { return a.slot - b.slot; }).map(function (s) { return s.codigo; });
+  }
+  function soldado(p) { return /SOLDADO|SDO/.test(norm_(p.rango)); }
+  function lleva(cs, que) { return cs.some(function (c) { return norm_(c) === que; }); }
+  function caboEM(p, ss, f) { return !soldado(p) && lleva(delDia(ss, p.id, f), 'ESTADO MAYOR'); }
+  /** Los tipos traen la casilla «Falta al trabajo» del programa (desde la 4.6); sin ella, faltan los del grupo LIBRE. */
+  function falta(c, tipos) {
+    const n = norm_(c), t = tipos.filter(function (x) { return norm_(x[0]) === n; })[0];
+    if (/^NO DISP/.test(n)) return true;
+    if (!t) return false;
+    return t.length > 3 ? !!t[3] : norm_(t[1]) === 'LIBRE' && !/^(MANIOBRAS|JIA|JIC)$/.test(n);
+  }
+  function ordenanza(ps, ss, f) {
+    const tipos = json(ajuste_('gs_tipos', ''), []);
+    const fiesta = [0, 6].indexOf(diaSemana_(f)) >= 0 || json(ajuste_('gs_festivos', ''), []).some(function (x) { return x[0] === f; });
+    return ps.filter(function (p) { return p.activo === '1'; }).sort(function (a, b) { return a.orden - b.orden; }).map(function (p) {
+      const cs = delDia(ss, p.id, f);
+      if (cs.some(function (c) { return falta(c, tipos); }) || lleva(cs, 'AUTOBUS') || (soldado(p) && lleva(cs, 'ESTADO MAYOR'))) return null;
+      if (fiesta && !cs.length) return null;             // en fin de semana y festivo solo viene quien tiene servicio
+      return [p.rango, p.alias || p.nombre, cs.join(' + ')];
+    }).filter(Boolean);
   }
 
   function completa(p) {

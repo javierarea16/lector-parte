@@ -4,7 +4,7 @@
 
 const PARAM = new URLSearchParams(location.search).get('api');
 const API = PARAM || window.WEB_API || '';
-const S = { token: localStorage.getItem('web_token') || '', d: null, sello: 0, pest: 'inicio', dia: '', vista: 'dia', busca: '', ocupado: 0 };
+const S = { token: localStorage.getItem('web_token') || '', d: null, sello: 0, pest: 'inicio', dia: '', vista: 'dia', busca: '', dep: '', sel: '', resu: {}, pedido: 0, ocupado: 0 };
 const raiz = document.getElementById('raiz');
 
 /* ---------------- utilidades ---------------- */
@@ -26,6 +26,14 @@ function color(cod) { const t = (S.d.tipos || []).find(x => norma(x[0]) === norm
 const festivo = iso => { const f = (S.d.festivos || []).find(x => x[0] === iso); return f ? f[1] : ''; };
 const finde = iso => [0, 6].includes(aFecha(iso).getDay()) || !!festivo(iso);
 function tinta(c) { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140 ? '#000' : '#fff'; }
+const grupo = cod => { const t = (S.d.tipos || []).find(x => norma(x[0]) === norma(cod)); return t ? norma(t[1]) : ''; };
+const eur = x => x.toFixed(2).replace('.', ',') + ' €';
+const plural = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
+/** Círculo con las iniciales; el color sale del nombre, siempre el mismo. */
+function cara(p, grande) {
+  const t = String(p.nombre || p.alias || '?').trim().split(/\s+/), n = norma(p.nombre).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+  return '<span class="cara' + (grande ? ' g' : '') + '" style="background:hsl(' + n + ',42%,32%)">' + h((t[0][0] + (t[1] ? t[1][0] : '')).toUpperCase()) + '</span>';
+}
 const pinta = cod => { const c = color(cod); return 'background:' + c + ';color:' + tinta(c); };
 
 const ICON = {
@@ -37,6 +45,11 @@ const ICON = {
   cuenta: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.4 4.2-6.5 8-6.5s7 2.1 8 6.5"/></svg>',
   mas: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
   vehiculos: '<svg viewBox="0 0 24 24"><path d="M4 16V11l2-5h12l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="16" r="1.6"/><circle cx="16.5" cy="16" r="1.6"/><path d="M5.5 11h13"/></svg>',
+  cantina: '<svg viewBox="0 0 24 24"><path d="M5 8h11v7a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2M8 2.5v2.5M12.5 2.5v2.5"/></svg>',
+  ordenanza: '<svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17" rx="2"/><path d="M9 2.5h6v3H9zM8 11l1.3 1.3L11.5 10M14 11.5h2.5M8 16l1.3 1.3L11.5 15M14 16.5h2.5"/></svg>',
+  dias: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg>',
+  caduca: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M14.5 10H18M14.5 14H18"/></svg>',
+  recuento: '<svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>',
   recarga: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>'
 };
 
@@ -69,7 +82,7 @@ function carga() {
   if (S.ocupado && !b) { b = document.createElement('div'); b.className = 'cargando'; document.body.appendChild(b); }
   if (!S.ocupado && b) b.remove();
 }
-function fuera() { S.token = ''; S.d = null; S.sello = 0; ['web_token', 'web_puente', 'web_copia', 'web_cantina_copia', 'web_veh_copia', 'cantina_fotos'].forEach(k => localStorage.removeItem(k)); cerrar(); pintar(); }
+function fuera() { S.token = ''; S.d = null; S.sello = 0; S.resu = {}; S.sel = ''; S.dep = ''; S.pedido = 0; ['web_token', 'web_puente', 'web_copia', 'web_cantina_copia', 'web_veh_copia', 'cantina_fotos'].forEach(k => localStorage.removeItem(k)); cerrar(); pintar(); }
 function brindis(t, mal) {
   document.querySelectorAll('.brindis').forEach(x => x.remove());
   const b = document.createElement('div'); b.className = 'brindis' + (mal ? ' mal' : ''); b.textContent = t; document.body.appendChild(b);
@@ -111,33 +124,45 @@ async function comprobarCA() {
 }
 
 /* ---------------- pintar ---------------- */
+const Q = PARAM ? '?api=' + encodeURIComponent(PARAM) : '';
+const ENLACE = { cantina: 'cantina/' + Q, vehiculos: 'vehiculos/' + Q };
 function paginas() {
   const p = [['inicio', 'Inicio']];
   if (puede('serv_ver')) p.push(['servicios', 'Servicios']);
-  if (puede('fichas_ver')) p.push(['personal', 'Personal']);
+  if (S.d.ordenanza) p.push(['ordenanza', 'Ordenanza']);
+  if (puede('fichas_ver')) p.push(['personal', 'Personal'], ['dias', 'Días libres'], ['caduca', 'Caducidades']);
+  if (puede('serv_ver')) p.push(['recuento', 'Recuento']);
+  p.push(['cantina', 'Cantina']);
+  if (puede('veh_ver')) p.push(['vehiculos', 'Vehículos']);
   if (puede('serv_editar') || puede('fichas_editar')) p.push(['qr', 'Pasar datos']);
   if (admin()) p.push(['usuarios', 'Usuarios']);
   p.push(['cuenta', 'Mi cuenta']);
   return p;
 }
+/** Botón de menú: las secciones de aquí cambian de pantalla; la cantina y los vehículos son un enlace. */
+const boton = (p, on) => ENLACE[p[0]] ? '<a href="' + ENLACE[p[0]] + '">' + ICON[p[0]] + h(p[1]) + '</a>' : '<button data-pest="' + p[0] + '" class="' + (on ? 'on' : '') + '">' + ICON[p[0]] + h(p[1]) + '</button>';
 function pintar() {
   if (!S.token || !S.d) return entrada();
   const ps = paginas();
   if (S.pest !== 'mas' && !ps.some(p => p[0] === S.pest)) S.pest = 'inicio';
-  const cortas = ps.length > 5 ? ps.slice(0, 4).concat([['mas', 'Más']]) : ps;
-  const enMas = ps.slice(4).some(p => p[0] === S.pest) && ps.length > 5;
-  const y = document.querySelector('.semana') ? document.querySelector('.semana').scrollTop : 0;
-  const vista = { inicio: vInicio, servicios: vServicios, personal: vPersonal, qr: vQR, usuarios: vUsuarios, cuenta: vCuenta, mas: () => vMas(ps.slice(4)) }[S.pest];
+  const fijas = ps.length > 5 ? (puede('serv_ver') ? ['inicio', 'servicios', 'personal', 'cantina', 'vehiculos'] : ['inicio', 'ordenanza', 'cantina', 'vehiculos', 'cuenta']).map(k => ps.find(p => p[0] === k)).filter(Boolean).slice(0, 4) : ps;
+  const resto = ps.filter(p => !fijas.includes(p)), cortas = resto.length ? fijas.concat([['mas', 'Más']]) : ps;
+  const enMas = resto.some(p => p[0] === S.pest);
+  const vieja = document.querySelector('.semana'), y = vieja ? [vieja.scrollLeft, vieja.scrollTop, vieja.dataset.k] : null;
+  const vista = { inicio: vInicio, servicios: vServicios, personal: vPersonal, ordenanza: vOrdenanza, dias: vDias, caduca: vCaduca, recuento: vRecuento, qr: vQR, usuarios: vUsuarios, cuenta: vCuenta, mas: () => vMas(resto) }[S.pest];
   const tit = S.pest === 'inicio' ? 'Hola, ' + S.d.yo.nombre.split(' ')[0] : S.pest === 'mas' ? 'Más' : ps.find(p => p[0] === S.pest)[1];
-  raiz.innerHTML = '<div class="app"><aside class="lateral"><div class="marca"><img src="../vehiculos/logo.png" alt=""><div><b>Gestión de Servicios</b><small>Web</small></div></div>' +
-    ps.map(p => '<button data-pest="' + p[0] + '" class="' + (S.pest === p[0] ? 'on' : '') + '">' + ICON[p[0]] + h(p[1]) + '</button>').join('') + '</aside>' +
+  raiz.innerHTML = '<div class="app"><aside class="lateral"><div class="marca"><img src="escudo.png" alt=""><div><b>Gestión de Servicios</b><small>Web</small></div></div>' +
+    ps.map(p => boton(p, S.pest === p[0])).join('') + '</aside>' +
     '<main class="cuerpo"><div class="cab"><div class="crece"><h1>' + h(tit) + '</h1><div class="fecha">' + h(largo(S.d.hoy)) + '</div></div><div class="botones"><button class="redondo" data-acc="recargar" title="Actualizar">' + ICON.recarga + '</button></div></div>' +
-    vista() + '</main><nav class="nav">' + cortas.map(p => '<button data-pest="' + p[0] + '" class="' + (S.pest === p[0] || (p[0] === 'mas' && enMas) ? 'on' : '') + '">' + ICON[p[0]] + h(p[1]) + '</button>').join('') + '</nav></div>';
-  const s = document.querySelector('.semana'); if (s) s.scrollTop = y;
+    vista() + '</main><nav class="nav">' + cortas.map(p => boton(p, S.pest === p[0] || (p[0] === 'mas' && enMas))).join('') + '</nav></div>';
+  const s = document.querySelector('.semana');
+  if (s && y && y[2] === s.dataset.k) { s.scrollLeft = y[0]; s.scrollTop = y[1]; }
+  else if (s && s.querySelector('th.hoy')) s.scrollLeft = Math.max(0, s.querySelector('th.hoy').getBoundingClientRect().left - s.getBoundingClientRect().left - 180);
+  const pf = document.getElementById('panelf'); if (pf && S.sel) ponFicha(pf, S.sel);
 }
 
 async function entrada() {
-  raiz.innerHTML = '<div class="entrada"><img src="../vehiculos/logo.png" alt=""><div class="t1">POLICÍA MILITAR</div><div class="t2">Gestión de Servicios</div><div id="form" class="dim">Conectando…</div></div>';
+  raiz.innerHTML = '<div class="entrada"><img src="escudo.png" alt=""><div class="t1">POLICÍA MILITAR</div><div class="t2">Gestión de Servicios</div><div id="form" class="dim">Conectando…</div></div>';
   const caja = document.getElementById('form');
   if (!API) { caja.textContent = 'Falta conectar la web con su hoja de Google.'; return; }
   let hay;
@@ -151,7 +176,7 @@ async function entrada() {
     let r = await api('entrar', { usuario: u, clave: c });
     if (r.sal) r = await api('entrar', { usuario: u, clave: c, huella: await huella(c, r.sal) });      // la de Control de Accesos
     S.token = r.token; localStorage.setItem('web_token', r.token);
-    await api('datos'); S.pest = S.d.yo.debeCambiar ? 'cuenta' : 'inicio'; pintar(); comprobarCA();
+    await api('datos'); S.pest = S.d.yo.debeCambiar ? 'cuenta' : 'inicio'; pintar(); comprobarCA(); traerResumenes();
   });
 }
 
@@ -187,27 +212,89 @@ function bloqueCaduca(f) {
 }
 const distinta = () => S.d.yo.ca && S.d.yo.ca.estado === 'distinta';
 const AVISO_CA = 'Tu contraseña no es la misma que la de Control de Accesos. Contacta con un administrador para que te la cambie allí.';
+
+/** Lo que cuentan los botones de Inicio. De paso deja guardada la copia con la que la cantina y los vehículos abren al momento. */
+const RESUMEN = {
+  cantina: ['web_cantina_copia', d => ({ saldo: +d.cuenta.saldo || 0 })],
+  vehiculos: ['web_veh_copia', d => ({ total: d.vehiculos.length, op: d.vehiculos.filter(v => v.estado === 'OPERATIVO').length })]
+};
+function leerResumen(k) { try { S.resu[k] = RESUMEN[k][1](JSON.parse(localStorage.getItem(RESUMEN[k][0]))); } catch (e) {} }
+async function traerResumenes() {
+  if (Date.now() - S.pedido < 120000) return;
+  S.pedido = Date.now();
+  const quien = S.token;
+  await Promise.all(['cantina'].concat(puede('veh_ver') ? ['vehiculos'] : []).map(async k => {
+    try {
+      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'datos', token: quien, sec: k }) });
+      const j = await r.json();
+      if (!j.ok || S.token !== quien) return;
+      try { localStorage.setItem(RESUMEN[k][0], JSON.stringify(j.datos)); } catch (e) {}
+      S.resu[k] = RESUMEN[k][1](j.datos);
+    } catch (e) {}
+  }));
+  if (S.d && S.pest === 'inicio' && !document.querySelector('.velo')) pintar();
+}
+function textoCantina() {
+  const c = S.resu.cantina; if (!c) return 'Pedir y ver tu cuenta';
+  return c.saldo > 0.004 ? 'Debes ' + eur(c.saldo) : c.saldo < -0.004 ? eur(-c.saldo) + ' de bote' : 'Estás al día';
+}
+const deHoy = () => (S.d.servicios || []).filter(s => s[1] === S.d.hoy && s[3] && S.d.personas.some(p => p.id === s[0]));
+/** Tu día: el servicio de hoy en grande, el de mañana y la semana en pequeño. */
+function heroe(f) {
+  const de = d => f.servicios.filter(s => s[0] === d).map(s => s[1]);
+  const hoy = de(S.d.hoy), man = de(suma(S.d.hoy, 1)), prox = tramos(f.servicios.filter(s => grupo(s[1]) === 'SERVICIO' && s[0] > S.d.hoy))[0];
+  const c = hoy.length ? color(hoy[0]) : '#33406e';
+  return '<section class="heroe" style="--c:' + c + '"><small>Hoy</small><div class="gordo' + (hoy.join(' + ').length > 11 ? ' largo' : '') + '">' + h(hoy.join(' + ') || 'Sin servicio') + '</div>' +
+    '<div class="manana"><span>Mañana</span>' + (man.map(x => '<span class="cod" style="' + pinta(x) + '">' + h(x) + '</span>').join(' ') || '<b>sin servicio</b>') + '</div>' +
+    '<div class="tira">' + Array.from({ length: 7 }, (_, i) => suma(S.d.hoy, i)).map(d => { const x = de(d)[0]; return '<div class="' + (finde(d) ? 'finde' : '') + '"><small>' + 'DLMXJVS'[aFecha(d).getDay()] + '</small><b>' + aFecha(d).getDate() + '</b><i style="background:' + (x ? color(x) : 'rgba(255,255,255,.14)') + '"></i></div>'; }).join('') + '</div>' +
+    (prox ? '<div class="prox">Próximo servicio: <b>' + h(prox.c) + '</b>, ' + h(largo(prox.d1).toLowerCase()) + '</div>' : '') + '</section>';
+}
+/** Para la oficina: quién está en cada cosa hoy, sin entrar en Servicios. */
+function unidadHoy() {
+  const g = {};
+  deHoy().forEach(s => (g[s[3]] = g[s[3]] || []).push(mote(S.d.personas.find(p => p.id === s[0]))));
+  const o = (S.d.tipos || []).map(t => norma(t[0])), ks = Object.keys(g).sort((a, b) => (o.indexOf(norma(a)) + 1 || 999) - (o.indexOf(norma(b)) + 1 || 999));
+  const ev = (S.d.eventos || []).slice().sort((a, b) => a[2] < b[2] ? -1 : 1).slice(0, 5);
+  return '<div class="bloque"><h2>Hoy en la unidad</h2>' + (ks.map(k => '<div class="lin" data-pest="servicios" style="cursor:pointer"><span class="cod ancho" style="' + pinta(k) + '">' + h(k) + '</span><div class="crece">' + h(g[k].join(', ')) + '</div><b class="dim">' + g[k].length + '</b></div>').join('') || '<div class="vacio">Nadie tiene nada puesto hoy.</div>') + '</div>' +
+    (ev.length ? '<div class="bloque"><h2>Próximos eventos</h2>' + ev.map(e => '<div class="aviso">' + punto('info') + '<span>' + h(e[0]) + ' <span class="dim peq">' + fmt(e[2]) + (e[3] !== e[2] ? ' al ' + fmt(e[3]) : '') + '</span></span></div>').join('') + '</div>' : '');
+}
 function vInicio() {
-  const f = S.d.ficha;
-  let html = '';
-  if (S.d.yo.debeCambiar) html += '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>Tienes una contraseña provisional. Cámbiala en «Mi cuenta».</span></div></div>';
+  const f = S.d.ficha, hay = !!S.d.gs.t;
+  let a = '', b = '';
+  if (S.d.yo.debeCambiar) a += '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>Tienes una contraseña provisional. Cámbiala en «Mi cuenta».</span></div></div>';
+  if (f) a += heroe(f);
+  if (f && S.d.ordenanza && !puede('serv_ver')) {
+    const o = S.d.ordenanza[S.d.ordenanza.length - 1];
+    a += '<button class="secc sola" style="--c:' + COLOR.ordenanza + '" data-pest="ordenanza"><span class="ic">' + ICON.ordenanza + '</span><span><b>Lista de ordenanza</b><small>' + (o.fecha === S.d.hoy ? 'Hoy' : 'Mañana') + ' estás de Estado Mayor: ' + plural(o.lista.length, 'persona', 'personas') + ' en la primera formación</small></span></button>';
+  }
   const av = f ? avisosDe(f) : [];
   if (distinta()) av.unshift(['warn', AVISO_CA]);
-  if (av.length) html += '<div class="bloque"><h2>Avisos</h2>' + av.map(a => '<div class="aviso">' + punto(a[0]) + '<span>' + h(a[1]) + '</span></div>').join('') + '</div>';
-  const q = PARAM ? '?api=' + encodeURIComponent(PARAM) : '';
-  html += '<div class="secciones"><a class="secc" href="cantina/' + q + '"><img src="../cantina/logo-mini.webp" alt="">Cantina</a>' +
-    (puede('veh_ver') ? '<a class="secc" href="vehiculos/' + q + '">' + ICON.vehiculos + 'Vehículos</a>' : '') +
-    (puede('serv_ver') ? '<button class="secc" data-pest="servicios" style="--c:#2fd27a">' + ICON.servicios + 'Servicios</button>' : '') +
-    (puede('fichas_ver') ? '<button class="secc" data-pest="personal" style="--c:#ffc24a">' + ICON.personal + 'Personal</button>' : '') + '</div>';
-  if (!f) return html + '<div class="bloque"><h2>Mi ficha</h2><p class="dim" style="margin:0">' + (S.d.gs.t ? 'Tu usuario todavía no está unido a tu ficha. Pídeselo al administrador.' : 'Todavía no se han traído los datos de Gestión de servicios.') + '</p></div>';
-  html += '<div class="bloque"><h2>Mis servicios <span class="der dim">hasta el ' + fmt(S.d.gs.d2) + '</span></h2>' + (f.servicios.length ? tramos(f.servicios).slice(0, S.todos ? 999 : 7).map(t => {
-    const d = aFecha(t.d1), n = dif(t.d1, S.d.hoy);
-    return '<div class="serv"><div class="dia' + (finde(t.d1) ? ' finde' : '') + '"><small>' + DIAS[d.getDay()].slice(0, 3) + '</small><b>' + d.getDate() + '</b><small>' + MESES[d.getMonth()].slice(0, 3) + '</small></div><div class="crece"><span class="cod" style="' + pinta(t.c) + '">' + h(t.c) + '</span>' +
-      (t.d2 !== t.d1 ? '<div class="dim peq" style="margin-top:3px">hasta el ' + h(largo(t.d2).toLowerCase()) + '</div>' : '') + '</div><span class="dim peq">' + (n <= 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días') + '</span></div>';
-  }).join('') + (!S.todos && tramos(f.servicios).length > 7 ? '<div class="acciones"><button class="b sec" data-acc="todos">Ver todos</button></div>' : '') : '<div class="vacio">No tienes servicios puestos.</div>') + '</div>';
-  html += bloqueDias(f) + bloqueCaduca(f) +
-    '<div class="bloque"><h2>Mi ficha</h2>' + datosFicha(f) + '</div><p class="dim peq">Datos de Gestión de servicios del ' + fmtHora(S.d.gs.t) + '. Si algo está mal, avisa al administrador.</p>';
-  return html;
+  if (av.length) a += '<div class="bloque"><h2>Avisos</h2>' + av.map(x => '<div class="aviso">' + punto(x[0]) + '<span>' + h(x[1]) + '</span></div>').join('') + '</div>';
+  const secc = (k, tit, sub, c, ico) => { const d = '<span class="ic">' + (ico || ICON[k]) + '</span><span><b>' + tit + '</b><small>' + h(sub) + '</small></span>'; return ENLACE[k] ? '<a class="secc" style="--c:' + c + '" href="' + ENLACE[k] + '">' + d + '</a>' : '<button class="secc" style="--c:' + c + '" data-pest="' + k + '">' + d + '</button>'; };
+  const v = S.resu.vehiculos;
+  a += '<div class="secciones">' + secc('cantina', 'Cantina', textoCantina(), '#b5c24a', '<img src="../cantina/logo-mini.webp" alt="">') +
+    (puede('veh_ver') ? secc('vehiculos', 'Vehículos', v ? v.op + ' de ' + v.total + ' operativos' : 'Estado y kilómetros', '#4d8bff') : '');
+  if (puede('serv_ver')) a += secc('servicios', 'Servicios', hay ? plural(new Set(deHoy().map(s => s[0])).size, 'persona hoy', 'personas hoy') : 'Sin datos todavía', '#2fd27a');
+  if (puede('fichas_ver')) {
+    const n = S.d.personas.filter(p => avisosDe(p).some(x => x[0] === 'bad')).length;
+    a += secc('personal', 'Personal', hay ? plural(S.d.personas.length, 'persona', 'personas') : 'Sin datos todavía', '#ffc24a') + secc('dias', 'Días libres', 'Los que quedan', '#35c9d6') + secc('caduca', 'Caducidades', !hay ? 'Sin datos todavía' : n ? plural(n, 'persona con algo urgente', 'personas con algo urgente') : 'Nada urgente', '#ff6b81');
+  }
+  a += '</div>';
+  if (puede('serv_ver') && hay) b += unidadHoy();
+  if (!f) {
+    const trae = !hay && (puede('serv_editar') || puede('fichas_editar'));
+    b += '<div class="bloque"><h2>Mi ficha</h2><p class="dim" style="margin:0">' + (hay ? 'Tu usuario todavía no está unido a tu ficha. ' + (admin() ? 'Únelo en «Usuarios».' : 'Pídeselo al administrador.') : 'Todavía no se han traído los datos de Gestión de servicios.') + '</p>' +
+      (trae ? '<div class="acciones"><button class="b azul" data-pest="qr">Pasar datos del programa</button></div>' : hay && admin() ? '<div class="acciones"><button class="b azul" data-pest="usuarios">Ir a Usuarios</button></div>' : '') + '</div>';
+  } else {
+    const ts = tramos(f.servicios);
+    b += '<div class="bloque"><h2>Mis servicios <span class="der dim">hasta el ' + fmt(S.d.gs.d2) + '</span></h2>' + (ts.length ? ts.slice(0, S.todos ? 999 : 7).map(t => {
+      const d = aFecha(t.d1), n = dif(t.d1, S.d.hoy);
+      return '<div class="serv"><div class="dia' + (finde(t.d1) ? ' finde' : '') + '"><small>' + DIAS[d.getDay()].slice(0, 3) + '</small><b>' + d.getDate() + '</b><small>' + MESES[d.getMonth()].slice(0, 3) + '</small></div><div class="crece"><span class="cod" style="' + pinta(t.c) + '">' + h(t.c) + '</span>' +
+        (t.d2 !== t.d1 ? '<div class="dim peq" style="margin-top:3px">hasta el ' + h(largo(t.d2).toLowerCase()) + '</div>' : '') + '</div><span class="dim peq">' + (n <= 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días') + '</span></div>';
+    }).join('') + (!S.todos && ts.length > 7 ? '<div class="acciones"><button class="b sec" data-acc="todos">Ver todos</button></div>' : '') : '<div class="vacio">No tienes servicios puestos.</div>') + '</div>' +
+      bloqueDias(f) + bloqueCaduca(f) + '<div class="bloque"><h2>Mi ficha</h2>' + datosFicha(f) + '</div><p class="dim peq">Datos de Gestión de servicios del ' + fmtHora(S.d.gs.t) + '. Si algo está mal, avisa al administrador.</p>';
+  }
+  return '<div class="ini"><div>' + a + '</div><div>' + b + '</div></div>';
 }
 function datosFicha(f) {
   return '<div class="datos"><div class="dato"><small>Empleo</small><b>' + (h(f.rango) || '—') + '</b></div><div class="dato"><small>Nombre corto</small><b>' + (h(f.alias) || '—') + '</b></div></div>' +
@@ -226,33 +313,49 @@ function tramos(ss) {
 /* ---------------- servicios ---------------- */
 function vServicios() {
   if (!S.dia) S.dia = S.d.hoy;
-  const sem = S.vista === 'semana', l = lunes(S.dia);
-  let html = '<div class="segm" style="margin-top:0"><button data-acc="vista" data-v="dia" class="' + (sem ? '' : 'on') + '">Por día</button><button data-acc="vista" data-v="semana" class="' + (sem ? 'on' : '') + '">Semana</button></div>' +
-    '<div class="paso"><button class="redondo" data-acc="mover" data-n="' + (sem ? -7 : -1) + '">‹</button><b>' + h(sem ? fmt(l).slice(0, 5) + ' al ' + fmt(suma(l, 6)) : largo(S.dia)) + '</b><button class="redondo" data-acc="mover" data-n="' + (sem ? 7 : 1) + '">›</button>' +
-    (S.dia !== S.d.hoy ? '<button class="chip" data-acc="hoy">Hoy</button>' : '') + '</div>';
+  const mes = S.vista === 'mes', sem = S.vista === 'semana', l = lunes(S.dia);
+  const largoV = mes ? 35 : 7, fin = suma(l, largoV - 1), gente = filtrados();
+  let html = '<div class="segm" style="margin-top:0"><button data-acc="vista" data-v="dia" class="' + (sem || mes ? '' : 'on') + '">Día</button><button data-acc="vista" data-v="semana" class="' + (sem ? 'on' : '') + '">Semana</button><button data-acc="vista" data-v="mes" class="' + (mes ? 'on' : '') + '">Mes</button></div>' +
+    '<div class="paso"><button class="redondo" data-acc="mover" data-n="' + (mes ? -28 : sem ? -7 : -1) + '">‹</button><b>' + h(sem || mes ? fmt(l).slice(0, 5) + ' al ' + fmt(fin) : largo(S.dia)) + '</b><button class="redondo" data-acc="mover" data-n="' + (mes ? 28 : sem ? 7 : 1) + '">›</button>' +
+    (S.dia !== S.d.hoy ? '<button class="chip" data-acc="hoy">Hoy</button>' : '') + '</div>' + chipsDep();
   const m = {};
   S.d.servicios.forEach(s => { (m[s[0] + s[1]] = m[s[0] + s[1]] || []).push(s); });
-  const ev = S.d.eventos.filter(e => sem ? e[2] <= suma(l, 6) && e[3] >= l : e[2] <= S.dia && e[3] >= S.dia);
-  const fs = (sem ? Array.from({ length: 7 }, (_, i) => suma(l, i)) : [S.dia]).filter(festivo);
-  if (fs.length) html += '<div class="bloque"><h2>Festivo</h2>' + fs.map(d => '<div class="aviso">' + punto('warn') + '<span>' + h(festivo(d)) + (sem ? ' <span class="dim peq">' + h(largo(d).toLowerCase()) + '</span>' : '') + '</span></div>').join('') + '</div>';
-  if (ev.length) html += '<div class="bloque"><h2>Eventos</h2>' + ev.map(e => '<div class="aviso">' + punto('info') + '<span>' + h(e[0]) + ' <span class="dim peq">' + fmt(e[2]) + (e[3] !== e[2] ? ' al ' + fmt(e[3]) : '') + '</span></span></div>').join('') + '</div>';
+  const ev = S.d.eventos.filter(e => sem || mes ? e[2] <= fin && e[3] >= l : e[2] <= S.dia && e[3] >= S.dia);
+  const ds = Array.from({ length: largoV }, (_, i) => suma(l, i)), fs = (sem || mes ? ds : [S.dia]).filter(festivo);
+  let abajo = '';
+  if (fs.length) abajo += '<div class="bloque"><h2>Festivo</h2>' + fs.map(d => '<div class="aviso">' + punto('warn') + '<span>' + h(festivo(d)) + (sem || mes ? ' <span class="dim peq">' + h(largo(d).toLowerCase()) + '</span>' : '') + '</span></div>').join('') + '</div>';
+  if (ev.length) abajo += '<div class="bloque"><h2>Eventos</h2>' + ev.map(e => '<div class="aviso">' + punto('info') + '<span>' + h(e[0]) + ' <span class="dim peq">' + fmt(e[2]) + (e[3] !== e[2] ? ' al ' + fmt(e[3]) : '') + '</span></span></div>').join('') + '</div>';
+  if (!sem && !mes) html += abajo;
   if (!S.d.gs.t) return html + '<div class="vacio">Todavía no se han traído los datos de Gestión de servicios.</div>';
-  if (!sem) {
+  if (!sem && !mes) {
     const g = {};
-    S.d.personas.forEach(p => (m[p.id + S.dia] || []).forEach(s => { if (s[3]) (g[s[3]] = g[s[3]] || []).push([p, s]); }));
+    gente.forEach(p => (m[p.id + S.dia] || []).forEach(s => { if (s[3]) (g[s[3]] = g[s[3]] || []).push([p, s]); }));
     const orden = (S.d.tipos || []).map(t => norma(t[0]));
     const claves = Object.keys(g).sort((a, b) => (orden.indexOf(norma(a)) + 1 || 999) - (orden.indexOf(norma(b)) + 1 || 999));
-    html += claves.map(c => '<div class="bloque"><h2><span class="cod" style="letter-spacing:0;' + pinta(c) + '">' + h(c) + '</span><span class="der dim">' + g[c].length + '</span></h2>' +
-      g[c].map(x => '<div class="lin" ' + (puede('serv_editar') ? 'data-celda="' + x[0].id + '|' + S.dia + '" style="cursor:pointer"' : '') + '><span class="dim peq" style="width:52px">' + h(x[0].rango) + '</span><div class="crece">' + h(mote(x[0])) + '</div>' + marca(x[1]) + '</div>').join('') + '</div>').join('') || '<div class="vacio">Nadie tiene servicio este día.</div>';
-    const libres = S.d.personas.filter(p => !(m[p.id + S.dia] || []).some(s => s[3]));
-    if (puede('serv_editar') && libres.length) html += '<div class="bloque"><h2>Sin nada puesto <span class="der dim">' + libres.length + '</span></h2><div class="elige">' + libres.map(p => '<button class="chip" style="font-weight:500" data-celda="' + p.id + '|' + S.dia + '">' + h(mote(p)) + '</button>').join('') + '</div></div>';
+    html += '<div class="columnas">' + (claves.map(c => '<div class="bloque"><h2><span class="cod" style="letter-spacing:0;' + pinta(c) + '">' + h(c) + '</span><span class="der dim">' + g[c].length + '</span></h2>' +
+      g[c].map(x => '<div class="lin" ' + (puede('serv_editar') ? 'data-celda="' + x[0].id + '|' + S.dia + '" style="cursor:pointer"' : '') + '>' + cara(x[0]) + '<div class="crece">' + h(mote(x[0])) + '<div class="dim peq">' + h(x[0].rango) + '</div></div>' + marca(x[1]) + '</div>').join('') + '</div>').join('') || '<div class="vacio">Nadie tiene servicio este día.</div>') + '</div>';
+    const libres = gente.filter(p => !(m[p.id + S.dia] || []).some(s => s[3]));
+    if (libres.length) html += '<div class="bloque"><h2>Sin nada puesto <span class="der dim">' + libres.length + '</span></h2><div class="elige">' + libres.map(p => puede('serv_editar') ? '<button class="chip" style="font-weight:500" data-celda="' + p.id + '|' + S.dia + '">' + h(mote(p)) + '</button>' : '<span class="chip">' + h(mote(p)) + '</span>').join('') + '</div></div>';
     return html;
   }
-  const ds = Array.from({ length: 7 }, (_, i) => suma(l, i));
-  return html + '<div class="semana"><table><tr><th></th>' + ds.map(d => '<th class="' + (d === S.d.hoy ? 'hoy ' : '') + (finde(d) ? 'finde' : '') + '">' + 'DLMXJVS'[aFecha(d).getDay()] + ' ' + aFecha(d).getDate() + '</th>').join('') + '</tr>' +
-    S.d.personas.map(p => '<tr><td>' + h(mote(p)) + '</td>' + ds.map(d => '<td ' + (finde(d) ? 'class="finde" ' : '') + (puede('serv_editar') ? 'data-celda="' + p.id + '|' + d + '"' : '') + '>' +
-      (m[p.id + d] || []).map(s => '<span class="c ' + (s[5] ? 'choque' : s[4] ? 'pend' : '') + '" style="' + (s[3] ? pinta(s[3]) : 'color:var(--dim)') + '">' + (h(s[3]) || 'quitado') + '</span>').join('') + '</td>').join('') + '</tr>').join('') + '</table></div>' +
-    (puede('serv_editar') ? '<p class="dim peq">Toca una casilla para cambiarla. Con borde discontinuo: cambiado aquí y todavía sin pasar al programa. En rojo: el programa dice otra cosa.</p>' : '');
+  const corto = c => mes ? norma(c).replace(/[^A-Z0-9]/g, '').slice(0, 3) : c;
+  return html + '<div class="semana' + (mes ? ' mes' : '') + '" data-k="' + S.vista + l + '"><table><tr><th></th>' + ds.map(d => '<th class="' + (d === S.d.hoy ? 'hoy ' : '') + (finde(d) ? 'finde' : '') + '">' + 'DLMXJVS'[aFecha(d).getDay()] + ' ' + aFecha(d).getDate() + '</th>').join('') + '</tr>' +
+    gente.map(p => '<tr><td>' + h(mote(p)) + '</td>' + ds.map(d => '<td ' + (finde(d) ? 'class="finde" ' : '') + (puede('serv_editar') ? 'data-celda="' + p.id + '|' + d + '"' : '') + '>' +
+      (m[p.id + d] || []).map(s => '<span title="' + h(s[3]) + '" class="c ' + (s[5] ? 'choque' : s[4] ? 'pend' : '') + '" style="' + (s[3] ? pinta(s[3]) : 'color:var(--dim)') + '">' + (h(corto(s[3])) || (mes ? '–' : 'quitado')) + '</span>').join('') + '</td>').join('') + '</tr>').join('') + '</table></div>' +
+    (puede('serv_editar') ? '<p class="dim peq">Toca una casilla para cambiarla. Con borde discontinuo: cambiado aquí y todavía sin pasar al programa. En rojo: el programa dice otra cosa.</p>' : '') +
+    (mes ? leyenda(ds, gente, m) + '<p class="dim peq">Hay datos desde el ' + fmt(suma(S.d.hoy, -7)) + ' hasta el ' + fmt(S.d.gs.d2) + '.</p>' : '') + '<div style="height:12px"></div>' + abajo;
+}
+function leyenda(ds, gente, m) {
+  const c = [...new Set([].concat(...gente.map(p => [].concat(...ds.map(d => (m[p.id + d] || []).map(s => s[3]))))))].filter(Boolean);
+  return c.length ? '<div class="elige" style="margin-top:12px">' + c.map(x => '<span class="cod" style="' + pinta(x) + '">' + h(x) + '</span>').join('') + '</div>' : '';
+}
+/** Filtro por departamento, común a todas las pantallas de oficina. */
+const enDep = p => !S.dep || (p.deps || '').split('|').includes(S.dep);
+const filtrados = () => S.d.personas.filter(enDep);
+function chipsDep() {
+  const ds = (S.d.departamentos || []).filter(d => S.d.personas.some(p => (p.deps || '').split('|').includes(d)));
+  if (S.dep && !ds.includes(S.dep)) S.dep = '';
+  return ds.length > 1 ? '<div class="filtros">' + [['', 'Todos']].concat(ds.map(d => [d, d])).map(d => '<button class="chip ' + (S.dep === d[0] ? 'on' : '') + '" data-acc="dep" data-d="' + h(d[0]) + '">' + h(d[1]) + '</button>').join('') + '</div>' : '';
 }
 const marca = s => s[5] ? '<span class="est INOPERATIVO">DIFERENTE</span>' : s[4] ? '<span class="est CONDICIONAL">SIN PASAR</span>' : '';
 
@@ -271,27 +374,80 @@ function celda(id, fecha) {
   hj.querySelectorAll('[data-vale]').forEach(b => b.onclick = async () => { cerrar(); try { await hacer('resolver', { personaId: id, fecha: fecha, slot: filas[+b.dataset.i][2], vale: b.dataset.vale }); brindis('Resuelto'); } catch (e) {} pintar(); });
 }
 
+/* ---------------- lista de ordenanza ---------------- */
+function vOrdenanza() {
+  const l = S.d.ordenanza || [], o = l.find(x => x.fecha === S.orde) || l[l.length - 1];
+  if (!o) return SIN;
+  return (l.length > 1 ? '<div class="segm" style="margin-top:0">' + l.map(x => '<button data-acc="orde" data-d="' + x.fecha + '" class="' + (x === o ? 'on' : '') + '">' + (x.fecha === S.d.hoy ? 'Hoy' : 'Mañana') + '</button>').join('') + '</div>' : '') +
+    '<div class="bloque"><h2>' + h(largo(o.fecha)) + '<span class="der dim">' + plural(o.lista.length, 'persona', 'personas') + '</span></h2>' +
+    (o.lista.map((x, i) => '<div class="lin"><span class="dim num">' + (i + 1) + '</span><div class="crece">' + h(x[1]) + '<div class="dim peq">' + h(x[0]) + '</div></div>' + (x[2] ? x[2].split(' + ').map(c => '<span class="cod" style="' + pinta(c) + '">' + h(c) + '</span>').join('') : '') + '</div>').join('') || '<div class="vacio">No viene nadie ese día.</div>') + '</div>' +
+    '<p class="dim peq">Quien trabaja ese día y está en la primera formación. No salen el soldado de Estado Mayor ni los de autobús. Datos del ' + fmtHora(S.d.gs.t) + '.</p>';
+}
+
 /* ---------------- personal ---------------- */
-function vPersonal() { return '<input id="busca" class="buscar" placeholder="Buscar por nombre o departamento…" value="' + h(S.busca) + '"><div id="lista">' + listaP() + '</div>'; }
+function vPersonal() { return chipsDep() + '<div class="partido"><div><input id="busca" class="buscar" placeholder="Buscar por nombre o departamento…" value="' + h(S.busca) + '"><div id="lista">' + listaP() + '</div></div><div class="panelf" id="panelf"><div class="vacio">Elige a alguien de la lista para ver su ficha.</div></div></div>'; }
 function listaP() {
   const q = norma(S.busca);
-  const l = S.d.personas.filter(p => !q || norma(p.nombre + ' ' + p.alias + ' ' + p.deps).includes(q));
+  const l = filtrados().filter(p => !q || norma(p.nombre + ' ' + p.alias + ' ' + p.deps).includes(q));
   if (!l.length) return '<div class="vacio">' + (S.d.gs.t ? 'Nadie con ese nombre.' : 'Todavía no se han traído los datos de Gestión de servicios.') + '</div>';
   return '<div class="bloque">' + l.map(p => {
     const a = avisosDe(p);
-    return '<div class="lin" data-ficha="' + p.id + '" style="cursor:pointer"><span class="dim peq" style="width:52px">' + h(p.rango) + '</span><div class="crece"><b style="font-weight:500">' + h(p.nombre) + '</b><div class="dim peq">' + h((p.deps || '').split('|').join(', ')) + '</div></div>' +
+    return '<div class="lin' + (S.sel === p.id ? ' sel' : '') + '" data-ficha="' + p.id + '" style="cursor:pointer">' + cara(p) + '<div class="crece"><b style="font-weight:500">' + h(p.nombre) + '</b><div class="dim peq">' + h([p.rango].concat((p.deps || '').split('|')).filter(Boolean).join(' · ')) + '</div></div>' +
       (p.conflicto ? '<span class="est INOPERATIVO">DIFERENTE</span>' : p.cambiado ? '<span class="est CONDICIONAL">SIN PASAR</span>' : '') + (a.length ? punto(a[0][0]) : '') + '<span class="dim">›</span></div>';
   }).join('') + '</div>';
 }
+const ancho = () => matchMedia('(min-width: 1100px)').matches;
 function ficha(id) {
+  if (S.pest === 'personal' && ancho()) { S.sel = id; pintar(); return; }
+  ponFicha(hoja(''), id, true);
+}
+function ponFicha(hj, id, suelta) {
   const p = S.d.personas.find(x => x.id === id); if (!p) return;
   const a = avisosDe(p);
   let dice = null; try { dice = p.conflicto ? JSON.parse(p.conflicto.slice(1)) : null; } catch (e) {}
-  const hj = hoja('<h3>' + h(p.nombre) + '</h3>' + (dice && puede('fichas_editar') ? '<div class="bloque"><h2>No coincide con el programa</h2><p class="peq" style="margin-top:0">El programa dice: ' + h([dice.rango, dice.nombre, dice.alias, (dice.deps || '').split('|').join(', ')].filter(Boolean).join(' · ')) + '</p><div class="acciones"><button class="b sec" data-vale="web">Vale lo de la web</button><button class="b sec" data-vale="programa">Vale lo del programa</button></div></div>' : '') +
-    (a.length ? '<div class="bloque">' + a.map(x => '<div class="aviso">' + punto(x[0]) + '<span>' + h(x[1]) + '</span></div>').join('') + '</div>' : '') + datosFicha(p) + '<div style="height:12px"></div>' + bloqueDias(p) + bloqueCaduca(p) +
-    '<div class="acciones"><button class="b sec" data-cerrar>Cerrar</button>' + (puede('fichas_editar') && !p.conflicto ? '<button class="b azul" data-ed>Cambiar datos</button>' : '') + '</div>');
+  hj.innerHTML = (suelta ? '<div class="asa"></div>' : '') + '<div class="fila" style="margin-bottom:14px">' + cara(p, true) + '<h3 style="margin:0">' + h(p.nombre) + '</h3></div>' + (dice && puede('fichas_editar') ? '<div class="bloque"><h2>No coincide con el programa</h2><p class="peq" style="margin-top:0">El programa dice: ' + h([dice.rango, dice.nombre, dice.alias, (dice.deps || '').split('|').join(', ')].filter(Boolean).join(' · ')) + '</p><div class="acciones"><button class="b sec" data-vale="web">Vale lo de la web</button><button class="b sec" data-vale="programa">Vale lo del programa</button></div></div>' : '') +
+    (a.length ? '<div class="bloque">' + a.map(x => '<div class="aviso">' + punto(x[0]) + '<span>' + h(x[1]) + '</span></div>').join('') + '</div>' : '') + datosFicha(p) + '<div style="height:12px"></div>' + bloqueDias(p) + bloqueCaduca(p) + proximos(p) +
+    '<div class="acciones">' + (suelta ? '<button class="b sec" data-cerrar>Cerrar</button>' : '') + (puede('fichas_editar') && !p.conflicto ? '<button class="b azul" data-ed>Cambiar datos</button>' : '') + '</div>';
   const e = hj.querySelector('[data-ed]'); if (e) e.onclick = () => editarFicha(p);
   hj.querySelectorAll('[data-vale]').forEach(b => b.onclick = async () => { cerrar(); try { await hacer('resolver', { tipo: 'ficha', personaId: id, vale: b.dataset.vale }); brindis('Resuelto'); } catch (x) {} pintar(); });
+}
+function proximos(p) {
+  if (!puede('serv_ver')) return '';
+  const ts = tramos(S.d.servicios.filter(s => s[0] === p.id && s[1] >= S.d.hoy && s[3]).map(s => [s[1], s[3]]).sort((a, b) => a[0] < b[0] ? -1 : 1)).slice(0, 6);
+  return '<div class="bloque"><h2>Próximos servicios y días</h2>' + (ts.map(t => '<div class="lin"><span class="cod" style="' + pinta(t.c) + '">' + h(t.c) + '</span><div class="crece dim peq" style="text-align:right">' + h(t.d1 === S.d.hoy ? 'hoy' : largo(t.d1).toLowerCase()) + (t.d2 !== t.d1 ? ' al ' + fmt(t.d2).slice(0, 5) : '') + '</div></div>').join('') || '<div class="dim peq">No tiene nada puesto.</div>') + '</div>';
+}
+
+/* ---------------- oficina: días libres, caducidades y recuento ---------------- */
+const SIN = '<div class="vacio">Todavía no se han traído los datos de Gestión de servicios.</div>';
+const nombreT = p => '<td data-ficha="' + p.id + '">' + h(mote(p)) + '</td>';
+function vDias() {
+  if (!S.d.gs.t) return SIN;
+  const cols = [], g = filtrados();
+  const mete = k => { if (!cols.includes(k)) cols.push(k); };
+  g.forEach(p => (p.dias.ap || []).forEach(a => mete('AP ' + a[0]))); cols.sort();
+  g.forEach(p => (p.dias.otros || []).forEach(a => mete(a[0])));
+  const de = (p, k) => (p.dias.ap || []).map(a => ['AP ' + a[0], a[1], a[2]]).concat(p.dias.otros || []).find(a => a[0] === k);
+  return chipsDep() + (cols.length ? '<div class="semana cuenta" data-k="dias"><table><tr><th></th>' + cols.map(c => '<th>' + h(c) + '</th>').join('') + '</tr>' + g.map(p => '<tr>' + nombreT(p) + cols.map(c => { const x = de(p, c); return '<td>' + (x ? '<b class="' + (x[1] ? '' : 'cero') + '">' + x[1] + '</b><small> / ' + x[2] + '</small>' : '<small>–</small>') + '</td>'; }).join('') + '</tr>').join('') + '</table></div><p class="dim peq">En grande, los que quedan; después, los que tenía. Toca un nombre para ver en qué fechas ha gastado los AP.</p>' : '<div class="vacio">No hay días apuntados.</div>');
+}
+function vCaduca() {
+  if (!S.d.gs.t) return SIN;
+  const l = [];
+  filtrados().forEach(p => {
+    p.caduca.forEach(c => l.push([p, c[0], c[1]]));
+    (p.dias.ap || []).forEach(a => { if (a[1] > 0 && (a[0] + 1) + '-01-31' >= S.d.hoy) l.push([p, plural(a[1], 'AP', 'AP') + ' de ' + a[0] + ' sin gastar', (a[0] + 1) + '-01-31']); });
+  });
+  l.sort((a, b) => a[2] < b[2] ? -1 : 1);
+  const n = x => dif(x[2], S.d.hoy), trozo = (t, c, f) => { const q = l.filter(f); return q.length ? '<div class="bloque"><h2><span class="punto" style="margin:0;background:var(--' + c + ')"></span>' + t + '<span class="der dim">' + q.length + '</span></h2>' + q.map(x => '<div class="lin" data-ficha="' + x[0].id + '" style="cursor:pointer">' + cara(x[0]) + '<div class="crece">' + h(mote(x[0])) + '<div class="dim peq">' + h(x[1]) + '</div></div><span class="peq dim">' + fmt(x[2]) + '</span></div>').join('') + '</div>' : ''; };
+  return chipsDep() + ('<div class="columnas">' + trozo('Caducado', 'bad', x => n(x) < 0) + trozo('En 30 días', 'bad', x => n(x) >= 0 && n(x) <= 30) + trozo('En 3 meses', 'warn', x => n(x) > 30 && n(x) <= 90) + '</div>').replace('<div class="columnas"></div>', '<div class="vacio">No caduca nada en los próximos 3 meses.</div>');
+}
+function vRecuento() {
+  if (!S.d.gs.t) return SIN;
+  const g = filtrados(), ids = new Set(g.map(p => p.id)), ss = S.d.servicios.filter(s => s[3] && ids.has(s[0])), n = {}, tot = {};
+  ss.forEach(s => { const k = norma(s[3]); n[s[0] + ' ' + k] = (n[s[0] + ' ' + k] || 0) + 1; if (grupo(k) === 'SERVICIO') tot[s[0]] = (tot[s[0]] || 0) + 1; });
+  const hay = new Set(ss.map(s => norma(s[3]))), cols = (S.d.tipos || []).filter(t => hay.has(norma(t[0]))).map(t => t[0]);
+  const max = Math.max(1, ...Object.values(tot));
+  return chipsDep() + '<p class="dim peq" style="margin-top:0">Del ' + fmt(suma(S.d.hoy, -7)) + ' al ' + fmt(S.d.gs.d2) + '. Primero, quien tiene menos servicios.</p><div class="semana cuenta" data-k="recuento"><table><tr><th></th><th>Servicios</th>' + cols.map(c => '<th><span class="cod" style="' + pinta(c) + '">' + h(c) + '</span></th>').join('') + '</tr>' +
+    g.slice().sort((a, b) => (tot[a.id] || 0) - (tot[b.id] || 0)).map(p => '<tr>' + (puede('fichas_ver') ? nombreT(p) : '<td>' + h(mote(p)) + '</td>') + '<td class="tot"><b>' + (tot[p.id] || 0) + '</b><i style="width:' + Math.round((tot[p.id] || 0) / max * 100) + '%"></i></td>' + cols.map(c => { const x = n[p.id + ' ' + norma(c)]; return '<td>' + (x ? x : '<small>–</small>') + '</td>'; }).join('') + '</tr>').join('') + '</table></div>';
 }
 function editarFicha(p) {
   const mias = (p.deps || '').split('|');
@@ -407,7 +563,7 @@ function vUsuarios() {
   const us = S.d.usuarios.slice().sort((a, b) => b.activo - a.activo || a.nombre.localeCompare(b.nombre, 'es'));
   const sin = S.d.gs.t ? us.filter(u => u.activo && !u.personaId).length : 0;
   return '<div class="acciones" style="margin:0 0 12px"><button class="b sec" data-acc="nuevoU">Nuevo usuario</button></div>' + (sin ? '<p class="peq" style="color:var(--warn)">' + sin + ' sin unir a su ficha: no ven sus servicios ni sus días.</p>' : '') +
-    '<div class="bloque">' + us.map(u => '<div class="lin" data-usu="' + u.id + '" style="cursor:pointer' + (u.activo ? '' : ';opacity:.5') + '"><div class="crece"><b>' + h(u.nombre) + '</b><div class="dim peq">' + h(u.usuario) + ' · ' + (u.rol === 'admin' ? 'administrador' : h(u.permisos.map(p => CORTO[p]).join(', ') || 'cantina y su ficha')) + (u.activo ? '' : ' · desactivado') + (S.d.gs.t && u.activo && !u.personaId ? ' · <span style="color:var(--warn)">sin ficha</span>' : '') + '</div></div><span class="dim">›</span></div>').join('') +
+    '<div class="bloque">' + us.map(u => '<div class="lin" data-usu="' + u.id + '" style="cursor:pointer' + (u.activo ? '' : ';opacity:.5') + '">' + cara(u) + '<div class="crece"><b>' + h(u.nombre) + '</b><div class="dim peq">' + h(u.usuario) + ' · ' + (u.rol === 'admin' ? 'administrador' : h(u.permisos.map(p => CORTO[p]).join(', ') || 'cantina y su ficha')) + (u.activo ? '' : ' · desactivado') + (S.d.gs.t && u.activo && !u.personaId ? ' · <span style="color:var(--warn)">sin ficha</span>' : '') + '</div></div><span class="dim">›</span></div>').join('') +
     '</div><p class="dim peq">Todos tienen la cantina y ven su propia ficha, sin poder cambiarla.</p>';
 }
 function formUsuario(u) {
@@ -428,9 +584,12 @@ function formUsuario(u) {
 function provisional(r) { hoja('<h3>Pásale estos datos</h3><p class="dim peq">No se vuelven a enseñar.</p><div class="datos"><div class="dato"><small>Usuario</small><b>' + h(r.usuario) + '</b></div><div class="dato"><small>Contraseña</small><b>' + h(r.provisional) + '</b></div></div><div class="acciones"><button class="b azul" data-cerrar>Vale</button></div>'); }
 
 /* ---------------- cuenta ---------------- */
-function vMas(ps) { return '<div class="bloque">' + ps.map(p => '<div class="lin" data-pest="' + p[0] + '" style="cursor:pointer;padding:14px 0"><span class="redondo">' + ICON[p[0]] + '</span><div class="crece"><b>' + h(p[1]) + '</b></div><span class="dim">›</span></div>').join('') + '</div>'; }
+const COLOR = { ordenanza: '#ff9d4d', dias: '#35c9d6', caduca: '#ff6b81', recuento: '#a98bff', cantina: '#b5c24a', vehiculos: '#4d8bff', qr: '#2fd27a', usuarios: '#ffc24a', cuenta: '#9fb0dd' };
+function vMas(ps) {
+  return '<div class="secciones">' + ps.map(p => { const d = '<span class="ic">' + ICON[p[0]] + '</span><span><b>' + h(p[1]) + '</b></span>', c = 'class="secc" style="--c:' + COLOR[p[0]] + '"'; return ENLACE[p[0]] ? '<a ' + c + ' href="' + ENLACE[p[0]] + '">' + d + '</a>' : '<button ' + c + ' data-pest="' + p[0] + '">' + d + '</button>'; }).join('') + '</div>';
+}
 function vCuenta() {
-  return '<div class="bloque"><b>' + h(S.d.yo.nombre) + '</b><div class="dim peq">Usuario: ' + h(S.d.yo.usuario) + '</div></div>' + (S.d.yo.debeCambiar ? '<p class="peq" style="color:var(--warn)">Tienes una contraseña provisional: pon una tuya.</p>' : '') +
+  return '<div class="bloque fila">' + cara(S.d.yo, true) + '<div><b>' + h(S.d.yo.nombre) + '</b><div class="dim peq">Usuario: ' + h(S.d.yo.usuario) + '</div></div></div>' + (S.d.yo.debeCambiar ? '<p class="peq" style="color:var(--warn)">Tienes una contraseña provisional: pon una tuya.</p>' : '') +
     (distinta() ? '<div class="bloque"><div class="aviso">' + punto('warn') + '<span>' + AVISO_CA + '</span></div></div>' : S.d.yo.ca && S.d.yo.ca.estado === 'igual' ? '<p class="peq dim">Es la misma contraseña que en Control de Accesos.</p>' : '') +
     (admin() ? '' : '<div class="acciones"><button class="b sec" data-acc="verClave">Ver mi contraseña</button></div>') +
     '<div class="acciones"><button class="b sec" data-acc="clave">Cambiar contraseña</button><button class="b mal" data-acc="salir">Salir</button></div><p class="dim peq" style="margin-top:22px">En el móvil, «Añadir a pantalla de inicio» la deja como una app.</p>';
@@ -450,8 +609,8 @@ function clave() {
 /* ---------------- toques ---------------- */
 const ACC = {
   todos: () => { S.todos = true; pintar(); },
-  recargar: () => api('datos').then(() => { pintar(); brindis('Actualizado'); }).catch(() => {}),
-  vista: d => { S.vista = d.v; pintar(); }, mover: d => { S.dia = suma(S.dia, +d.n); pintar(); }, hoy: () => { S.dia = S.d.hoy; pintar(); },
+  recargar: () => api('datos').then(() => { S.pedido = 0; traerResumenes(); pintar(); brindis('Actualizado'); }).catch(() => {}),
+  vista: d => { S.vista = d.v; pintar(); }, orde: d => { S.orde = d.d; pintar(); }, dep: d => { S.dep = d.d; pintar(); }, mover: d => { S.dia = suma(S.dia, +d.n); pintar(); }, hoy: () => { S.dia = S.d.hoy; pintar(); },
   leer: leer, sacar: sacar, verCambios: verCambios, nuevoU: () => formUsuario(), clave: clave, verClave: verClave, sacarU: sacarU,
   puente: () => { const p = guardadoEM(); if (p) puente(p); }, borrarPuente: () => { localStorage.removeItem('web_puente'); pintar(); },
   salir: () => { api('salir', {}, true).catch(() => {}).then(fuera); }
@@ -467,7 +626,7 @@ raiz.addEventListener('click', e => {
 raiz.addEventListener('input', e => { if (e.target.id === 'busca') { S.busca = e.target.value; document.getElementById('lista').innerHTML = listaP(); } });
 
 /* ---------------- arranque ---------------- */
-const refrescar = () => api('datos', {}, true).then(() => { comprobarCA(); if (!document.querySelector('.velo') && document.activeElement.id !== 'busca') pintar(); }).catch(() => { if (!S.d) pintar(); });
-if (S.token) { try { S.d = JSON.parse(localStorage.getItem('web_copia')); } catch (e) {} if (S.d) pintar(); refrescar(); } else pintar();
+const refrescar = () => api('datos', {}, true).then(() => { comprobarCA(); traerResumenes(); if (!document.querySelector('.velo') && document.activeElement.id !== 'busca') pintar(); }).catch(() => { if (!S.d) pintar(); });
+if (S.token) { ['cantina', 'vehiculos'].forEach(leerResumen); try { S.d = JSON.parse(localStorage.getItem('web_copia')); } catch (e) {} if (S.d) pintar(); refrescar(); } else pintar();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token && S.d) refrescar(); });
 })();
