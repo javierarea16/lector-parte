@@ -34,3 +34,82 @@
 .casillas label { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #141a30; font-size: 14.5px; }
 .casillas label:first-child { border-top: 0; }
 .casillas input { width: 20px; height: 20px; accent-color: var(--acento); }
+
+/* ---------- aspecto de la web única: algo más claro y con relieve, letra legible en el móvil ---------- */
+:root { --bg: #070a14; --panel: #131930; --panel2: #1c2443; --linea: #2b3560; --dim: #aab3d0; --tenue: #8791b5; }
+body { background: radial-gradient(900px 420px at 50% -120px, #18244f 0, rgba(24, 36, 79, 0) 70%) no-repeat, var(--bg); }
+.peq { font-size: 13px; }
+.bloque { border: 1px solid #1f2849; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.bloque h2 { font-size: 13px; letter-spacing: 1px; }
+.aviso, .lin, .serv, .casillas label { border-color: #222b4d; }
+.aviso, .lin { font-size: 15px; }
+.dato, .diac, .campo { background: var(--panel2); }
+.nav { background: rgba(9, 13, 28, .94); border-color: #1f2849; }
+.nav button, .nav a { flex: 1; min-width: 0; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; letter-spacing: 0; text-transform: none; color: var(--tenue); text-decoration: none; padding: 6px 0; }
+.nav svg { width: 24px; height: 24px; }
+.nav button.on { color: #fff; font-weight: 600; }
+.nav button.on svg { color: #6f9dff; }
+.hoja { background: #0d1226; }
+.lateral { background: #0b1022; border-color: #1f2849; }
+.lateral a { display: flex; gap: 12px; align-items: center; padding: 9px 12px; border-left: 3px solid transparent; border-radius: 6px; color: #c7cde0; font-size: 14px; text-decoration: none; }
+.lateral a svg { width: 18px; height: 18px; }
+.lateral a:hover { background: #151d3a; }
+.lateral .marca small { font-size: 12.5px; }
+.entrada .t1 { font-size: 13px; }
+
+.heroe { position: relative; overflow: hidden; border-radius: 20px; padding: 16px 18px; margin-bottom: 14px; border: 1px solid #2a3560; background: linear-gradient(150deg, color-mix(in srgb, var(--c) 52%, #131930), #131930 72%); }
+.heroe > small { font-size: 14px; font-weight: 600; color: #e6ebfb; }
+.heroe .gordo { font: 600 44px/1.05 var(--din); margin: 2px 0 12px; overflow-wrap: anywhere; }
+.heroe .gordo.largo { font-size: 32px; }
+.heroe .manana { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; }
+.heroe .manana b { font-weight: 600; }
+.tira { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 16px 0 4px; text-align: center; }
+.tira small { display: block; font-size: 12px; color: #c4cce6; }
+.tira b { display: block; font: 500 19px/1.2 var(--din); }
+.tira i { display: block; height: 6px; border-radius: 4px; margin-top: 4px; }
+.tira .finde small, .tira .finde b { color: #ffd84a; }
+.heroe .prox { font-size: 14px; margin-top: 12px; color: #e6ebfb; }
+
+.secc { flex-direction: row; align-items: center; gap: 11px; padding: 13px 12px; min-width: 0; border-color: #1f2849; cursor: pointer; background: linear-gradient(140deg, color-mix(in srgb, var(--c) 17%, var(--panel)), var(--panel) 65%); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.secc .ic { flex: 0 0 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 22%, transparent); }
+.secc .ic img { width: 32px; height: 32px; margin: 0; }
+.secc > span:last-child { min-width: 0; }
+.secc b { display: block; font-size: 15px; }
+.secc small { display: block; font-size: 13px; line-height: 1.25; font-weight: 400; color: var(--dim); margin-top: 1px; }
+.secc:active, .lin[data-ficha]:active { filter: brightness(1.2); }
+.cara { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #fff; }
+.cara.g { flex-basis: 50px; width: 50px; height: 50px; font-size: 18px; }
+.cod.ancho { flex: 0 0 auto; max-width: 45%; }
+.cod { background: #2a3356; }
+
+.semana { border: 1px solid #1f2849; }
+.semana th, .semana td:first-child, .semana th:first-child { background: #18203c; }
+.semana td { border-color: #222b4d; }
+.semana table { font-size: 13px; }
+.semana .c { font-size: 11.5px; }
+.semana.mes th { min-width: 34px; font-size: 11.5px; padding: 7px 1px; }
+.semana.mes td { padding: 2px 1px; }
+.semana.mes .c { font-size: 10.5px; padding: 6px 0; min-width: 31px; }
+.semana.mes td:first-child, .semana.mes th:first-child { min-width: 88px; max-width: 96px; padding: 0 6px; }
+.semana.cuenta { max-height: calc(100vh - 230px); }
+.semana.cuenta th { min-width: 74px; font-size: 12px; white-space: nowrap; }
+.semana.cuenta td { height: 42px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.semana.cuenta td b { font: 500 20px/1 var(--din); }
+.semana.cuenta td b.cero { color: var(--tenue); }
+.semana.cuenta td small { color: var(--tenue); font-size: 12.5px; }
+.semana td[data-ficha] { cursor: pointer; }
+.tot i { display: block; height: 4px; border-radius: 3px; background: var(--acento); margin: 4px 10px 0; max-width: calc(100% - 20px); }
+.panelf { display: none; }
+
+@media (max-width: 380px) { .secc .ic { flex-basis: 34px; height: 34px; } .secc { gap: 8px; padding: 12px 9px; } }
+@media (min-width: 1100px) {
+  .cuerpo { max-width: 1480px; }
+  .ini { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; }
+  .columnas { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 14px; align-items: start; }
+  .partido { display: grid; grid-template-columns: minmax(320px, 5fr) 7fr; gap: 18px; align-items: start; }
+  .panelf { display: block; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow: auto; border: 1px solid #1f2849; border-radius: var(--r); background: #0d1226; padding: 18px; }
+  .lin.sel { background: var(--panel2); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; }
+  .semana { max-height: calc(100vh - 210px); }
+}
+.secc.sola { width: 100%; margin-bottom: 14px; }
+.num { width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
