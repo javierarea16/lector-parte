@@ -63,7 +63,7 @@ const SOMBRA = 'precision mediump float;varying vec2 u;uniform float a;void main
 const RITMO = { apagada: [0, 0, .5], reposo: [.36, 0, .8], escucha: [1.05, 0, 1], piensa: [.86, 0, 1.2], busca: [.70, 0, 1], trabaja: [.84, 0, 1.4], habla: [.92, .55, 1.5], error: [.06, 0, .5] };
 const mz = (a, b, u) => a + (b - a) * u, tope = (x, a, b) => Math.max(a, Math.min(b, x)), suave = u => u * u * (3 - 2 * u), quieto = matchMedia('(prefers-reduced-motion: reduce)');
 const FX = 845, FY = 835, S = Math.sin, C = Math.cos, NOMBRES = ['gemini', 'claude', 'chatgpt', 'local', 'orion'];
-let F, gl, vivo = false, listo = false, pr = {}, tx = {}, bu = {}, fb, bichos = [], baila = null, W = 0, HH = 0, calidad = 1, lentos = 0, cx = 0, sy = 0, al = 0, esc = 1, campo = null, meta = null, modo = 'reposo', antes = 0, reloj = 0, act = RITMO.reposo.slice(), col = [1, .3, .06], colM = col.slice(), cols = [[.23, .53, 1], [1, .48, .2], [.13, .84, .59], [.93, .9, .84], [1, .5, .16]], quien = [true, true, true, false], talla = 1, glo = 0, frio = 0, niv = 0, nivM = 0, rueda = 0, ve = 0, humoA = -1, chispas = [], enPie = 0;
+let F, gl, vivo = false, listo = false, pr = {}, tx = {}, bu = {}, fb, bichos = [], baila = null, W = 0, HH = 0, calidad = 1, lentos = 0, cx = 0, sy = 0, al = 0, esc = 1, campo = null, meta = null, modo = 'reposo', antes = 0, reloj = 0, act = RITMO.reposo.slice(), col = [1, .3, .06], colM = col.slice(), cols = [[.23, .53, 1], [1, .48, .2], [.13, .84, .59], [.93, .9, .84], [1, .5, .16]], quien = [true, true, true, false], talla = 1, glo = 0, frio = 0, niv = 0, nivM = 0, rueda = 0, ve = 0, humoA = -1, chispas = [], enPie = 0, pesado = false;
 
 /* ---------- los cinco, sentados ----------
    caja: dónde va su capa en la imagen. zonas: [x, y, radio x, radio y] lo que se mueve junto, alrededor de «eje». ojos: [x, y]. */
@@ -177,10 +177,10 @@ const enTex = (n, w, h, f) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.frame
 const CW = 192, CH = 108, LL = 384;
 function pintar(ahora) {
   if (!vivo) return; requestAnimationFrame(pintar);
-  const activo = modo !== 'reposo' && modo !== 'apagada', tapado = document.body.classList.contains('chat'), pausa = tapado ? 700 : !document.hasFocus() && modo !== 'escucha' && modo !== 'habla' ? 90 : activo || glo > .05 || enPie > .01 ? 0 : 31, pasa = ahora - antes; if (pasa < pausa - 2) return; antes = ahora;
-  const lento = quieto.matches ? .15 : 1, dt = Math.min(.07, pasa / 1000); reloj += dt * lento; const t = reloj;
+  const activo = modo !== 'reposo' && modo !== 'apagada', tapado = document.body.classList.contains('chat'), pausa = tapado ? 700 : !document.hasFocus() && modo !== 'escucha' && modo !== 'habla' ? 90 : pesado ? (activo ? 200 : 450) : activo && quien[3] && modo !== 'habla' && modo !== 'escucha' ? 31 : activo || glo > .05 || enPie > .01 ? 0 : 31, pasa = ahora - antes; if (pasa < pausa - 2) return; antes = ahora;
+  const lento = quieto.matches ? .15 : 1, dt = Math.min(pesado ? .22 : .07, pasa / 1000); reloj += dt * lento; const t = reloj;
   // si el equipo no llega, se baja la resolución antes que la soltura
-  if (listo && !pausa && ve > .99) { lentos = mz(lentos, pasa, .05); if (lentos > 25 && calidad > .5) { calidad -= .12; lentos = 16; } else if (lentos < 17.6 && calidad < 1 && Math.random() < .002) calidad = Math.min(1, calidad + .06); }
+  if (listo && !pausa && ve > .99) { if (calidad <= .5 && lentos > 45) pesado = true; lentos = mz(lentos, pasa, .05); if (lentos > 25 && calidad > .5) { calidad -= .12; lentos = 16; } else if (lentos < 17.6 && calidad < 1 && Math.random() < .002) calidad = Math.min(1, calidad + .06); }
   const w = F.clientWidth, h = F.clientHeight; if (!w || !h || !al) return;
   const k = Math.min(devicePixelRatio || 1, 1.5, 1950 / w) * calidad, pw = Math.round(w * k), ph = Math.round(h * k); if (F.width !== pw || F.height !== ph) { F.width = pw; F.height = ph; } W = w; HH = h; esc = campo ? al / 640 : al / 700;
   const R = RITMO[modo], q = Math.min(1, dt * 3.4); act = act.map((x, i) => mz(x, R[i], q)); col = col.map((x, i) => mz(x, colM[i], q)); glo *= Math.pow(.05, dt); frio = mz(frio, modo === 'error' ? 1 : 0, q); talla = mz(talla, modo === 'escucha' ? 1.75 : modo === 'habla' ? 1.22 : 1, Math.min(1, dt * 4)); if (modo === 'habla') nivM = .4 + .4 * S(t * 9) * S(t * 3.1); niv = mz(niv, nivM, Math.min(1, dt * 12)); rueda += dt * act[1] * lento;
@@ -256,6 +256,7 @@ return {
   montar(x, y, z) {
     F = y; for (const c of [x, z]) if (c) c.style.display = 'none'; F.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:0'; F.parentNode.prepend(F);
     gl = F.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' }); if (!gl) { F.style.background = '#000 url(' + donde + 'orion.webp) center / auto 60% no-repeat'; return true; }
+    const i = gl.getExtension('WEBGL_debug_renderer_info'); if (i && /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(i.UNMASKED_RENDERER_WEBGL))) { pesado = true; calidad = .5; }   // sin tarjeta gráfica pinta el procesador, que hace falta para pensar
     const va = () => { preparar().catch(e => console.warn('Orión, escena: ' + e.message)); andar(); }; va();
     F.addEventListener('webglcontextlost', e => { e.preventDefault(); vivo = false; listo = false; }); F.addEventListener('webglcontextrestored', va); document.addEventListener('visibilitychange', () => { if (document.hidden) vivo = false; else andar(); }); return true;
   },
@@ -263,6 +264,6 @@ return {
   punto: (x, y) => { const e = campo ? al / 640 : al / 700; return [cx + (x - FX) * e, sy + (y - FY) * e]; },
   apagar() { modo = 'apagada'; act = RITMO.apagada.slice(); },
   estado(m) { modo = RITMO[m] ? m : 'reposo'; nivM = 0; }, quien(l) { quien = l.slice(); }, campo(d) { campo = d; }, colores(l) { cols = l.length > 3 ? l : l.concat(cols.slice(l.length)); }, color(c) { colM = c.slice(); }, sitio(x, y, h) { cx = x; sy = y; al = h; }, destino(d) { meta = d; }, nivel(v) { nivM = v; }, golpe() { glo = 1; },
-  ver: () => ({ listo: listo && !!baila, calidad, lentos, enPie, bichos: bichos.map(b => [b.n, +b.br.toFixed(2)]) })
+  ver: () => ({ listo: listo && !!baila, calidad, lentos, pesado, enPie, bichos: bichos.map(b => [b.n, +b.br.toFixed(2)]) })
 };
 })();
