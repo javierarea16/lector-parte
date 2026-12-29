@@ -790,10 +790,27 @@ function formUsuario(u) {
     });
 }
 
+/** La exportación, en listas cortas para que quepa en pocos códigos. «dias»: solo los movimientos de esos días (0 = todo). */
+function paraQr(x, dias) {
+  const T = x.tablas, si = c => String(c.anulado) !== '1', num = n => +String(n).replace(',', '.') || 0;
+  const corte = dias ? new Date(Date.now() - dias * 864e5).toISOString().slice(0, 10) : '';
+  const P = T.Productos || [], U = T.Usuarios || [], iP = new Map(P.map((p, i) => [String(p.id), i])), iU = new Map(U.map((u, i) => [String(u.id), i]));
+  const vale = c => iP.has(String(c.productoId)), hoy = c => String(c.fecha) >= corte;
+  const C = (T.Compras || []).filter(vale), V = (T.Consumos || []).filter(vale);
+  return { f: 'PM', v: 1, o: 'WEB', m: 'CANT', t: x.generado, total: C.length + V.filter(si).length, R: x.resumen,
+    P: P.map(p => [p.id, p.nombre, p.categoria, num(p.precio), num(p.minimo), String(p.activo) === '0' ? 0 : 1]),
+    U: U.map(u => [u.id, u.nombre || u.usuario]),
+    C: C.filter(hoy).map(c => [c.id, String(c.fecha).slice(0, 16), iP.get(String(c.productoId)), num(c.unidades), num(c.coste), c.nota || '']),
+    V: V.filter(c => si(c) && hoy(c)).map(c => [c.id, String(c.fecha).slice(0, 16), iU.has(String(c.usuarioId)) ? iU.get(String(c.usuarioId)) : -1, iP.get(String(c.productoId)), num(c.cantidad), num(c.total)]),
+    A: V.filter(c => !si(c) && hoy(c)).map(c => c.id) };
+}
+
 function aExportar(v, d) {
   const uc = d.admin.cierres[0];
-  v.innerHTML = '<div class="tarjeta"><div style="font:500 19px var(--serif)">Pasar a Gestión de servicios</div><p class="peq">Descarga un archivo con todo (sin contraseñas), pásalo al PC con un pendrive. La sección «Cantina» de Gestión de servicios lo importará (llega en la próxima actualización de la app).</p>' +
-    '<button class="btn oro" data-json>Descargar archivo (.json)</button> <button class="btn" data-csv>Hoja de cuentas (.csv)</button></div>' +
+  v.innerHTML = '<div class="tarjeta"><div style="font:500 19px var(--serif)">Pasar a Gestión de servicios</div><p class="peq">Descarga un archivo con todo (sin contraseñas), pásalo al PC con un pendrive. En Gestión de servicios: Furri › Control de cantina › «Importar de la web». Si ese PC tiene webcam, también vale por QR.</p>' +
+    '<button class="btn oro" data-json>Descargar archivo (.json)</button> <button class="btn" data-csv>Hoja de cuentas (.csv)</button><div class="sep"></div>' +
+    '<div class="fila"><select class="e" style="width:auto" data-desde><option value="31">Último mes</option><option value="">Todo</option></select><button class="btn oro" data-pasar>Sacar códigos QR</button></div>' +
+    '<p class="peq">La primera vez, «Todo». Después basta con «Último mes». Si faltara algo, el programa avisa.</p></div>' +
     '<div class="tarjeta"><div style="font:500 19px var(--serif)">QR del último cierre</div><p class="peq">Para leerlo con el lector de partes y sacar la hoja del cobro en imagen.</p>' +
     (uc ? '<button class="btn" data-qr>Ver QR del ' + fecha(uc.fecha) + '</button>' : '<p class="tenue">Aún no hay ningún cierre de semana.</p>') + '</div>';
   const bajar = (nombre, tipo, txt) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: tipo })); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); };
@@ -801,6 +818,16 @@ function aExportar(v, d) {
   v.querySelector('[data-csv]').onclick = () => {
     const filas = [['Persona', 'Usuario', 'Semana', 'Saldo']].concat(d.admin.cuentas.map(c => [c.nombre, c.usuario, c.semana.toFixed(2).replace('.', ','), c.saldo.toFixed(2).replace('.', ',')]));
     bajar('cantina_cuentas_' + d.hoy + '.csv', 'text/csv', '\ufeff' + filas.map(f => f.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\r\n'));
+  };
+  v.querySelector('[data-pasar]').onclick = async () => {
+    let t;
+    try { t = await QR.codificar(paraQr(await api('exportar', {}), +v.querySelector('[data-desde]').value)); } catch (e) { return brindis(e.message || 'No se han podido sacar los códigos', null, true); }
+    ventana('<div style="text-align:center"><h2>Pasar a Gestión de servicios</h2><p class="sub">En el programa: Control de cantina › «Importar por QR». ' + (t.length > 1 ? 'Son ' + t.length + ' códigos: pulsa «Pasar solos» y enséñaselos a la webcam.' : 'Enséñaselo a la webcam.') + '</p><div data-caja></div></div>' +
+      '<div class="acciones"><button class="btn" data-cerrar>Cerrar</button></div>', v2 => {
+      const caja = v2.querySelector('[data-caja]'), parar = QR.ensenar(caja, t, 'cantina_qr_' + d.hoy + '.txt');
+      caja.querySelectorAll('.b').forEach(b => { b.className = 'btn'; });
+      const mira = setInterval(() => { if (!caja.isConnected) { clearInterval(mira); parar(); } }, 1000);
+    });
   };
   const bq = v.querySelector('[data-qr]'); if (bq) bq.onclick = () => qrCierre(uc, d);
 }
