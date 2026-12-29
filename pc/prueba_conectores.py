@@ -20,7 +20,7 @@ RSS = "<rss><channel><title>Diario</title><item><title>Uno &amp; medio</title></
 mandado, CLAVE = [], "123456:" + "a" * 35
 
 
-ATOM = ('<?xml version="1.0" encoding="ISO-8859-1"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Vieja</title><updated>2026-10-26T07:21:00Z</updated></entry>'
+ATOM = ('<?xml version="1.0" encoding="ISO-8859-1"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Vieja</title><updated>2026-10-26T07:21:00Z</updated></entry><entry><title>Vieja</title><updated>2026-10-25T07:21:00Z</updated></entry>'
         '<entry><title>Nueva unidad en Aragón</title><link href="https://x.es/1"/><published>2026-12-22T11:24:00Z</published></entry></feed>').encode("latin-1")
 
 
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as t:
     if sys.platform == "win32":
         assert CLAVE.encode() not in (t / "conf/conexiones.dat").read_bytes()
     o = c.oficiales("ejercito")
-    assert o["lista"][0] == {"titulo": "Nueva unidad en Aragón", "dia": "2026-12-22", "dicho": "22 de diciembre", "url": "https://x.es/1"} and o["lista"][1]["titulo"] == "Vieja", o
+    assert o["lista"][0] == {"titulo": "Nueva unidad en Aragón", "dia": "2026-12-22", "dicho": "22 de diciembre", "url": "https://x.es/1"} and o["lista"][1]["titulo"] == "Vieja" and len(o["lista"]) == 2, o
     o = c.oficiales("defensa")["lista"]
     assert o[0]["dia"] == "2026-12-29" and o[1] == {"titulo": "Sin fecha", "dia": "", "dicho": "", "url": ""}, o
     c.quitar("telegram")

@@ -331,7 +331,7 @@ class Conectores:
                 d = None
             t = re.sub(r"<[^>]+>|\s+", " ", html.unescape(c.get("title", ""))).strip()[:200]
             u = c.get("link", "")
-            if t:
+            if t and all(x["titulo"] != t for x in l):          # el Ejército repite alguna
                 l.append({"titulo": t, "dia": d.isoformat() if d else "", "dicho": "%d de %s" % (d.day, avisos.MESES[d.month - 1]) if d else "", "url": u if u.startswith("https://") else ""})
         if not l:
             raise Error("No encuentro noticias ahí.")
