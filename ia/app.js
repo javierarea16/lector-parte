@@ -32,7 +32,7 @@ MODELOS.mios = () => aj.modelos || {};
 const tapada = f => async (sis, txt, json, im, nivel, va) => {
   txt = TAPAR.limpiar(txt); sis = sis.replace(/(Cosas que la persona te ha pedido recordar:\n)((?:- .*\n?)+)/, (m, a, b) => a + TAPAR.limpiar(b));
   const t0 = performance.now(); TAPAR.fuera++;
-  try { const r = TAPAR.poner(await f(sis, txt, json, im, nivel, va && (t => va(TAPAR.poner(t.replace(/\[{1,2}[^\]]*\]?$/, ''), json)))), json); tarda('pensar', performance.now() - t0); return r; } finally { TAPAR.fuera--; }
+  try { const r = TAPAR.poner(await f(sis, txt, json, im, nivel, va && (t => va(TAPAR.poner(t.replace(/\[\[?(?:[A-Z][A-Z_]*\d*\]?)?$/, ''), json)))), json); tarda('pensar', performance.now() - t0); return r; } finally { TAPAR.fuera--; }
 };
 /** Lo que se tarda en oír y en pensar, las últimas veces, para saber qué frena. No sale de aquí. */
 const TIEMPOS = { oir: [], pensar: [] }, tarda = VOZ.tarda = (q, ms) => { TIEMPOS[q].push(ms); TIEMPOS[q].splice(0, TIEMPOS[q].length - 12); };
@@ -364,15 +364,16 @@ function verManejar() {
   $('#obj').oninput = () => { objetivo = $('#obj').value; };
   $('[data-txt]').onclick = () => manejar(false); $('[data-img]').onclick = () => manejar(true);
 }
-async function manejar(imagen) {
+function guiar(o) { preguntas = 0; objetivo = o; if (S.enc && vista !== 'manejar') apartado = S.paso || pasoPrevio; if (S.paso === 0) S.paso = pasoPrevio; ver('manejar'); el.textContent = 'Vamos paso a paso.'; return manejar(false, true); }
+async function manejar(imagen, guiado) {
   const o = objetivo.trim(); if (!o || trabajando) return;
   if (!conIA()) { ajustes(); return sinIA(); }
-  if (!await permiso(o)) return; ESCENA.cerrarMini(); callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar('Manejando el ordenador'); bloquear(true);
+  if (!await permiso(o)) return; ESCENA.cerrarMini(); callar(); VOZ.dejar(); const mio = ++turno; trabajando = true; situar(guiado ? 'Enseñándote' : 'Manejando el ordenador'); bloquear(true);
   let r;
-  try { r = await CONTROL.correr({ objetivo: o, guia: guia.length && guia.para === o ? guia : [], imagen, dentro: soloPC() || S.privado, gustos: aj.gustos, pedir: (s, t, im, nivel) => pedirIA(s, t, true, im, nivel), paso: t => { if (mio === turno) { el.textContent = t; ESCENA.paso(t); } } }); }
+  try { r = await CONTROL[guiado ? 'ensenar' : 'correr']({ notas: aj.notasDe, objetivo: o, guia: guia.length && guia.para === o ? guia : [], imagen, dentro: soloPC() || S.privado, gustos: aj.gustos, pedir: (s, t, im, nivel, va) => pedirIA(s, t, true, im, nivel, va), paso: (t, alto) => { if (mio === turno) { el.textContent = t; ESCENA.paso(t); if (alto && aj.habla && VOZ.puedeHablar && !VOZ.sinVoz()) VOZ.hablar(t, () => ESCENA.golpe(), () => {}); } } }); }
   catch (e) { r = { di: e.message, hecho: [] }; }
   if (mio !== turno) return;
-  if (r.hecho.length) CAMPO.orden({ que: 'hecho', objetivo: o, pasos: r.hecho, bien: !!r.bien }).catch(() => {});
+  if (r.hecho.length && !guiado) CAMPO.orden({ que: 'hecho', objetivo: o, pasos: r.hecho, bien: !!r.bien }).catch(() => {});
   trabajando = false; bloquear(false); cuenta = r.hecho; guia = []; tiempo = r.tiempo; seguirCon = r.pregunta ? o : ''; pregunta = r.pregunta ? String(r.di) : ''; if (!r.pregunta) preguntas = 0;
   nota('tu', o);
   vista = 'cuenta'; S.paso = 1; pintar(); decir(r.di);
@@ -644,7 +645,7 @@ const LOCALES = [
   [/^(abre |abrir |ver |ensename )?(la |mi |tu )?memoria$/, () => { if (!VOZ.pc) return decir('La memoria está en el programa de Windows.'); MEMORIA.busqueda = null; if (S.paso === 0) S.paso = pasoPrevio; ver('memoria'); el.textContent = ''; }],
   [/^(usa |pon |prueba |abre )?(con )?(el |un )?ejemplo$/, () => empezar(Object.assign({}, EJEMPLO))],
   [/^(terminar?|hemos terminado|borra|borrar|termina y borra|conversacion nueva|nueva conversacion|empezamos de cero|otra cosa)( el| este)?( encargo| trabajo)?$/, m => { if (/borra/.test(m.input) && CHATS.tema && !(S.enc && S.enc.id)) CHATS.borra(CHATS.tema); else if (S.enc || S.charla.length || S.adj.length) terminar(); else decir('No hay nada que borrar.'); }],
-  [/^(que recuerdas|que sabes de mi)$/, () => decir(aj.gustos.length ? 'Recuerdo esto: ' + aj.gustos.join('. ') + '.' : 'Todavía no me has pedido que recuerde nada.')],
+  [/^(que recuerdas|que sabes de mi)$/, () => decir(aj.gustos.length || (aj.notasDe || []).length ? 'Recuerdo esto: ' + aj.gustos.concat((aj.notasDe || []).map(x => 'En ' + enPrograma(x.en) + ', ' + x.t)).join('. ') + '.' : 'Todavía no me has pedido que recuerde nada.')],
   [/^(ayuda|que puedes hacer|que sabes hacer|ejemplos)$/, () => { if (VOZ.pc) { verEjemplos(); decir('Toca uno y lo hago.'); } else decir(AYUDA); }]
 ];
 let usb = {};
@@ -657,6 +658,7 @@ async function lectorUSB(t) {
   try { recibir(await QR.decodificar(L)); } catch (e) { decir('Los códigos no se han leído bien. Vuelve a pasarlos.', () => {}); }
 }
 let dicha = '', antesDicha = '';                     // lo último que ha pedido, por si luego dice «búscalo en internet»
+const enPrograma = k => /^(?:bloc|navegador|explorador)/.test(k) ? 'el ' + k : k.replace(/^./, c => c.toUpperCase());
 function orden(t, porVoz, sinCampo) {
   if (/^\s*PM1 \d+ \d+ /i.test(t)) return lectorUSB(t);
   if (!VOZ.pc) paginas();
@@ -696,6 +698,10 @@ function orden(t, porVoz, sinCampo) {
     porHacer = null;
     if (/^(no|dejalo|cancela)\b/.test(llano)) return decir('De acuerdo, no toco nada.');
   }
+  if (CONTROL.espera) { const f = CONTROL.espera; CONTROL.espera = null; if (/^(si|vale|adelante|hazlo|ok|dale|claro)\b/.test(llano)) return f().then(x => x ? decir(x) : situar()).catch(e => decir(e.message)); if (/^(no|dejalo|cancela|nada)\b/.test(llano)) return decir('De acuerdo, no lo toco.'); }
+  const nt = VOZ.pc && CONTROL.apunte(t);
+  if (nt) { aj.notasDe = (aj.notasDe || []).concat(nt).slice(-30); guardar(localStorage, 'ia_ajustes', aj); return decir('Apuntado. Lo haré así solo cuando maneje ' + enPrograma(nt.en) + '.'); }
+  const gu = VOZ.pc && !trabajando && CONTROL.aprender(t); if (gu) { nota('tu', t); return guiar(gu); }
   const al = sinCampo ? null : CAMPO.ya(t); if (al) return al.then(x => { if (x === null) orden(t, porVoz, true); else if (x) decir(x); else situar(); }).catch(e => decir(e.message));
   if (VOZ.pc && /^(?:hazte pequeno|(?:ponte en |abre la )?miniatura)$/.test(llano)) return miniatura();
   if (VOZ.pc && /^(?:aprende|reconoce|aprendete)(?: a reconocer)? mi voz$/.test(llano)) return CAMPO.ensenarVoz();
@@ -932,7 +938,7 @@ function ajustes() {
     '</section><section class="bloque"><p class="et" style="margin-top:0">Datos privados</p><label class="casilla" style="margin-top:0"><input type="checkbox" id="tap"' + (aj.tapar === 'solo' ? ' checked' : '') + '><span>Ocultarlos siempre, sin preguntarme</span></label>' + (VOZ.pc ? '<label class="casilla"><input type="checkbox" id="mic"' + (aj.micalendario !== false ? ' checked' : '') + '><span>Que la IA de internet pueda mirar mi calendario cuando le haga falta</span></label>' : '') + '<p class="nota">Antes de enviar algo a internet busco nombres, DNI, teléfonos, correos, direcciones, matrículas y cuentas. Los ocultos viajan como una marca y los vuelvo a poner aquí. Algo se me puede escapar: si hay una palabra que no debe salir nunca, di «oculta siempre» y la palabra.</p>' + (aj.ocultar || []).map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-oc="' + i + '">Quitar</button></div>').join('') +
     (VOZ.pc ? '</section><section class="bloque"><p class="et" style="margin-top:0">Mi horario</p><div class="mem-b" style="margin:0"><input class="cj" type="time" id="hde" aria-label="Desde" value="' + ((aj.horario || [])[0] || '') + '"><input class="cj" type="time" id="hha" aria-label="Hasta" value="' + ((aj.horario || [])[1] || '') + '"></div><p class="nota">Fuera de esas horas solo te digo lo urgente. También puedes decirme «estoy libre» o «estoy de servicio». Los recordatorios que pongas tú suenan siempre.</p>' : '') +
     (VOZ.pc ? '</section><section class="bloque" id="sie" hidden><p class="et" style="margin-top:0">Siempre de guardia</p><label class="casilla" style="margin-top:0"><input type="checkbox" id="arr"><span>Abrir Orión al iniciar sesión en Windows</span></label><label class="casilla"><input type="checkbox" id="des"><span>Que el PC no se duerma mientras esté enchufado y Orión abierto</span></label><p class="nota">Para dejarlo en casa y hablarle desde el móvil por Telegram. La pantalla se apaga como siempre. Deja la tapa abierta: al cerrarla, Windows suele suspenderlo.</p>' : '') +
-    '</section><section class="bloque"><p class="et" style="margin-top:0">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + '</section><section class="bloque"><p class="et" style="margin-top:0">Tus modelos</p>' + Object.keys(aj.modelos || {}).map(k => '<div class="lin"><span style="flex:1">' + esc(k.replace(/^./, c => c.toUpperCase())) + '</span><button class="b sec mini" data-omo="' + esc(k) + '">Olvidar</button></div>').join('') + '<p class="nota">Adjunta un documento tuyo, mejor en blanco o con datos cambiados, y di «guárdalo como mi modelo de parte de novedades». Después los escribo igual.</p></section>', 'Ajustes', ['Volver', volver]);
+    '</section><section class="bloque"><p class="et" style="margin-top:0">Lo que recuerda</p>' + (aj.gustos.length ? aj.gustos.map((x, i) => '<div class="lin"><span style="flex:1">' + esc(x) + '</span><button class="b sec mini" data-olv="' + i + '">Olvidar</button></div>').join('') : '<p class="nota">Nada todavía. Dile, por ejemplo, «recuerda que los informes van en tono formal».</p>') + (VOZ.pc ? (aj.notasDe || []).map((x, i) => '<div class="lin"><span style="flex:1">En ' + esc(enPrograma(x.en)) + ': ' + esc(x.t) + '</span><button class="b sec mini" data-ono="' + i + '">Olvidar</button></div>').join('') + '<p class="nota">Para un solo programa, cuando lo maneje yo: «en Word, usa siempre Arial 12».</p>' : '') + '</section><section class="bloque"><p class="et" style="margin-top:0">Tus modelos</p>' + Object.keys(aj.modelos || {}).map(k => '<div class="lin"><span style="flex:1">' + esc(k.replace(/^./, c => c.toUpperCase())) + '</span><button class="b sec mini" data-omo="' + esc(k) + '">Olvidar</button></div>').join('') + '<p class="nota">Adjunta un documento tuyo, mejor en blanco o con datos cambiados, y di «guárdalo como mi modelo de parte de novedades». Después los escribo igual.</p></section>', 'Ajustes', ['Volver', volver]);
   if (VOZ.pc) $('#dir').onchange = () => { aj.directo = $('#dir').checked; guardar(localStorage, 'ia_ajustes', aj); };
   if (VOZ.pc) $('#muj').onchange = () => { aj.mujer = VOZ.mujer = $('#muj').checked; guardar(localStorage, 'ia_ajustes', aj); };
   if (VOZ.pc) CAMPO.orden({ que: 'siempre' }).then(x => { const d = $('#sie'); if (!d || !x.puede) return; d.hidden = false; $('#arr').checked = x.arranque || x.acceso; $('#arr').disabled = x.acceso && !x.arranque; $('#des').checked = x.despierto;
@@ -943,6 +949,7 @@ function ajustes() {
   raiz.querySelectorAll('[data-oc]').forEach(b => b.onclick = () => { aj.ocultar.splice(+b.dataset.oc, 1); guardar(localStorage, 'ia_ajustes', aj); GUIA.cargar(); S.paso = paso; ajustes(); });
   $('#hab').onchange = () => { aj.habla = $('#hab').checked; guardar(localStorage, 'ia_ajustes', aj); if (!aj.habla) callar(); };
   raiz.querySelectorAll('[data-omo]').forEach(b => b.onclick = () => { delete aj.modelos[b.dataset.omo]; guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
+  raiz.querySelectorAll('[data-ono]').forEach(b => b.onclick = () => { aj.notasDe.splice(+b.dataset.ono, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
   raiz.querySelectorAll('[data-olv]').forEach(b => b.onclick = () => { aj.gustos.splice(+b.dataset.olv, 1); guardar(localStorage, 'ia_ajustes', aj); S.paso = paso; ajustes(); });
   if (VOZ.pc) { const d = document.createElement('div'); $('.cuerpo').insertBefore(d, $('[data-atras]')); ajustesEquipo(d);
     const otra = () => { if (S.paso === 0 && IAS[aj.ia].cuenta) { S.paso = paso; ajustes(); } };

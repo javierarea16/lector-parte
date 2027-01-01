@@ -807,7 +807,7 @@ class Control:
         time.sleep(.05)
         u32.SetCursorPos(*antes)
 
-    def ya(self, que, texto="", n=1, si=False):
+    def ya(self, que, texto="", n=1, si=False, era=0):
         """Una orden corta sobre la ventana que tiene delante. Mismas reglas que lo demás: lo delicado vuelve como {'permiso': …}."""
         with self._turno:
             if self.activo:
@@ -821,13 +821,15 @@ class Control:
                 return {}
             if que == "ir":
                 q = reglas.llano(texto)
-                h = next((x for x in ventanas() if titulo(x) not in MIAS and q and (q in reglas.llano(titulo(x)) or reglas.llano(programa(x)) in NOMBRES.get(q, (q,)))), 0)
+                h = next((x for x in ventanas() if titulo(x) not in MIAS and len(q) > 2 and (q in reglas.llano(titulo(x)) or reglas.llano(programa(x)) in NOMBRES.get(q, (q,)))), 0)
                 if not h:
                     return {"no": True}
                 reglas.ventana(programa(h), titulo(h))
                 traer(h)
                 return {"ventana": titulo(h)[:90]}
             h = self.h = self._destino()
+            if si and era != h:                                  # el sí era para otra ventana
+                return {"no": "Ha cambiado la ventana de delante y no lo he hecho. Pídemelo otra vez."}
             prog = programa(h)
             reglas.ventana(prog, titulo(h))
             n = max(1, min(20, int(n or 1)))
@@ -851,14 +853,16 @@ class Control:
             elif que == "busca":
                 self._combina(("ctrl", "f"))
                 time.sleep(.35)
+                x = self._delante()                              # en Edge, el cuadro de buscar es otra ventana del mismo programa
+                self.h = x if x and pid(x) == pid(h) else h
                 self._escribe(texto.replace("\n", " ")[:200])
                 self._combina(("enter",))
             elif que == "escribe":
                 r = self.hacer({"a": "escribir", "texto": re.sub(r"\s*\n\s*", " ", texto)})
                 return {"no": "No he podido: %s." % r["cambio"]} if r.get("cambio") else {}
-            elif que == "pulsa":
-                r = self._pulsa(texto)
-                return {"no": "No lo pulso: %s." % r["cambio"]} if r.get("cambio") else {"permiso": r["rechazado"]} if r.get("rechazado") else {}
+            elif que in ("pulsa", "tecla"):
+                r = self._pulsa(texto) if que == "pulsa" else self.hacer({"a": "teclas", "teclas": texto})
+                return {"no": "No lo pulso: %s." % r["cambio"]} if r.get("cambio") else {"permiso": r["rechazado"], "h": h} if r.get("rechazado") else {}
             else:
                 raise Prohibido("No sé hacer eso.")
             return {}

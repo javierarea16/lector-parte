@@ -209,7 +209,7 @@ def orden_control(d):
     if que == "senalar":
         return control.senalar(int(d.get("n") or 0), str(d.get("di", "")), bool(d.get("escribe")))
     if que == "ya":
-        return control.ya(str(d.get("valor", "")), str(d.get("texto", "")), int(d.get("n") or 1), d.get("si") is True)
+        return control.ya(str(d.get("valor", "")), str(d.get("texto", "")), int(d.get("n") or 1), d.get("si") is True, int(d.get("h") or 0))
     if que == "terminar":
         return control.terminar()
     if que == "parar":

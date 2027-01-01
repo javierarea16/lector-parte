@@ -68,6 +68,12 @@ SIN ESPERAR A NINGUNA IA
 - "Ejemplos", en la pantalla principal, trae frases para pulsar.
 - Rutinas: "crea la rutina trabajo: abre Word, pon el volumen al 20". Luego, "rutina trabajo".
 
+SOBRE LA VENTANA QUE TENGAS DELANTE
+Son órdenes al instante, sin IA y sin internet. Si delante está Orión, las hace en la ventana que había detrás.
+- "Baja", "sube", "baja un poco", "baja hasta el final", "otra vez". "Más zoom", "menos zoom". "Maximiza la ventana", "pon la ventana a la izquierda", "cambia a Word".
+- "Siguiente pestaña", "nueva pestaña", "atrás", "recarga la página", "busca garaje en esta página", "busca vuelos en YouTube" (o en Maps, Amazon, Wallapop).
+- "Pulsa Aceptar", "pulsa control S", "escribe aquí...". Si lo que pulsa envía, borra, paga o cierra, pregunta antes. Si hay dos botones con el mismo nombre, no adivina.
+
 AVISOS Y VIGILANCIAS
 - "recuérdame mañana a las nueve que llame al taller", "todos los lunes a las 8 recuérdame el parte", "avísame en diez minutos".
 - "vigila la carpeta Descargas", "vigila https://... y avísame si sale plazas". Las páginas las mira cada media hora.
@@ -198,10 +204,14 @@ Cierra antes lo que no deba verse. Mientras trabaja hay un aviso arriba del todo
 - No escribe contraseñas ni toca consolas, el registro, los avisos de seguridad, gestores de contraseñas, Gestión de servicios ni Control de Accesos.
 - Puede equivocarse: míralo mientras trabaja. La clave gratis tiene un tope diario y una tarea larga puede gastarlo.
 
+- Hace cada paso según lo decide la IA, sin esperar a tener todos, y comprueba que lo escrito ha llegado a su sitio.
+- Notas de un solo programa: "en Word, usa siempre Arial 12" o "recuerda que en Excel los números van con dos decimales". Solo las usa cuando maneja ese programa. Se ven y se quitan en Ajustes, en "Lo que recuerda".
+- "Enséñame paso a paso a poner un índice en Word": no toca nada. Rodea en la pantalla lo que tienes que pulsar y espera a que lo hagas tú. Con Esc se acaba.
+
 QUÉ SALE A INTERNET
 - El material que apruebas y lo que le pides a Orión, escrito, van a la IA que tengas elegida: Google, Anthropic (Claude) u OpenAI (ChatGPT). Con la IA de este PC, no sale nada.
 - De la memoria, solo trozos de las carpetas que hayas marcado para internet.
-- Cuando maneja el ordenador, lo que se ve en la ventana de delante y los títulos de las abiertas.
+- Cuando maneja el ordenador o te enseña paso a paso, lo que se ve en la ventana de delante y los títulos de las abiertas.
 - Las conexiones que actives hablan con su servicio: Google Calendar, Open-Meteo, el periódico, Notion o Telegram.
 - El BOE y la Wikipedia, cuando buscas en ellos: solo las palabras de la búsqueda. Al investigar con Claude o ChatGPT, lo que hayas pedido, sin los datos que ocultes.
 - Tu voz se reconoce en este PC y no se guarda.
@@ -209,6 +219,7 @@ QUÉ SALE A INTERNET
 - No digas ni escribas nombres ni datos reales.
 
 LICENCIAS
+Las órdenes al instante sobre la ventana, hacer cada paso según llega, comprobarlo enseguida y las notas por programa son ideas de Freefall (MIT): https://github.com/walidboulanouar/freefall. Está escrito de nuevo: no lleva código suyo.
 Algunas ideas vienen de OpenJarvis, OpenUltron y Muse Gadget SDK (Apache 2.0): https://github.com/open-jarvis/OpenJarvis https://github.com/codeWithNitish01/OpenUltron
 Reconocer la voz: WeSpeaker ResNet34, entrenado con VoxCeleb (CC BY 4.0): https://github.com/wenet-e2e/wespeaker
 Buscar por el significado: EmbeddingGemma 300M, de Google, en la versión de Unsloth. Se usa según los Gemma Terms of Use: https://ai.google.dev/gemma/terms

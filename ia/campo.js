@@ -145,7 +145,7 @@ api.antes = l => YA.unshift(...l);
 /** Para pulsar y no tener que adivinar qué se le puede pedir. */
 const EJEMPLOS = [['Que trabaje solo', ['Encárgate de comparar tres hoteles en Cuenca para el puente', 'Encárgate cada lunes a las 8 de mirar si hay cursos nuevos en el BOE', '¿Cómo van las misiones?', '¿Por qué vas lento?']], ['Tu trabajo', ['¿Qué tengo pendiente?', '¿Dónde estaba la orden de vacaciones?', 'Pon una reunión el jueves a las diez en el calendario', 'Prepara un correo para pedir un presupuesto de pintura', 'Hazme una tabla con los turnos de la semana', 'Redacta un oficio para pedir material de pintura', 'Apunta a Marta, de la oficina de personal, de usted y muy breve']], ['La web de la unidad (conéctala en Ajustes)', ['¿Qué servicio tengo mañana?', '¿Quién está de servicio hoy?', '¿Cuánto debo en la cantina?', '¿Qué vehículos fallan?', '¿Qué me caduca?']],
   ['Tu día', ['Buenos días', '¿Qué tengo mañana?', '¿Va a llover mañana?', 'Recuérdame en diez minutos que llame al taller', 'Estoy libre', 'Noticias', 'Noticias de Defensa']], ['Boletines y saber', ['¿Qué hay hoy en el BOE?', 'Avísame si en el BOE sale policía militar', 'Busca ayudas de vivienda en el BOE', 'Investiga qué ayudas hay para cambiar las ventanas de casa', '¿Qué funciona sin internet?', 'Haz una copia de seguridad']],
-  ['En el PC', ['Abre YouTube', 'Busca recetas de lentejas en internet', 'Pon el volumen al 30', '¿Cómo está el ordenador?', 'Vigila la carpeta Descargas', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
+  ['En el PC', ['Abre YouTube', 'Busca recetas de lentejas en internet', 'Pon el volumen al 30', 'Baja la página', 'Siguiente pestaña', 'Más zoom', 'Pulsa Aceptar', 'Busca vuelos baratos en YouTube', 'Enséñame paso a paso a poner un índice en Word', 'En Word, usa siempre Arial 12', '¿Cómo está el ordenador?', 'Vigila la carpeta Descargas', 'Maneja el ordenador para abrir el Bloc de notas y escribir la lista de la compra']],
   ['Quién piensa', ['Usa Gemini', 'Alterna entre las tres', 'Trabaja sin internet', 'Aprende mi voz']]];
 api.pintarEjemplos = function (d, mandarla) {
   d.innerHTML = EJEMPLOS.map(([t, l]) => '<section class="bloque"><p class="et">' + t + '</p><div class="chips">' + l.map(x => '<button type="button" class="b sec" data-ej>' + esc(x) + '</button>').join('') + '</div></section>').join('') + '<p class="nota">Puedes decirlo con tus palabras. Para un correo, cópialo y pégalo abajo. Los Word, PDF, Excel, PowerPoint, correos y fotos, con el clip o soltándolos en cualquier sitio. Con Ctrl + Alt + espacio me llamas desde otro programa.</p>';
@@ -158,6 +158,7 @@ api.ya = function (t, movil, yaMirado) {
   const real = t.replace(/[¿?¡!]/g, '').replace(/^(?:oye |hola )?(?:ori[oó]n),? /i, '').replace(/[.,\s]+$/, '').replace(/,? por favor$/i, '').trim(), l = llano(real);
   if (!movil && !yaMirado && Date.now() - trasWeb < 9e5 && SIGUE.test(l)) return preguntarWeb(real).then(r => r || api.ya(t, movil, true));
   for (const [r, f] of YA) { const m = r.exec(l); if (m) { const x = f(m, real); if (x !== null) return Promise.resolve(x); } }
+  if (!movil && l.length < 300) { const x = CONTROL.ya(real); if (x !== null) return Promise.resolve(x); }
   if (!movil && l.length < 130 && PREGUNTA.test(l)) return preguntarWeb(real);
   return null;
 };
