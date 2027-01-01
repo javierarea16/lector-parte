@@ -21,6 +21,7 @@ from reglas import Prohibido
 
 MAX_CONTROLES, MAX_VISTOS, MAX_PASOS, LADO, EMPUJON = 140, 4000, 120, 1400, 90     # empujón: cuánto hay que mover el ratón para pararlo
 YO = "Orión · Encargos IA"
+MIAS = (YO, "Orión en miniatura", "Miniatura")
 PULSABLES = {"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem", "MenuItem", "RadioButton", "TabItem", "TreeItem", "Document", "Slider", "Spinner", "DataItem", "SplitButton", "HeaderItem"}
 TIPOS = dict(enumerate("Button Calendar CheckBox ComboBox Edit Hyperlink Image ListItem List Menu MenuBar MenuItem ProgressBar RadioButton ScrollBar Slider Spinner StatusBar Tab TabItem Text ToolBar ToolTip Tree "
                        "TreeItem Custom Group Thumb DataGrid DataItem Document SplitButton Window Pane Header HeaderItem Table TitleBar Separator".split(), 50000))
@@ -29,6 +30,13 @@ PROPIEDADES = (30001, 30003, 30005, 30010, 30013, 30019, 30045, 30079, 30086)
 VK = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "enter": 0x0D, "tab": 9, "esc": 0x1B, "supr": 0x2E, "retroceso": 8, "espacio": 0x20, "inicio": 0x24, "fin": 0x23, "repag": 0x21, "avpag": 0x22,
       "arriba": 0x26, "abajo": 0x28, "izquierda": 0x25, "derecha": 0x27, **{"f%d" % i: 0x6F + i for i in range(1, 13)}, **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}}
 EXTENDIDAS = {0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28}
+
+# al instante: dónde vale («web»: solo en un navegador; «pestañas»: donde las hay; '': en cualquiera) y las teclas
+ATAJOS = {"pestaña": ("pestañas", ("ctrl", "tab")), "pestaña_antes": ("pestañas", ("ctrl", "shift", "tab")), "pestaña_nueva": ("web", ("ctrl", "t")), "reabre": ("web", ("ctrl", "shift", "t")),
+          "atras": ("web", ("alt", "izquierda")), "adelante": ("web", ("alt", "derecha")), "recarga": ("web", ("f5",)), "completa": ("web", ("f11",)), "normal": ("web", ("ctrl", "0")),
+          "principio": ("", ("ctrl", "inicio")), "final": ("", ("ctrl", "fin")), "todo": ("", ("ctrl", "a")), "pega": ("", ("ctrl", "v")), "copia": ("", ("ctrl", "c")), "deshaz": ("", ("ctrl", "z"))}
+NOMBRES = {"word": ("winword",), "powerpoint": ("powerpnt",), "bloc de notas": ("notepad",), "navegador": ("msedge", "chrome", "firefox", "opera", "brave"), "edge": ("msedge",), "google chrome": ("chrome",),
+           "explorador": ("explorer",), "calculadora": ("calculatorapp", "applicationframehost"), "correo": ("outlook", "olk", "thunderbird"), "libreoffice": ("soffice",)}
 
 u32 = ctypes.WinDLL("user32", use_last_error=True)
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -140,6 +148,23 @@ def traer(h):
 
 
 # ================================================================== aviso siempre visible
+LISTO = "Ya está"
+
+
+class Callado:
+    """Para las órdenes al instante: no hay barra. Si algo pide permiso, se hace solo si la persona ya ha dicho que sí."""
+    h, respuesta = 0, None
+
+    def __init__(self, si=False):
+        self.si = si
+
+    def di(self, t):
+        pass
+
+    def pregunta(self, t, parado):
+        return self.si
+
+
 class Aviso(threading.Thread):
     """Barra arriba del todo: qué está haciendo, «Parar» y las preguntas de permiso. No sale en las capturas."""
 
@@ -154,7 +179,7 @@ class Aviso(threading.Thread):
             self._ventana()
         finally:
             # si otro hilo soltara estos objetos, Tcl cerraría el programa entero
-            self.v = self.t = self.bp = self.bs = self.bn = None
+            self.v = self.t = self.bp = self.bs = self.bn = self.a = None
             gc.collect()
 
     def _ventana(self):
@@ -172,7 +197,7 @@ class Aviso(threading.Thread):
         self.bp.grid(row=0, column=3)
         self.bs = tk.Button(m, text="Sí, hazlo", bg="#2fd27a", fg="#001019", command=lambda: self._contesta(True), **b)
         self.bn = tk.Button(m, text="No", bg="#1d2440", fg="white", command=lambda: self._contesta(False), **b)
-        self.respuesta = None
+        self.respuesta = self.a = None
         v.update_idletasks()
         h = self.h = u32.GetAncestor(v.winfo_id(), 2)
         u32.SetWindowDisplayAffinity(h, 0x11)
@@ -200,8 +225,12 @@ class Aviso(threading.Thread):
                 if que == "pregunta":
                     self.respuesta = x[1]
                     self.t.config(text=x[0])
+                    self.bs.config(text=x[2])
                     self.bs.grid(row=0, column=1, padx=4)
-                    self.bn.grid(row=0, column=2, padx=4)
+                    if x[2] != LISTO:
+                        self.bn.grid(row=0, column=2, padx=4)
+                if que == "anillo":
+                    self._anillo(x[0])
                 if que == "quita":
                     self.respuesta = None
                     self.bs.grid_remove(), self.bn.grid_remove()
@@ -209,6 +238,28 @@ class Aviso(threading.Thread):
         except queue.Empty:
             pass
         self.v.after(60, self._mira)
+
+    def _anillo(self, caja):
+        """Un marco alrededor de lo que hay que pulsar. Los clics lo atraviesan."""
+        import tkinter as tk
+        if self.a is not None:
+            self.a.destroy()
+            self.a = None
+        if not caja:
+            return
+        a, b, c, d = caja[0] - 8, caja[1] - 8, caja[2] + 8, caja[3] + 8
+        v = self.a = tk.Toplevel(self.v)
+        v.overrideredirect(True)
+        v.attributes("-topmost", True)
+        v.attributes("-transparentcolor", "#010203")
+        v.geometry("%dx%d+%d+%d" % (c - a, d - b, a, b))
+        z = tk.Canvas(v, bg="#010203", highlightthickness=0)
+        z.pack(fill="both", expand=True)
+        z.create_rectangle(3, 3, c - a - 4, d - b - 4, outline="#ff4a14", width=5)
+        v.update_idletasks()
+        h = u32.GetAncestor(v.winfo_id(), 2)
+        u32.SetWindowLongPtrW(h, -20, u32.GetWindowLongPtrW(h, -20) | 0x08000000 | 0x80000 | 0x80 | 0x20)
+        u32.SetWindowDisplayAffinity(h, 0x11)
 
     def _contesta(self, si):
         r = self.respuesta
@@ -219,14 +270,17 @@ class Aviso(threading.Thread):
     def di(self, t):
         self.cola.put(("di", t))
 
-    def pregunta(self, t, parado, espera=120):
+    def pregunta(self, t, parado, espera=120, boton="Sí, hazlo", si=None):
+        """Sí o no. «si» es otra forma de contestar que sí, que se mira mientras se espera."""
         r = queue.Queue()
-        self.cola.put(("pregunta", t, r))
+        self.cola.put(("pregunta", t, r, boton))
         fin = time.monotonic() + espera
         try:
             while time.monotonic() < fin:
                 if parado.is_set():
                     raise Parado
+                if si and si():
+                    return True
                 try:
                     return r.get(timeout=.1)
                 except queue.Empty:
@@ -248,6 +302,8 @@ class Control:
         self._raton, self._suelto = (0, 0), 0.0                  # dónde lo dejamos nosotros · hasta cuándo es normal que se mueva
         self._mio = 0.0                                          # hasta cuándo las teclas pulsadas son nuestras
         self._apps = self._peticion = None
+        self.guiando = self._vieja = False                       # guiando: la mano es de la persona · vieja: la lista de controles ya no es la que vio la IA
+        self._turno = threading.Lock()
         # la lectura de ventanas de Windows (COM) va siempre en el mismo hilo
         self._hilo = ThreadPoolExecutor(1, initializer=self._prepara_hilo)
 
@@ -257,11 +313,14 @@ class Control:
         self._com = A.UIAutomationInitializerInThread()
         self._com.__enter__()
 
-    def empezar(self, objetivo, imagen):
-        if self.activo:
-            raise Prohibido("Ya estoy con otra cosa.")
+    def empezar(self, objetivo, imagen, guiando=False):
+        with self._turno:
+            if self.activo:
+                raise Prohibido("Ya estoy con otra cosa.")
+            self.activo = True
         self.parado.clear()
-        self.activo, self.imagen, self.n, self.controles = True, bool(imagen), 0, []
+        self.guiando = bool(guiando)
+        self.imagen, self.n, self.controles = bool(imagen), 0, []
         self._suelto = time.monotonic() + 2                      # la mano que acaba de pulsar «Empezar»
         self.aviso = Aviso(self.parado.set)
         self.aviso.di("Orión: " + objetivo[:160])
@@ -280,7 +339,7 @@ class Control:
                 self.parado.set()
             p = w.POINT()
             if u32.GetCursorPos(ctypes.byref(p)):
-                if time.monotonic() < self._suelto or self.aviso.respuesta is not None:      # va a pulsar «Sí» o «No»
+                if self.guiando or time.monotonic() < self._suelto or self.aviso.respuesta is not None:      # va a pulsar «Sí» o «No»
                     self._raton = p.x, p.y
                 elif max(abs(p.x - self._raton[0]), abs(p.y - self._raton[1])) > EMPUJON:
                     self.parado.set()
@@ -309,9 +368,9 @@ class Control:
     def mirar(self):
         return self._hilo.submit(self._mirar).result()
 
-    def _mirar(self):
+    def _mirar(self, foto=True):
         self._sigue()
-        import uiautomation as A
+        self._vieja = False
         self.controles, self.abiertas = [], [x for x in ventanas() if x not in (self.mia, self.aviso.h) and pid(x) != os.getpid()][:14]
         abiertas = []
         for x in self.abiertas:
@@ -351,7 +410,7 @@ class Control:
                 elif f["tipo"] == "Text" and f["nombre"] and len(textos) < 90:
                     textos.append(f["nombre"][:200])
         r = {"ventana": {"titulo": titulo(h)[:120], "programa": programa(h)}, "abiertas": abiertas, "controles": fichas, "textos": textos}
-        if self.imagen:
+        if self.imagen and foto:
             r["imagen"] = self._foto()
         return r
 
@@ -446,7 +505,7 @@ class Control:
             return self._abrir(str(paso.get("nombre", "")))
         if a == "web":
             os.startfile(reglas.direccion(str(paso.get("url", ""))))
-            return self._asienta(1.5)
+            return self._quieta(.9, 7, 4)
         if a == "ventana":
             i = int(paso.get("n") or 0)
             if not 1 <= i <= len(self.abiertas):
@@ -454,7 +513,14 @@ class Control:
             h = self.abiertas[i - 1]
             reglas.ventana(programa(h), titulo(h))
             traer(h)
-            return self._asienta(.5)
+            return self._quieta(.2, 1.5)
+        if a in ("clic", "doble", "derecho", "escribir") and paso.get("nombre") and not paso.get("n") and paso.get("x") is None:
+            r = self._busca(str(paso["nombre"]), 6)              # por su nombre: sirve para lo que aún no estaba en la lista
+            if isinstance(r, str):
+                return {"cambio": r}
+            paso, self._vieja = {**paso, "n": r}, True
+        elif self._vieja and paso.get("n"):
+            return {"cambio": "la lista de controles ya es otra"}
         h = self._delante()
         if not h or h != self.h:
             return {"cambio": "ha cambiado la ventana de delante"}
@@ -489,11 +555,43 @@ class Control:
             self._escribe(str(paso.get("texto", "")))
             if paso.get("enter"):
                 self._combina(("enter",))
+            elif punto and f and self._hilo.submit(self._no_entro, f, punto, str(paso.get("texto", ""))).result():
+                return {"cambio": "he escrito, pero la casilla sigue igual que antes"}
         elif a == "teclas":
             self._combina(reglas.teclas(paso.get("teclas")))
         elif a == "desplazar":
             self._rueda(punto, paso.get("dir"))
-        return self._asienta(.25)
+        return self._quieta(.05 if a == "escribir" and not paso.get("enter") else .12, 1.4)
+
+    def _busca(self, nombre, espera):
+        """El único control que se llama así en la ventana de delante → su número, o por qué no. No adivina entre varios."""
+        fin, q, r = time.monotonic() + espera, reglas.llano(nombre), ""
+        while True:
+            self._hilo.submit(self._mirar, False).result()
+            l = [(i, reglas.llano(f["nombre"])) for i, f in enumerate(self.controles, 1) if f["nombre"] and f["estado"] != "desactivado"]
+            hay = [i for i, x in l if x == q] or [i for i, x in l if q and x.startswith(q + " ")]
+            if len(hay) == 1:
+                return hay[0]
+            r = "hay %d cosas que se llaman «%s»" % (len(hay), nombre[:60]) if hay else "no veo nada que se llame «%s»" % nombre[:60]
+            if time.monotonic() > fin:
+                return r
+            time.sleep(.25)
+            self._sigue()
+
+    def _no_entro(self, f, p, texto):
+        """True solo si se sabe que lo escrito no ha llegado: la casilla deja leer su valor y es el mismo de antes."""
+        import uiautomation as A
+        if f["tipo"] != "Edit" or not texto.strip() or texto.strip() in f["valor"]:
+            return False
+        try:
+            for _ in range(6):
+                k = A.ControlFromPoint(*p)
+                if k.ControlTypeName != "EditControl" or not k.GetPropertyValue(30043) or str(k.GetPropertyValue(30045) or "")[:400] != f["valor"]:
+                    return False
+                time.sleep(.12)
+            return True
+        except Exception:
+            return False
 
     def _blanco(self, paso):
         """El control sobre el que se actúa y el punto donde pulsar. Si es un texto, es el motivo para volver a mirar."""
@@ -536,6 +634,31 @@ class Control:
 
     def _asienta(self, s):
         time.sleep(s)
+        self._sigue()
+        return {"hecho": True}
+
+    def _huella(self):
+        from PIL import Image, ImageGrab
+        r = rect(self._delante() or u32.GetForegroundWindow())
+        im = ImageGrab.grab(r if r[2] - r[0] > 4 and r[3] - r[1] > 4 else None, all_screens=True)
+        return im.resize((96, 54), Image.BOX).convert("L").tobytes()
+
+    def _quieta(self, minimo, tope, veces=1):
+        """Espera lo justo: hasta que la ventana deja de moverse, en vez de un tiempo fijo. Con un vídeo delante, hasta el tope."""
+        fin = time.monotonic() + tope
+        time.sleep(minimo)
+        antes, iguales = None, 0
+        while time.monotonic() < fin and iguales < veces:
+            self._sigue()
+            try:
+                f = self._huella()
+            except Exception:                                    # pantalla bloqueada, o la ventana se está cerrando
+                f = None
+            # un cursor que parpadea cambia un par de puntos; una página que carga, muchos
+            iguales = iguales + 1 if f and antes and len(f) == len(antes) and sum(abs(x - y) > 5 for x, y in zip(f, antes)) < 12 else 0
+            antes = f
+            if iguales < veces:
+                time.sleep(.09 if veces == 1 else .15)
         self._sigue()
         return {"hecho": True}
 
@@ -617,4 +740,133 @@ class Control:
         while time.monotonic() < fin and self._delante() in (0, antes):
             time.sleep(.2)
             self._sigue()
-        return self._asienta(.6)
+        return self._quieta(.3, 5, 2)
+
+    # -------------------------------------------------------------- enseñar: señala y espera a que lo haga la persona
+    def senalar(self, n, di, escribe=False):
+        """Rodea un control y espera a que la persona lo pulse, o a que diga «Ya está». Aquí no se toca nada."""
+        self._sigue()
+        h = self._delante()
+        if not h or h != self.h or n and not 1 <= n <= len(self.controles):
+            return {"cambio": "ha cambiado la ventana de delante"}
+        caja = self.controles[n - 1]["caja"] if n else None
+        self.aviso.cola.put(("anillo", caja))
+        u32.GetAsyncKeyState(1), u32.GetAsyncKeyState(VK["enter"])
+
+        def hecho():
+            if self._delante() not in (h, 0):                    # se ha abierto o cambiado otra ventana: hay que volver a mirar
+                return True
+            if escribe or not caja:
+                return bool(u32.GetAsyncKeyState(VK["enter"]) & 0x8001)
+            if not u32.GetAsyncKeyState(1) & 0x8001:
+                return False
+            p = w.POINT()
+            u32.GetCursorPos(ctypes.byref(p))
+            return caja[0] - 8 <= p.x <= caja[2] + 8 and caja[1] - 8 <= p.y <= caja[3] + 8
+        try:
+            if not self.aviso.pregunta(di[:300], self.parado, 180, LISTO, hecho):
+                raise Prohibido("Llevo un rato esperando y lo dejo aquí. Cuando quieras, me lo pides otra vez.")
+        finally:
+            self.aviso.cola.put(("anillo", None))
+        return self._quieta(.3, 3, 2)
+
+    # -------------------------------------------------------------- al instante, sin IA
+    def _destino(self):
+        """La ventana a la que se refiere la persona: la de delante o, si delante está Orión, la que había detrás."""
+        h = u32.GetForegroundWindow()
+        l = [x for x in ventanas() if titulo(x) not in MIAS and not titulo(x).startswith(YO) and not u32.IsIconic(x)]
+        if h in l:
+            return h
+        if not l:
+            raise Prohibido("No hay ninguna otra ventana abierta.")
+        traer(l[0])
+        for _ in range(20):
+            if u32.GetForegroundWindow() == l[0]:
+                return l[0]
+            time.sleep(.05)
+        raise Prohibido("No consigo pasar a esa ventana. Pulsa en ella y pídemelo otra vez.")
+
+    def _giro(self, h, pasos, ctrl=False):
+        p, r = w.POINT(), rect(h)
+        u32.GetCursorPos(ctypes.byref(p))
+        antes, suya = (p.x, p.y), lambda q: u32.GetAncestor(u32.WindowFromPoint(w.POINT(*q)), 2) == h
+        sitios = [antes] + [(r[0] + (r[2] - r[0]) * x // 4, r[1] + (r[3] - r[1]) * y // 4) for x, y in ((2, 2), (1, 2), (3, 2), (2, 3), (1, 3))]
+        q = next((x for x in sitios if suya(x)), None)
+        if not q:
+            raise Prohibido("Esa ventana está tapada.")
+        u32.SetCursorPos(*q)
+        if ctrl:
+            _enviar(_tecla(VK["ctrl"]))
+        try:
+            for _ in range(abs(pasos)):
+                _enviar(_Entrada(0, _Union(m=_Raton(0, 0, (120 if pasos > 0 else -120) & 0xFFFFFFFF, 0x800, 0, 0))))
+                time.sleep(.012)
+        finally:
+            if ctrl:
+                _enviar(_tecla(VK["ctrl"], flags=2))
+        time.sleep(.05)
+        u32.SetCursorPos(*antes)
+
+    def ya(self, que, texto="", n=1, si=False):
+        """Una orden corta sobre la ventana que tiene delante. Mismas reglas que lo demás: lo delicado vuelve como {'permiso': …}."""
+        with self._turno:
+            if self.activo:
+                raise Prohibido("Ya estoy con otra cosa.")
+            self.activo = True
+        try:
+            self.parado.clear()
+            self.aviso, self.imagen, self.guiando, self.mia, self.n, self.controles = Callado(si), False, False, 0, 0, []
+            if que == "web":
+                os.startfile(reglas.direccion(texto))
+                return {}
+            if que == "ir":
+                q = reglas.llano(texto)
+                h = next((x for x in ventanas() if titulo(x) not in MIAS and q and (q in reglas.llano(titulo(x)) or reglas.llano(programa(x)) in NOMBRES.get(q, (q,)))), 0)
+                if not h:
+                    return {"no": True}
+                reglas.ventana(programa(h), titulo(h))
+                traer(h)
+                return {"ventana": titulo(h)[:90]}
+            h = self.h = self._destino()
+            prog = programa(h)
+            reglas.ventana(prog, titulo(h))
+            n = max(1, min(20, int(n or 1)))
+            alto = max(1, (rect(h)[3] - rect(h)[1]) * 85 // 12000)          # una página, en saltos de la rueda
+            if que in ("baja", "sube"):
+                self._giro(h, (1 if que == "sube" else -1) * (3 if texto == "poco" else alto * n))
+            elif que in ("mas", "menos"):
+                self._giro(h, n if que == "mas" else -n, True)
+            elif que in ("maximiza", "minimiza"):
+                u32.ShowWindow(h, 3 if que == "maximiza" else 6)
+            elif que in ("izquierda", "derecha"):
+                _enviar(_tecla(0x5B, flags=1), _tecla(VK[que], flags=1), _tecla(VK[que], flags=3), _tecla(0x5B, flags=3))
+            elif que in ATAJOS:
+                solo, t = ATAJOS[que]
+                if solo and prog not in reglas.NAVEGADORES and not (solo == "pestañas" and prog in ("explorer", "notepad", "excel")):
+                    return {"no": "Eso lo hago en el navegador, y delante tienes «%s»." % titulo(h)[:60]}
+                if prog == "excel" and que in ("pestaña", "pestaña_antes"):
+                    t = ("ctrl", "avpag" if que == "pestaña" else "repag")
+                for _ in range(n if solo == "pestañas" else 1):
+                    self._combina(t)
+            elif que == "busca":
+                self._combina(("ctrl", "f"))
+                time.sleep(.35)
+                self._escribe(texto.replace("\n", " ")[:200])
+                self._combina(("enter",))
+            elif que == "escribe":
+                r = self.hacer({"a": "escribir", "texto": re.sub(r"\s*\n\s*", " ", texto)})
+                return {"no": "No he podido: %s." % r["cambio"]} if r.get("cambio") else {}
+            elif que == "pulsa":
+                r = self._pulsa(texto)
+                return {"no": "No lo pulso: %s." % r["cambio"]} if r.get("cambio") else {"permiso": r["rechazado"]} if r.get("rechazado") else {}
+            else:
+                raise Prohibido("No sé hacer eso.")
+            return {}
+        finally:
+            self.activo = False
+
+    def _pulsa(self, texto):
+        n = self._busca(texto, 0)
+        if isinstance(n, str):
+            return {"cambio": n}
+        return self.hacer({"a": "clic", "n": n})

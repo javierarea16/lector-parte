@@ -16,6 +16,7 @@ $t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'Asunto'; $t.Top = 20
 $c = New-Object Windows.Forms.TextBox; $c.AccessibleName = 'Clave'; $c.UseSystemPasswordChar = $true; $c.Top = 60; $c.Left = 20; $c.Width = 300; $f.Controls.Add($c)
 $l = New-Object Windows.Forms.Label; $l.Text = 'inicio'; $l.Top = 200; $l.Left = 20; $l.Width = 400; $f.Controls.Add($l)
 $k = New-Object Windows.Forms.CheckBox; $k.Text = 'Urgente'; $k.Top = 100; $k.Left = 20; $f.Controls.Add($k)
+$j = New-Object Windows.Forms.TextBox; $j.AccessibleName = 'Fijo'; $j.ReadOnly = $true; $j.Text = 'no cambia'; $j.Top = 240; $j.Left = 20; $j.Width = 200; $f.Controls.Add($j)
 $n = 20; foreach ($x in 'Revisar','Enviar') { $b = New-Object Windows.Forms.Button; $b.Text = $x; $b.Top = 140; $b.Left = $n; $b.Add_Click({ $l.Text = 'pulsado ' + $this.Text }.GetNewClosure()); $f.Controls.Add($b); $n += 120 }
 $f.Add_Shown({ $f.Activate() }); [void]$f.ShowDialog()
 """
@@ -93,6 +94,38 @@ try:
     m = c.marco
     r = c.hacer({"a": "clic", "x": ((x0 + x1) // 2 - m[0]) * 1000 // m[2], "y": ((y0 + y1) // 2 - m[1]) * 1000 // m[3]})
     bien("pulsa por la imagen", r.get("hecho") and "pulsado Revisar" in c.mirar()["textos"], r)
+    # por su nombre, sin haberlo visto antes en la lista; y lo que no se puede escribir se nota
+    v = c.mirar()
+    r = c.hacer({"a": "clic", "nombre": "revisar"})
+    bien("pulsa por el nombre", r.get("hecho"), r)
+    r = c.hacer({"a": "clic", "n": num(v, "Urgente")})
+    bien("tras buscar por el nombre, los números de antes no valen", "ya es otra" in r.get("cambio", ""), r)
+    c._busca, de = lambda n, t, de=c._busca: de(n, 0), c._busca
+    r = c.hacer({"a": "clic", "nombre": "No existe"})
+    bien("lo que no está, lo dice", "no veo" in r.get("cambio", ""), r)
+    c._busca = de
+    v = c.mirar()
+    r = c.hacer({"a": "escribir", "n": num(v, "Fijo"), "texto": "hola"})
+    bien("se da cuenta de que no ha escrito", "sigue igual" in r.get("cambio", ""), r)
+    # enseñar: espera a que lo pulse la persona
+    c.guiando = True
+
+    def persona(caja, espera=1.2):
+        def f():
+            time.sleep(espera)
+            control.u32.SetCursorPos((caja[0] + caja[2]) // 2, (caja[1] + caja[3]) // 2)
+            time.sleep(.1)
+            control._enviar(control._Entrada(0, control._Union(m=control._Raton(0, 0, 0, 2, 0, 0))), control._Entrada(0, control._Union(m=control._Raton(0, 0, 0, 4, 0, 0))))
+        threading.Thread(target=f, daemon=True).start()
+    v = c.mirar()
+    persona(c.controles[num(v, "Revisar") - 1]["caja"])
+    t = time.time()
+    r = c.senalar(num(v, "Revisar"), "Pulsa Revisar")
+    bien("señala y espera al clic de la persona", r.get("hecho") and time.time() - t > 1 and "pulsado Revisar" in c.mirar()["textos"], r)
+    contesta(True)
+    bien("o a que diga «Ya está»", c.senalar(num(v, "Asunto"), "Escribe el asunto", True).get("hecho"))
+    c.guiando = False
+    time.sleep(.3)
     # Esc mientras trabaja
     threading.Timer(.4, lambda: control._enviar(control._tecla(0x1B), control._tecla(0x1B, flags=2))).start()
     try:
@@ -107,6 +140,19 @@ try:
         c.terminar()
         gc.collect()
     bien("varias tareas seguidas", not c.aviso.is_alive() and c.aviso.v is None)
+    # al instante, sin IA, sobre la ventana de delante
+    control.traer(h)
+    time.sleep(.5)
+    r = c.ya("pulsa", "Enviar")
+    bien("al instante: lo delicado se pregunta", "Enviar" in r.get("permiso", ""), r)
+    r = c.ya("pulsa", "Enviar", si=True)
+    c.empezar("ver", False)
+    control.traer(h)
+    time.sleep(.3)
+    bien("al instante: con el sí, lo pulsa", "pulsado Enviar" in c.mirar()["textos"], r)
+    bien("al instante: no estorba a una tarea", "otra cosa" in lanza(c.ya, "baja"))
+    c.terminar()
+    bien("al instante: recargar solo en el navegador", "navegador" in str(c.ya("recarga").get("no")))
     # una web larga: se lee entera y deprisa
     import tempfile
     import os
@@ -128,6 +174,25 @@ try:
     bien("lee una web larga deprisa", t < 2 and num(v, "Enlace 3") and num(v, "Botón 3"), v["controles"][:12])
     c.hacer({"a": "clic", "n": num(v, "Botón 3")})
     c.terminar()
+
+    def ve(nombre):
+        c.empezar("ver", False)
+        control.traer(w)
+        time.sleep(.5)
+        r = num(c.mirar(), nombre)
+        c.terminar()
+        return bool(r)
+    control.traer(w)
+    time.sleep(.4)
+    t = time.time()
+    c.ya("baja", "", 2)
+    print("bajar: %.2f s" % (time.time() - t))
+    bien("al instante: baja", time.time() - t < 1 and not ve("Botón 3"))
+    bien("al instante: va a una ventana por su nombre", "Web larga" in c.ya("ir", "web larga").get("ventana", ""))
+    c.ya("principio")
+    bien("al instante: vuelve al principio", ve("Botón 3"))
+    c.ya("busca", "Botón 600")
+    bien("al instante: busca en la página", ve("Botón 600"))
     e.kill()
     print("programas:", [x[0] for x in c.apps()][:60])
     bien("no abre consolas", lanza(c.lanzar, "Windows PowerShell") and lanza(c.lanzar, "Command Prompt"))

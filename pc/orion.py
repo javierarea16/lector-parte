@@ -64,7 +64,7 @@ except BaseException:
     arranque.fallo()
     raise
 
-VERSION = "3.8"
+VERSION = "3.9"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -201,11 +201,15 @@ def orden_control(d):
         control = c.Control()
     que = str(d.get("que", ""))
     if que == "empezar":
-        return control.empezar(str(d.get("objetivo", "")), bool(d.get("imagen")))
+        return control.empezar(str(d.get("objetivo", "")), bool(d.get("imagen")), bool(d.get("guiando")))
     if que == "mirar":
         return control.mirar()
     if que == "hacer":
         return control.hacer(dict(d.get("paso") or {}), str(d.get("dice", "")))
+    if que == "senalar":
+        return control.senalar(int(d.get("n") or 0), str(d.get("di", "")), bool(d.get("escribe")))
+    if que == "ya":
+        return control.ya(str(d.get("valor", "")), str(d.get("texto", "")), int(d.get("n") or 1), d.get("si") is True)
     if que == "terminar":
         return control.terminar()
     if que == "parar":
