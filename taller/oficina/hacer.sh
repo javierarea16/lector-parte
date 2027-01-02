@@ -1,0 +1,1 @@
+cd /tmp/of/n && npx esbuild ../web/escena3d.js --bundle --minify --format=iife --global-name=OFICINA3D --target=es2020 --charset=ascii --legal-comments=none --outfile=../sal/motor.js 2>&1 | grep -v "^$" | tail -4

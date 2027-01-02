@@ -286,7 +286,8 @@ async function preparar() {
   const VS = NOMBRES.flatMap(n => VISTA.map(v => 'b_' + n + '_' + v)), [d, ...b] = await Promise.all([trae.d || (trae.d = fetch(donde + 'baile.json?v=2').then(r => { if (!r.ok) throw new Error('Falta el baile'); return r.json(); }))].concat(VS.map(imagen))); if (gl.isContextLost()) return;
   for (let i = 0; i < VS.length; i++) { textura(VS[i], b[i]); await new Promise(r => setTimeout(r, 12)); if (gl.isContextLost()) return; } baila = [4, 0, 3, 1, 2].map(i => levantar(NOMBRES[i], i, d[NOMBRES[i]]));
 }
-const andar = () => { if (!vivo && !document.hidden && gl && !gl.isContextLost()) { vivo = true; antes = performance.now(); requestAnimationFrame(pintar); } };
+let dormida = false;
+const andar = () => { if (!vivo && !dormida && !document.hidden && gl && !gl.isContextLost()) { vivo = true; antes = performance.now(); requestAnimationFrame(pintar); } };
 return {
   montar(x, y, z) {
     F = y; for (const c of [x, z]) if (c) c.style.display = 'none'; F.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:0'; F.parentNode.prepend(F);
@@ -299,6 +300,8 @@ return {
   punto: (x, y) => { const e = campo ? al / 640 : al / 700; return [cx + (x - FX) * e, sy + (y - FY) * e]; },
   apagar() { modo = 'apagada'; act = RITMO.apagada.slice(); },
   estado(m) { modo = RITMO[m] ? m : 'reposo'; nivM = 0; }, quien(l) { quien = l.slice(); }, campo(d) { campo = d; }, colores(l) { cols = l.length > 3 ? l : l.concat(cols.slice(l.length)); }, color(c) { colM = c.slice(); }, sitio(x, y, h) { cx = x; sy = y; al = h; }, destino(d) { meta = d; }, nivel(v) { nivM = v; }, golpe() { glo = 1; },
+  /** Con otra interfaz delante no se pinta nada. */
+  duerme(si) { dormida = si; if (si) vivo = false; else andar(); },
   /** El procesador va a tope: menos cuadros por segundo, para dejárselo a la voz y a la IA. */
   cansa(v) { cansado = !!v; },
   ver: () => ({ cansado, listo: listo && !!baila, calidad, lentos, pesado, enPie, bichos: bichos.map(b => [b.n, +b.br.toFixed(2)]) })

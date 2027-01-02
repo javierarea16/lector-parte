@@ -1,0 +1,6 @@
+// node foto.js salida ancho alto "codigo"
+const {chromium}=require('/opt/node-tools/node_modules/playwright');const http=require('http'),fs=require('fs');const [,,sal,w,h,...cod]=process.argv;
+const s=http.createServer((q,r)=>{const f='/tmp/of'+q.url.split('?')[0];if(!fs.existsSync(f)){r.statusCode=404;return r.end()}r.setHeader('content-type',/html/.test(f)?'text/html':/js$/.test(f)?'text/javascript':/glb/.test(f)?'model/gltf-binary':/webp/.test(f)?'image/webp':'application/octet-stream');fs.createReadStream(f).pipe(r)}).listen(0,async()=>{
+const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:+w,height:+h}});p.on('console',m=>m.type()!='log'&&console.log(m.text().slice(0,600)));p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,600)));
+await p.goto('http://127.0.0.1:'+s.address().port+'/prueba.html');await p.waitForFunction(()=>document.title,null,{timeout:60000});
+let k=0;for(const c of cod){const r=await p.evaluate(c);if(r!==undefined)console.log(JSON.stringify(r));await p.screenshot({path:sal+'_'+(k++)+'.png',timeout:60000})}await b.close();s.close();process.exit(0)});

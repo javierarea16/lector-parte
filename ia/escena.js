@@ -19,8 +19,10 @@ function pinta() {
   document.documentElement.style.setProperty('--c', c);
   HOGUERA.color(num(c)); HOGUERA.quien(TIENDAS.map(x => k === 'todas' ? x !== 'local' && !!con[x] : k === x));
   $('#privado').textContent = IA[k][2];
-  document.querySelectorAll('#campo [data-cerebro]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cerebro === elegida));
+  document.querySelectorAll('#campo [data-cerebro]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cerebro === elegida)); cuenta();
 }
+/** La oficina, si es lo que se está viendo, se entera de lo mismo. */
+const cuenta = () => { if (window.OFICINA) OFICINA.chat({ modo, quien: piensa || elegida, elegida, con }); };
 /** Los botones del campamento: eligen quién piensa. */
 function botones(l) {
   $('#campo').innerHTML = l.map(b => '<button type="button" class="' + b.c + '" ' + b.d + ' style="left:' + Math.round(b.x) + 'px;top:' + Math.round(b.y) + 'px;--an:' + Math.round(b.an) + 'px;--al:' + Math.round(b.al) + 'px">' + (b.color ? '<i style="background:rgb(' + b.color + ')"></i>' : '') + '<b>' + b.t + '</b><small>' + b.n + '</small></button>').join('');
@@ -35,7 +37,7 @@ function acampar() {
 }
 function quien() { if (pc) medir(); }
 function medir() {
-  if (!viva) return;
+  if (!viva) return; const ofi = document.body.classList.contains('oficina'); HOGUERA.duerme(ofi); if (ofi) { $('#campo').innerHTML = ''; return pinta(); }
   const caja = $('.escena'), w = caja.clientWidth, h = caja.clientHeight; if (!w || !h) return;
   const panel = document.body.classList.contains('panel'), chica = panel && estrecho.matches;
   if (!pc || panel) { HOGUERA.campo(null); $('#campo').innerHTML = ''; }
@@ -108,8 +110,9 @@ const api = {
     document.body.classList.toggle('conpc', pc); tira(); medir(); pinta();
     new ResizeObserver(medir).observe($('.escena')); new ResizeObserver(() => document.documentElement.style.setProperty('--pie', $('.pie').offsetHeight + 'px')).observe($('.pie')); new MutationObserver(medir).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   },
-  estado(m) { document.body.dataset.modo = m; if (m !== modo) { modo = m; if (!entrando || m !== 'reposo') { entrando = false; HOGUERA.estado(m); } } contar(); },
+  estado(m) { document.body.dataset.modo = m; if (m !== modo) { modo = m; if (!entrando || m !== 'reposo') { entrando = false; HOGUERA.estado(m); } cuenta(); } contar(); },
   ia(k, c) { elegida = IA[k] ? k : 'gemini'; con = c; piensa = ''; if (viva !== false || o.elegir) { quien(); pinta(); } },
+  medir,
   /** La IA que contesta de verdad en cada momento, que puede no ser la elegida. */
   turno(k) { piensa = k; pinta(); },
   carpetas(l) { carpetas = l.slice().sort((a, b) => b.archivos - a.archivos); if (cajon === 'memoria') pintaMemoria(); },

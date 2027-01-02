@@ -193,3 +193,9 @@ textarea.corto { min-height: 62px; }
   .atajos { gap: 7px; padding: 0 8px; } .atajos .b { padding: 10px 11px; font-size: 14.5px; white-space: nowrap; }
 }
 #miras { bottom: calc(var(--barra) + 58px); } #miras .b { font-size: 14px; padding: 7px 12px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } body:has(#miras):not(.panel) .dicho.el { margin-bottom: 50px; }
+
+/* ---------- elegir entre el campamento y la oficina ---------- */
+#cara { position: fixed; z-index: 6; top: calc(14px + env(safe-area-inset-top)); right: 20px; background: rgba(12,8,13,.8); border: 1px solid rgba(var(--c),.5); border-radius: 14px; color: #fff; padding: 6px 14px; font: inherit; font-size: 15px; cursor: pointer; } #cara:hover { border-color: #fff; } #cara:disabled { opacity: .6; }
+.panel #cara, .chat #cara { display: none; } #version, #propuestas { top: 62px; } .oficina #cara { background: rgba(14,19,27,.9); border-color: #46566a; }
+@media (max-width: 759px) { #cara { right: 12px; padding: 5px 11px; font-size: 14px; } }
+@media print { #cara { display: none; } }

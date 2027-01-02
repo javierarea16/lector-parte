@@ -641,6 +641,7 @@ const LOCALES = [
   [/\b(ensena|ensename|muestra|ver|abre)\b.*\b(documento|resultado|informe)\b/, () => { if (S.res) { ir(3); decir('Aquí lo tienes.'); } else decir('Todavía no hay ningún documento.'); }],
   [/\b(ensena|ensename|muestra|ver|revisar)\b.*\b(encargo|material)\b/, () => { if (S.enc) { ir(2); decir('Este es el encargo.'); } else decir('No tengo ningún encargo.'); }],
   [/^(copia|copiar|copialo)( el)?( texto| documento| resultado)?$/, () => { if (S.res) { copiar(S.res, 'Texto copiado.'); } else decir('Todavía no hay nada que copiar.'); }],
+  [/^(?:ve|vete|vamos|vamonos|pasa|cambia|cambiate|llevame|vuelve|volvemos|volver|abre|pon|ponme|ensename|quiero ver|quiero)(?: a| al)?(?: la| el)? (oficina|campamento|hoguera)$/, m => verCara(m[1] === 'oficina' ? 'oficina' : '', true)],
   [/^(abre |abrir |ver |ensename )?(los )?ajustes$/, () => ajustes()],
   [/^(abre |abrir |ver |ensename )?(la |mi |tu )?memoria$/, () => { if (!VOZ.pc) return decir('La memoria está en el programa de Windows.'); MEMORIA.busqueda = null; if (S.paso === 0) S.paso = pasoPrevio; ver('memoria'); el.textContent = ''; }],
   [/^(usa |pon |prueba |abre )?(con )?(el |un )?ejemplo$/, () => empezar(Object.assign({}, EJEMPLO))],
@@ -992,14 +993,31 @@ function proponer1(x) {
 }
 /** Lo que hace una misión en cada paso. No usa carpetas privadas ni la web de la unidad, porque trabaja con la IA de internet. */
 function leerMision(m) { salirApartado(); S.enc = { id: '', titulo: '', tipo: 'LIBRE', pide: '', texto: '' }; aceptar(m.texto); S.cambios = []; S.fuentes = []; S.paso = 3; sinCallar(pintar); scrollTo(0, 0); }
-const sinMision = () => aj.ia === 'local' || !hay(aj.ia) ? 'Para trabajar solo necesito una IA de internet. Conéctala en Ajustes.' : '';
+const LLAMA = { gemini: 'Gemini', claude: 'Claude', chatgpt: 'ChatGPT', local: 'La IA de este PC' };
+/** Lo que impide que una IA lleve misiones: que no esté conectada o instalada. */
+const sinMision = k => { k = k || aj.ia; return k === 'todas' ? (hay(k) ? '' : 'Para trabajar solo necesito alguna IA conectada. Conéctala en Ajustes.') : k === 'local' ? (LOCAL.lista ? '' : 'Para trabajar solo necesito una IA de internet conectada o la de este PC instalada. Está en Ajustes.') : hay(k) ? '' : LLAMA[k] + ' no está conectado. Se conecta en Ajustes.'; };
+/** Lo que impide que siga justo ahora: se queda esperando. */
+const ahoraNo = k => sinMision(k) || ((k || aj.ia) !== 'local' && !navigator.onLine ? 'Para cuando haya red' : REGISTRO.queda(k || aj.ia) <= 0 ? 'Ha llegado a su tope de hoy' : '');
+/** Una IA concreta, sin pasarse a otra si falla: en la oficina cada uno hace lo suyo. */
+let fondo = false;
+const con = k => !k || k === 'todas' ? aInternet : k === 'local' ? (s, x, j, im, n, va) => LOCAL.pedir(s, x, j, '', n === undefined ? 1 : n, va) : tapada((s, x, j, im, n, va) => { fondo = true; try { n = n === undefined ? 1 : n; return k === 'gemini' ? IAS.gemini.solo(aj.claves.gemini, n, s, x, j, '', va) : NUBE.pedir(k, s, x, n, '', va); } finally { fondo = false; } });
+/** A quién le va mejor cada encargo, entre los que pueden ahora. Con reglas: decide al momento y sin gastar. */
+function reparte(t) {
+  const l = llanear(t), van = ['gemini', 'claude', 'chatgpt'].filter(k => !sinMision(k)); if (aj.ia !== 'todas' && aj.vista !== 'oficina') return sinMision(aj.ia) && LOCAL.lista ? 'local' : aj.ia;
+  if (!navigator.onLine && LOCAL.lista) return 'local'; if (!van.length) return 'local';
+  const pts = k => ({ gemini: /busca|encuentra|compara|precio|noticia|boe|internet|web|donde|cuando|tiempo|viaje|hotel/, claude: /escribe|redacta|informe|oficio|nota|carta|resume|corrige|documento|explica|plan/, chatgpt: /idea|tabla|lista|calcul|organiza|prepara|inventa|nombre|traduce/ }[k].test(l) ? 2 : 0) - MISIONES.de(k).luego.length * 1.5 - (MISIONES.de(k).ahora ? 1.5 : 0) - (REGISTRO.queda(k) <= 0 ? 9 : 0);
+  return van.sort((a, b) => pts(b) - pts(a))[0];
+}
+REGISTRO.vigila(IAS.gemini, 'solo', 'gemini', 3); REGISTRO.vigila(IAS.gemini, 'buscar', 'gemini', 2); REGISTRO.vigila(NUBE, 'pedir', a => a[0], 2); REGISTRO.vigila(LOCAL, 'pedir', 'local', 1);
 if (VOZ.pc) {
-  Object.assign(MISIONES, { hoy: hoyEs, puede: sinMision, libre: () => !trabajando && !VOZ.oyendo(), pinta: () => { if (vista === 'misiones' && !(document.activeElement && document.activeElement.closest('[data-to]'))) leerEncargo(); },
-    pedir: (s, x) => aInternet(s.replace(/Orión/g, nombre()), x, /JSON/.test(s), '', 1), guarda: async (titulo, texto) => (await MEMORIA.orden({ que: 'guardar', carpeta: 'Misiones', titulo, texto })).donde,
-    paso: async (que, material, cuenta) => { const f = await MEMORIA.orden({ que: 'ficha' }).catch(() => null);
+  Object.assign(MISIONES, { hoy: hoyEs, sirve: sinMision, puede: ahoraNo, reparte, libre: k => (!trabajando && !VOZ.oyendo()) || (k && k !== 'local' && aj.ia !== 'todas' && k !== aj.ia),
+    tope: k => { if (k && REGISTRO.queda(k) <= 0) { const d = new Date(); d.setHours(24, 1, 0, 0); throw Object.assign(new Error('Ha llegado a las ' + REGISTRO.tope(k) + ' consultas que le has puesto de tope al día. Sigue mañana.'), { limite: true, hasta: +d }); } },
+    pinta: () => { if (window.OFICINA) OFICINA.encargos(); if (vista === 'misiones' && !(document.activeElement && document.activeElement.closest('[data-to]'))) leerEncargo(); },
+    pedir: (s, x, k) => con(k)(s.replace(/Orión/g, nombre()), x, /JSON/.test(s), '', 1), guarda: async (titulo, texto) => (await MEMORIA.orden({ que: 'guardar', carpeta: 'Misiones', titulo, texto })).donde,
+    paso: async (que, material, cuenta, k) => { const f = await MEMORIA.orden({ que: 'ficha' }).catch(() => null);
       return AGENTE.correr({ titulo: '', material, doc: '', pide: '', charla: [], orden: que, gustos: aj.gustos, hoy: hoyEs(), gente: '', yaPregunto: true, equipo: false, redacta: false, mira: { sitios: sitiosDe(true), ve: x => { cuenta(); return mirarEn(x, true); } }, memoria: f && f.carpetas.length ? { carpetas: f.carpetas, mas: false } : null, consulta: async d => { const h = await deFuera(30000)(d); if (h.trozos) h.trozos = h.trozos.filter(x => !RESERVADO.test(x.texto)); return h; } },
-        (s, x) => { cuenta(); return aInternet(s.replace(/Orión/g, nombre()), x, true, '', 1); }, new Set(), () => {}, () => true); },
-    acaba: m => { const t = m.estado === 'parada' ? 'He tenido que dejar la misión «' + m.que.slice(0, 80) + '»: ' + m.fallo : 'Misión cumplida: ' + m.titulo + '. ' + m.corto; const dilo = () => { if (trabajando || hablando || VOZ.oyendo() || permisoDe) return setTimeout(dilo, 3000); brindis('Misión: ' + (m.titulo || m.que).slice(0, 90)); decir(t); if (m.texto && !S.enc && !vista) ver('misiones'); }; dilo();
+        (s, x) => { cuenta(); return con(k)(s.replace(/Orión/g, nombre()), x, true, '', 1); }, new Set(), () => {}, () => true); },
+    acaba: m => { if (window.OFICINA) OFICINA.acaba(m); const t = m.estado === 'parada' ? 'He tenido que dejar la misión «' + m.que.slice(0, 80) + '»: ' + m.fallo : 'Misión cumplida: ' + m.titulo + '. ' + m.corto; const dilo = () => { if (trabajando || hablando || VOZ.oyendo() || permisoDe) return setTimeout(dilo, 3000); brindis('Misión: ' + (m.titulo || m.que).slice(0, 90)); decir(t); if (m.texto && !S.enc && !vista && aj.vista !== 'oficina') ver('misiones'); }; dilo();
       CAMPO.orden({ que: 'responder', texto: t + (m.texto && !m.movil ? '\nLo tienes entero en Orión, en Misiones.' : m.texto ? '\n\n' + m.texto.replace(/[*#]/g, '').slice(0, 7000) : '') }).catch(() => {});
       if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification(nombre(), { body: t.slice(0, 200) }); } });
 }
@@ -1052,7 +1070,7 @@ async function refrescarCielo() {
   } catch (e) { /* sin memoria se queda vacía */ }
 }
 const enMemoria = f => (...x) => f(...x).catch(e => brindis(e.message, true)).then(refrescarCielo);
-IAS.turno = k => { if (trabajando) ESCENA.turno(k); };
+IAS.turno = k => { if (trabajando && !fondo) ESCENA.turno(k); };
 ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
   abrir: r => { MEMORIA.busqueda = null; MEMORIA.carpeta = r; ver('memoria'); },
   permitir: enMemoria(async c => {
@@ -1064,6 +1082,19 @@ ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
   mini: d => { if (d.que === 'aprieta') { if (trabajando) detener(); else if (VOZ.abierto()) { callar(); abrirVentana(); } else aprieta(); } else if (d.que === 'suelta') suelta(); else if (d.que === 'orden' && !trabajando) { manos = false; VOZ.dejar(); orden(String(d.t).slice(0, 2000)); } },
   crear: enMemoria(async n => { const r = await MEMORIA.orden({ que: 'crear', nombre: n, ruta: '' }); MEMORIA.busqueda = null; MEMORIA.carpeta = r.nueva; ver('memoria'); }),
   soltar: enMemoria(async (ruta, l) => { let n = 0; for (const f of l) { brindis('Guardando ' + (n + 1) + ' de ' + l.length + ': ' + f.name); await MEMORIA.subir(ruta, f); n++; } if (n) brindis(n === 1 ? 'Guardado en la memoria.' : 'Guardados ' + n + ' archivos en la memoria.'); }) }); refrescarIA();
+/* ---------- las dos caras: el campamento y la oficina ---------- */
+OFICINA.montar({ aviso: brindis, elegir: k => { if (!trabajando) usarIA(k); }, memoria: () => { MEMORIA.busqueda = null; ver('memoria'); }, ajustes: () => ajustes(), leer: m => leerMision(m), pide: () => !!permisoDe || !!S.pregunto || !preg.hidden,
+  encarga: (t, k) => MISIONES.nueva(t, false, k).then(x => brindis(x)).catch(e => brindis(e.message, true)) });
+const cara = document.getElementById('cara');
+function pintarCara() { const si = aj.vista === 'oficina'; cara.textContent = si ? 'Volver al campamento' : 'Ir a la oficina'; }
+/** Cambia de cara y lo recuerda. Las dos hacen lo mismo por dentro. */
+async function verCara(k, di) {
+  const antes = aj.vista; aj.vista = k; pintarCara(); cara.disabled = true;
+  try { await OFICINA.pon(k === 'oficina'); ESCENA.medir(); guardar(localStorage, 'ia_ajustes', aj); if (di) decir(k === 'oficina' ? 'Esta es la oficina.' : 'De vuelta al campamento.'); }
+  catch (e) { aj.vista = antes; pintarCara(); ESCENA.medir(); brindis(/WebGL/i.test(e.message) ? 'La tarjeta gráfica de este equipo no puede con la oficina. Seguimos en el campamento.' : e.message, true); }
+  cara.disabled = false;
+}
+cara.onclick = () => verCara(aj.vista === 'oficina' ? '' : 'oficina'); pintarCara(); if (aj.vista === 'oficina') verCara('oficina');
 /** En el móvil las páginas van en botones, encima de los atajos: cambiar de pantalla taparía la respuesta. */
 const paginas = l => { const v = document.getElementById('miras'), a = raiz.querySelector('.atajos'); if (v) v.remove(); if (!a || !l) return; const d = document.createElement('div'); d.id = 'miras'; d.className = 'atajos';
   l.filter(x => /^https:/.test(x[2] || '')).slice(0, 3).forEach(x => { const b = document.createElement('a'); b.className = 'b sec mini'; b.href = x[2]; b.target = '_blank'; b.rel = 'noopener noreferrer'; b.textContent = x[0].length > 42 ? x[0].slice(0, 40) + '…' : x[0]; d.append(b); }); a.before(d); };

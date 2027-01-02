@@ -1,0 +1,3 @@
+import { NodeIO } from '@gltf-transform/core'; import { KHRMeshQuantization, KHRTextureTransform } from '@gltf-transform/extensions'; import { weld, quantize, prune, dedup } from '@gltf-transform/functions';
+const io = new NodeIO().registerExtensions([KHRMeshQuantization, KHRTextureTransform]);
+for (const n of process.argv.slice(2)) { const d = await io.read('/tmp/of/' + n + '.glb'); await d.transform(weld(), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 8, quantizeWeight: 8 }), prune({ keepAttributes: true, keepLeaves: true })); await io.write('/tmp/of/sal/' + n.replace('p_', '') + '.glb', d); }
