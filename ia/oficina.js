@@ -37,7 +37,8 @@ function monta() {
   const f = $('#of-enc form', ui); if (f) f.onsubmit = e => { e.preventDefault(); const i = $('input', f), t = i.value.trim(); if (!t) return; i.value = ''; MISIONES.apunta(t).catch(x => o.aviso(x.message, true)); };
 }
 function toca(q) {
-  if (q === 'archivo') return pc ? o.memoria() : 0; if (q === 'mapas') return o.elegir('todas'); if (q === 'tablon' || q === 'bandeja') { const c = $(q === 'tablon' ? '#of-enc' : '#of-ban', ui); if (!c) return; c.classList.remove('mira'); void c.offsetWidth; c.classList.add('mira'); const i = $('input', c); if (i) i.focus(); return; }
+  if (q === 'archivo') return pc ? o.memoria() : 0; if (q === 'mapas') return o.elegir('todas'); if (q === 'tablon' || q === 'bandeja') { const c = $(q === 'tablon' ? '#of-enc' : '#of-ban', ui); if (!c) return; c.classList.remove('mira'); void c.offsetWidth; c.classList.add('mira'); if (innerWidth < 760) { const ya = c.classList.contains('sube'); ui.querySelectorAll('.of-c').forEach(x => x.classList.remove('sube')); c.classList.toggle('sube', !ya); return; } const i = $('input', c); if (i) i.focus(); return; }
+  ui.querySelectorAll('.sube').forEach(x => x.classList.remove('sube'));
   if (!q || q === abierta) { abierta = ''; A.vuela(''); pintaFicha(); return; }
   abierta = q; A.vuela(q); pintaFicha(); if (pc) { const m = MISIONES.de(CLAVE[q]).hechas.find(x => x.estado === 'parada' && !x.leida); if (m) MISIONES.leida(m.id); }
 }

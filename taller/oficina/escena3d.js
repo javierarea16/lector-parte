@@ -155,7 +155,7 @@ export async function crear(lz, o) {
   /* ---------- cámara ---------- */
   const cam = { g: 0, a: .56, d: 15, x: 0, y: .95, z: -.2 }, van = { ...cam }; let foco = '', ancho = 1, alto = 1, hueco = [0, 0, 0, 0], tocado = 0;
   function encuadre() {                                               // que quepa la sala en lo que dejan libre las columnas
-    const w = Math.max(200, ancho - hueco[1] - hueco[3]), h = Math.max(160, alto - hueco[0] - hueco[2]), t = Math.tan(rad(15)), dw = 7.35 / (t * w / alto) + 1.2, dh = 3.75 / (t * h / alto); return Math.max(dw, dh);
+    const w = Math.max(200, ancho - hueco[1] - hueco[3]), h = Math.max(160, alto - hueco[0] - hueco[2]), t = Math.tan(rad(15)), dw = (w / alto < .75 ? 4.9 : 7.35) / (t * w / alto) + 1.2, dh = 3.75 / (t * h / alto); return Math.max(dw, dh);
   }
   function destino() {
     if (foco && SITIO[foco]) { const p = P[foco], [x, y, z, g] = SITIO[foco]; Object.assign(van, { x, y: y + .98, z: z - .05, g: rad(g) * .8 + (foco === 'chatgpt' ? .05 : -.38), a: .27, d: 5.4 * Math.max(1, .62 * alto / Math.max(200, ancho - hueco[1] - hueco[3]) + .45) }); }

@@ -187,6 +187,13 @@ CADA ENCARGO
 3. Orión redacta. Pídele cambios hablando o escribiendo, o di "repásalo" para que lo revise con calma.
 4. Di "saca los códigos" y léelos con el otro PC. Al final, "termina".
 
+LA OFICINA
+Arriba a la derecha, "Ir a la oficina" cambia el campamento por una oficina en 3D. "Volver al campamento" lo deja como estaba. También de voz: "ve a la oficina", "vuelve al campamento". Recuerda la que tenías al cerrar.
+- Arrastra con el ratón para girar, rueda para acercarte, doble clic para verla entera. Toca una mesa para ir a ella.
+- Encargos: apunta lo que haya que hacer y arrástralo a una mesa, o "Que decida Orión". Cada uno trabaja a la vez que los demás. Lo terminado te lo dejan en la Bandeja.
+- Si levantan la mano, te están preguntando algo. Una mesa vacía y con luz roja es una IA sin conectar o sin internet: sus encargos esperan hasta que vuelva.
+- En cada mesa ves lo que ha hecho hoy, qué se le ha mandado y su tope de consultas al día, que puedes cambiar. Los tokens son un cálculo aproximado.
+
 ARCHIVOS Y PROGRAMAS
 En Ajustes eliges las carpetas que puede usar y los programas o webs que puede abrir. Fuera de eso no ve nada.
 - Suelta un Word, un PDF o una foto encima de la hoguera: lo lee sin guardarlo, lo revisas y luego dices "resúmelo" o lo que quieras.
@@ -229,4 +236,5 @@ Wikipedia: sus autores (CC BY-SA 4.0), en los archivos de Kiwix, https://kiwix.o
 Qwen3.5 y Qwen3.6, de Alibaba, en la versión de Unsloth (Apache 2.0). llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
 Canary 180M Flash, de NVIDIA (CC BY 4.0). Voz "sharvard" de Piper, con el Sharvard Corpus de la Universidad de Edimburgo (CC BY 3.0).
 eSpeak NG (GPL 3): https://github.com/espeak-ng/espeak-ng. Silero VAD (MIT). sherpa-onnx (Apache 2.0): https://github.com/k2-fsa/sherpa-onnx
+La oficina: three.js (MIT): https://github.com/mrdoob/three.js. Letra Bricolage Grotesque (SIL Open Font License 1.1): https://github.com/ateliertriay/bricolage
 Letras Grenze y Grenze Gotisch, de Omnibus-Type (SIL Open Font License 1.1): https://github.com/Omnibus-Type/Grenze

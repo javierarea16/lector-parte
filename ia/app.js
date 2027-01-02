@@ -1086,7 +1086,7 @@ ESCENA.montar({ elegir: k => { if (!trabajando) usarIA(k); },
 OFICINA.montar({ aviso: brindis, elegir: k => { if (!trabajando) usarIA(k); }, memoria: () => { MEMORIA.busqueda = null; ver('memoria'); }, ajustes: () => ajustes(), leer: m => leerMision(m), pide: () => !!permisoDe || !!S.pregunto || !preg.hidden,
   encarga: (t, k) => MISIONES.nueva(t, false, k).then(x => brindis(x)).catch(e => brindis(e.message, true)) });
 const cara = document.getElementById('cara');
-function pintarCara() { const si = aj.vista === 'oficina'; cara.textContent = si ? 'Volver al campamento' : 'Ir a la oficina'; }
+function pintarCara() { const si = aj.vista === 'oficina'; cara.innerHTML = si ? '<span>Volver al </span>campamento' : '<span>Ir a la </span>oficina'; }
 /** Cambia de cara y lo recuerda. Las dos hacen lo mismo por dentro. */
 async function verCara(k, di) {
   const antes = aj.vista; aj.vista = k; pintarCara(); cara.disabled = true;

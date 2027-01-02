@@ -197,5 +197,5 @@ textarea.corto { min-height: 62px; }
 /* ---------- elegir entre el campamento y la oficina ---------- */
 #cara { position: fixed; z-index: 6; top: calc(14px + env(safe-area-inset-top)); right: 20px; background: rgba(12,8,13,.8); border: 1px solid rgba(var(--c),.5); border-radius: 14px; color: #fff; padding: 6px 14px; font: inherit; font-size: 15px; cursor: pointer; } #cara:hover { border-color: #fff; } #cara:disabled { opacity: .6; }
 .panel #cara, .chat #cara { display: none; } #version, #propuestas { top: 62px; } .oficina #cara { background: rgba(14,19,27,.9); border-color: #46566a; }
-@media (max-width: 759px) { #cara { right: 12px; padding: 5px 11px; font-size: 14px; } }
+@media (max-width: 759px) { #cara { right: 12px; padding: 5px 11px; font-size: 14px; top: calc(8px + env(safe-area-inset-top)); } #cara span { display: none; } #cara::first-letter { text-transform: uppercase; } }
 @media print { #cara { display: none; } }

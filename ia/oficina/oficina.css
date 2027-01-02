@@ -38,6 +38,9 @@ html:has(.oficina) { background: #080b10; font-size: 16px; } .oficina { font-siz
 .of-f details { margin-top: 14px; border: 0; } .of-f summary { font-size: 14.5px; } .of-s { font-size: 13px; line-height: 1.35; color: #cfd5dc; padding: 8px 0; border-top: 1px solid #222c38; overflow-wrap: anywhere; } .of-s small { display: block; color: var(--dim); }
 .of-v { position: fixed; z-index: 7; left: 12px; top: 62px; width: auto; padding: 8px 13px; font-size: 14.5px; border-radius: 8px; } .of-v[hidden], .of-f[hidden] { display: none; }
 .oficina #tarjetas { bottom: auto; top: 62px; }
-@media (max-width: 759px) { .of-f { left: 10px; right: 10px; top: auto; bottom: calc(var(--pie) + 8px); width: auto; max-height: 40vh; } .of-v { top: calc(56px + env(safe-area-inset-top)); } .of-l b { font-size: 14px; } .of-l small { font-size: 12px; } .oficina:not(.panel) .dicho:not(:empty) { max-width: 92vw; } .of-ficha .atajos, .of-ficha .dicho { display: none; } }
+@media (max-width: 759px) { .of-f { left: 10px; right: 10px; top: auto; bottom: calc(var(--pie) + 8px); width: auto; max-height: 40vh; } .of-v { top: calc(56px + env(safe-area-inset-top)); } .of-l b { font-size: 14px; } .of-l small { font-size: 12px; } .oficina:not(.panel) .dicho:not(:empty) { max-width: 92vw; } .of-ficha .atajos, .of-ficha .dicho { display: none; }
+  .of-c:not(.sube) { display: none; } .of-c.sube { left: 10px !important; right: 10px !important; width: auto; bottom: calc(var(--pie) + 50px); max-height: 52vh; }
+  .of-z[data-z=tablon], .of-z[data-z=bandeja] { position: fixed; top: auto; bottom: calc(var(--pie) + 7px); left: 10px; transform: none !important; display: block !important; background: rgba(14,19,27,.93); border-radius: 10px; padding: 7px 12px; font-size: 14px; color: #fff; text-shadow: none; } .of-z[data-z=bandeja] { left: auto; right: 10px; } .of-ficha .of-z[data-z] { display: none !important; }
+  .oficina .rotulo { justify-items: start; padding-left: 14px; } }
 @media (prefers-reduced-motion: reduce) { .of-l[data-m=pregunta], .of-c.mira { animation: none; } }
 @media print { #oficina-ui, #oficina { display: none !important; } }

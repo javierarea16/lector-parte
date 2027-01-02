@@ -64,7 +64,7 @@ except BaseException:
     arranque.fallo()
     raise
 
-VERSION = "3.9"
+VERSION = "4.0"
 PUERTO = 47615                       # fijo: el navegador guarda la clave y los ajustes por dirección y puerto
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 MODELO = BASE / "voz"
@@ -793,7 +793,7 @@ def comprobar(wav):
     _, puerto = arrancar()
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     url = "http://127.0.0.1:%d" % puerto
-    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/logo/orion.webp", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/casa.js", "/ia/misiones.js", "/ia/movil.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css", "/ia/escena/baile.json", "/ia/escena/orion.webp", "/ia/escena/chatgpt.webp", "/ia/escena/gemini.webp", "/ia/escena/claude.webp", "/ia/escena/local.webp", "/ia/escena/atras.webp", "/ia/escena/delante.webp", "/ia/escena/llama.webp", *(f"/ia/escena/b_{q}_{v}.webp" for q in ("orion", "chatgpt", "gemini", "claude", "local") for v in ("fr", "tf", "la", "tb", "ba"))):
+    for f in ("/ia/", "/ia/app.js", "/ia/escena.js", "/ia/hoguera.js", "/ia/logo/orion.webp", "/ia/campo.js", "/ia/mini.html", "/ia/mini.js", "/ia/grenze-400.woff2", "/ia/voz.js", "/ia/micro.js", "/ia/agente.js", "/ia/control.js", "/ia/local.js", "/ia/memoria.js", "/ia/nube.js", "/ia/tapar.js", "/ia/guia.js", "/ia/casa.js", "/ia/misiones.js", "/ia/registro.js", "/ia/oficina.js", "/ia/oficina/motor.js", "/ia/oficina/oficina.css", "/ia/oficina/bricolage.woff2", "/ia/oficina/camo.png", *(f"/ia/oficina/{n}.glb" for n in ("sala", "orion", "claude", "gemini", "chatgpt")), *(f"/ia/oficina/{n}_{x}.webp" for n in ("color", "noche", "dia", "lamparas") for x in "ab"), "/ia/movil.js", "/ia/chats.js", "/web/qr.js", "/vehiculos/jsqr.js", "/vehiculos/qrcode.js", "/vehiculos/estilos.css", "/ia/escena/baile.json", "/ia/escena/orion.webp", "/ia/escena/chatgpt.webp", "/ia/escena/gemini.webp", "/ia/escena/claude.webp", "/ia/escena/local.webp", "/ia/escena/atras.webp", "/ia/escena/delante.webp", "/ia/escena/llama.webp", *(f"/ia/escena/b_{q}_{v}.webp" for q in ("orion", "chatgpt", "gemini", "claude", "local") for v in ("fr", "tf", "la", "tb", "ba"))):
         assert abrir(url + f).status == 200, f
     clave = json.load(abrir(url + "/api/voz/nueva", b""))["id"]
     with wave.open(wav) as w:
