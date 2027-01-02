@@ -14,7 +14,7 @@ let o = {}, A = null, activa = false, cargando = null, ui = null, abierta = '', 
 /** → { m: postura, t: lo que dice su letrero } */
 function como(q) {
   const k = CLAVE[q], hay = q === 'orion' || !!ch.con[k], red = navigator.onLine, de = pc ? MISIONES.de(k) : { ahora: null, luego: [], hechas: [] }, chat = q === 'orion' ? ch.quien === 'local' : ch.quien === k;
-  if (!hay) return { m: 'fuera', t: pc ? 'Sin conectar' : 'Solo en el PC' }; if (q !== 'orion' && !red) return { m: 'fuera', t: 'Sin internet' + (de.luego.length ? ', ' + de.luego.length + ' en espera' : '') };
+  if (!hay) return { m: 'fuera', t: pc || q === 'gemini' ? 'Sin conectar' : 'Solo en el PC' }; if (q !== 'orion' && !red) return { m: 'fuera', t: 'Sin internet' + (de.luego.length ? ', ' + de.luego.length + ' en espera' : '') };
   if (pide() && (chat || (ch.quien === 'todas' && q === 'orion'))) return { m: 'pregunta', t: 'Espera tu respuesta' };
   if (q === 'orion' && ch.modo === 'escucha') return { m: 'escucha', t: 'Te escucha' }; if (q === 'orion' && ch.modo === 'habla') return { m: 'habla', t: 'Te contesta' };
   if (chat && (ch.modo === 'piensa' || ch.modo === 'trabaja' || ch.modo === 'busca')) return { m: ch.modo === 'piensa' ? 'piensa' : 'trabaja', t: ch.modo === 'busca' ? 'Mira en el archivo' : 'Con lo que has pedido' };
@@ -48,9 +48,9 @@ function pintaFicha() {
   const k = CLAVE[q], hay = q === 'orion' ? LOCAL.lista : !!ch.con[k]; d.dataset.q = q; d.style.setProperty('--k', COLOR[q]);
   d.innerHTML = '<header><h2>' + NOM[q] + '</h2><button type="button" data-x aria-label="Cerrar">×</button></header><p class="of-e"></p>' +
     (q === 'orion' ? '<p class="nota">' + (hay ? 'Lleva la oficina y trabaja con la IA de este PC, también sin internet.' : pc ? 'Recibe lo que pides y lo reparte. Para que trabaje él, también sin internet, instala la IA de este PC.' : 'Recibe lo que pides y contesta con Gemini.') + '</p>' : '') +
-    (hay || q === 'orion' ? '<div class="of-b"><button type="button" class="b sec" data-habla>' + (CLAVE[q] === ch.elegida ? 'Es con quien hablas' : 'Hablar con ' + NOM[q]) + '</button></div>' : '<div class="of-b"><button type="button" class="b azul" data-conecta>' + (pc ? 'Conectar en Ajustes' : 'Está en el programa del PC') + '</button></div>') +
+    (hay || q === 'orion' ? '<div class="of-b"><button type="button" class="b sec" data-habla>' + (CLAVE[q] === ch.elegida ? 'Es con quien hablas' : 'Hablar con ' + NOM[q]) + '</button></div>' : '<div class="of-b"><button type="button" class="b azul" data-conecta>' + (pc || q === 'gemini' ? 'Conectar en Ajustes' : 'Está en el programa del PC') + '</button></div>') +
     (pc && hay ? '<form><input class="cj" maxlength="1500" aria-label="Encargo para ' + NOM[q] + '" placeholder="Encárgale algo a ' + NOM[q] + '"><button class="b azul">Dárselo</button></form>' : '') + '<div class="of-a"></div><div class="of-u"></div><div class="of-h"></div>';
-  $('[data-x]', d).onclick = () => toca(''); const h = $('[data-habla]', d); if (h) { h.disabled = CLAVE[q] === ch.elegida || (!pc && q === 'orion'); h.onclick = () => o.elegir(k); } const c = $('[data-conecta]', d); if (c) { c.disabled = !pc; c.onclick = () => o.ajustes(); }
+  $('[data-x]', d).onclick = () => toca(''); const h = $('[data-habla]', d); if (h) { h.disabled = CLAVE[q] === ch.elegida || (!pc && q === 'orion'); h.onclick = () => o.elegir(k); } const c = $('[data-conecta]', d); if (c) { c.disabled = !pc && q !== 'gemini'; c.onclick = () => o.ajustes(); }
   const f = $('form', d); if (f) f.onsubmit = e => { e.preventDefault(); const i = $('input', f), t = i.value.trim(); if (!t) return; i.value = ''; o.encarga(t, k); }; fichaViva(true);
 }
 function fichaViva(toda) {
